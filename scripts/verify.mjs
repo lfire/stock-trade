@@ -545,7 +545,7 @@ const rendererSrc = readFileSync(path.join(root, 'src/gl/renderer.ts'), 'utf8');
 ok(rendererSrc.includes('initGL()')
   && /onContextRestored[\s\S]{0,400}this\.initGL\(\)/.test(rendererSrc),
   'WebGL 恢复未重建 program/VBO');
-ok(scSrc.includes("webglcontext-restored"), '恢复事件未触发重绘');
+ok(scSrc.includes('CHART_EVENTS.WEBGL_CONTEXT_RESTORED, () => this.ctx?.requestRender()'), '恢复事件未触发重绘');
 const storeSrc = readFileSync(path.join(root, 'src/core/data-store.ts'), 'utf8');
 ok(storeSrc.includes('if (!base) throw') && storeSrc.includes('Object.entries(manifest.files || {})'),
   'dataset 仍硬编码默认目录或 9 个分片');
@@ -768,10 +768,10 @@ ok(html.includes('height: var(--sw-bar-h, 24px)') && tapeSrc.includes('var(--sw-
   // 注意：下方断言中的 hist-src / HIST_SOURCE_LABEL / hist-tape-head / fitHistoricalTapeFoot
   // 等旧名字符串都是「防回归」的左值，不是代码残留。
   // 历史分时视图 + 抽出的共享日期控件（date-nav.ts）一起校验
-  const histSrc = readFileSync(path.join(root, 'src/workspace/detail.ts'), 'utf8')
-    + readFileSync(path.join(root, 'src/workspace/date-nav.ts'), 'utf8');
+  const histSrc = ['detail', 'date-nav', 'view-state', 'notice', 'historical-summary']
+    .map((f) => readFileSync(path.join(root, `src/workspace/${f}.ts`), 'utf8')).join('\n');
   ok(!histSrc.includes('hist-src') && !histSrc.includes('HIST_SOURCE_LABEL')
-    && histSrc.includes('hasHistoricalSeries') && histSrc.includes('showNoDataHint')
+    && histSrc.includes('hasHistoricalSeries') && histSrc.includes('notifyNoHistoricalData')
     && tplSrc.includes('hist-no-data'),
   '历史分时仍展示来源说明，或缺少无数据前置拦截与 3 秒浮层提示');
   ok(histSrc.includes('mini.setTheme(theme)') && histSrc.includes('miniTheme'),

@@ -7,6 +7,8 @@
  * 数据来源改用 `<stock-chart>` 既有事件 `head-change`（不 new CustomEvent）。
  */
 import type { WorkspaceContext } from './types';
+import { CHART_EVENTS } from '../events';
+import { el } from './context-utils';
 import type { HeadChange } from '../types';
 
 /** 每个 root 缓存最近一次 head-change detail，供 syncHead 在无新事件时兜底重绘 */
@@ -25,10 +27,6 @@ export function setHeadOverride(ctx: WorkspaceContext, d: HeadChange | null): vo
   syncHead(ctx);
 }
 
-/** 在 light DOM 根范围内按 id 取元素（替代页面级 document.getElementById） */
-function el<T extends Element = HTMLElement>(ctx: WorkspaceContext, id: string): T | null {
-  return ctx.root.querySelector<T>(`#${id}`);
-}
 
 /** index.html:1761-1827 原样渲染逻辑 */
 function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
@@ -101,7 +99,10 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
     }
     const vals = box.querySelectorAll<HTMLElement>('.metric b');
     (d.metrics || []).forEach((m, i) => {
-      if (vals[i]) vals[i].textContent = m.value;
+      if (!vals[i]) return;
+      vals[i].textContent = m.value;
+      vals[i].className = m.tone ?? '';
+      vals[i].style.width = m.width ? `${m.width}ch` : '';
     });
   }
   const metrics = el(ctx, 'head-metrics');
@@ -118,7 +119,7 @@ function isHeadLike(v: unknown): v is HeadChange {
 export function mountHead(ctx: WorkspaceContext): () => void {
   const controller = new AbortController();
   ctx.chart.addEventListener(
-    'head-change',
+    CHART_EVENTS.HEAD_CHANGE,
     (event: Event) => {
       const d = (event as CustomEvent<HeadChange>).detail;
       lastHead.set(ctx.root, d);

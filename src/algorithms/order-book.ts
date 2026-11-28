@@ -28,6 +28,8 @@ interface OrderBookOptions {
   preClose: number;
   limitRate: number;
   tradeDate?: string;
+  /** 随机种子；缺省为当日样本数据的固定种子（保证样本数据稳定），历史日按日期派生不同种子 */
+  seed?: number;
 }
 
 interface CurvePoint { t: number; price: number; }
@@ -127,7 +129,7 @@ export function buildOrderFlow(
   depth: DepthBookSnapshot,
   opts: OrderBookOptions,
 ): OrderRecord[] {
-  const rnd = mulberry32(2026111302);
+  const rnd = mulberry32(opts.seed ?? 2026111302);
   const midAt = buildCurve(intraday);
   const { up: limitHi, down: limitLo } = limitPrices(opts.preClose, opts.limitRate);
 
@@ -351,4 +353,40 @@ export function linkFillsToTrades(trades: TradeTick[], orders: OrderRecord[]): T
     ...tr,
     ordIds: [...new Set(fillsByMinute.get(String(tr.time).slice(0, 5)) || [])].slice(0, 8),
   }));
+}
+
+/**
+ * 总买 / 总卖：每分钟结束时**盘口上**全部未成交买单 / 卖单的挂单量合计（股），即该时刻的委托簿快照，
+ * 不是成交量，也不是累计量。与全景盘口同一状态机（stepOrderBook）回放 NEW / FILL / CANCEL。
+ *
+ * 穿价离簿：真实委托簿里不可能存在「买价 ≥ 成交价」或「卖价 ≤ 成交价」的挂单——这样的委托在价格到达时
+ * 已经撮合。示例委托流只为少量委托生成了 FILL，价格穿越后仍留在簿上，若照算会把本应成交的量一直累加，
+ * 曲线变成单调上升。因此每分钟按该分钟成交价把被穿越的挂单视为已成交、永久移出；真实 L2 数据中
+ * 不存在穿价挂单，此规则不改变结果。
+ * 收盘时刻（closeTime 及之后）的事件不计入：收盘撮合后委托簿即失效，最后一个点保持收盘前的挂单。
+ * @param orders 当日逐笔委托事件（NEW / FILL / CANCEL）
+ * @param points 分时点（time = HH:MM，price = 该分钟成交价），升序
+ */
+export function pendingVolumeByMinute(
+  orders: readonly OrderRecord[],
+  points: ReadonlyArray<{ time: string; price: number }>,
+  closeTime: string = TIME.CLOSE,
+): { buy: number[]; sell: number[] } {
+  const events = [...orders].filter((o) => o.time < `${closeTime.slice(0, 5)}:00`).sort(compareOrders);
+  const book: LiveBook = new Map();
+  const buy: number[] = [], sell: number[] = [];
+  let k = 0;
+  for (const p of points) {
+    const m = p.time.slice(0, 5);
+    while (k < events.length && events[k].time.slice(0, 5) <= m) stepOrderBook(book, events[k++]);
+    let b = 0, s = 0;
+    for (const [id, x] of book) {
+      const crossed = x.rec.side === 'B' ? x.rec.price >= p.price : x.rec.price <= p.price;
+      if (crossed || x.remain <= 0) { book.delete(id); continue; }
+      if (x.rec.side === 'B') b += x.remain; else s += x.remain;
+    }
+    buy.push(b);
+    sell.push(s);
+  }
+  return { buy, sell };
 }

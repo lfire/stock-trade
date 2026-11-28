@@ -21,9 +21,9 @@ export interface DateNav {
   sync(): void;
 }
 
-export const CAL_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12"/></svg>';
-export const LEFT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2.5 5.5 8l4.5 5.5"/></svg>';
-export const RIGHT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5 10.5 8 6 13.5"/></svg>';
+const CAL_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12"/></svg>';
+const LEFT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2.5 5.5 8l4.5 5.5"/></svg>';
+const RIGHT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5 10.5 8 6 13.5"/></svg>';
 
 /** 自绘月历：只有 dates 中存在的日期可点，其余一律置灰禁用 */
 export function renderHistDatePanel(panel: HTMLElement, dates: readonly string[], cur: string): void {

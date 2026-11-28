@@ -18,6 +18,8 @@ import {
 import type { BigOrder, BigOrderSummary } from '../algorithms/big-orders';
 import { assignTradeOrderNos } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
+import { historicalDates, isCoverOpen } from './view-state';
+import { fmtWanCompact, fmtLots } from '../algorithms/format';
 import type { DateNav } from './date-nav';
 
 interface DayData {
@@ -84,29 +86,17 @@ const stateOf = (ctx: WorkspaceContext): BoState => {
 const PAD_L = 50;
 const PAD_R = 54;
 
-/** 金额：≥1 亿「x.xx亿」、≥1000 万取整「万」、≥1 万一位小数「万」 */
-export function fmtWan(v: number): string {
-  const a = Math.abs(v);
-  const sign = v < 0 ? '-' : '';
-  if (a >= 1e8) return `${sign}${(a / 1e8).toFixed(2)}亿`;
-  if (a >= 1e7) return `${sign}${Math.round(a / 1e4)}万`;
-  if (a >= 1e4) return `${sign}${(a / 1e4).toFixed(1)}万`;
-  return `${sign}${Math.round(a)}`;
-}
-const lots = (v: number): string => Math.round(v / 100).toLocaleString('zh-CN');
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** 可查看的交易日：当日 + 历史分时索引（升序、去重） */
-export function bigOrderDates(ctx: WorkspaceContext): string[] {
+function bigOrderDates(ctx: WorkspaceContext): string[] {
   const ds = ctx.data();
   if (!ds) return [];
-  const set = new Set<string>(Object.keys(ds.historicalIntraday ?? {}));
-  set.add(ds.manifest.tradeDate);
-  return [...set].sort();
+  return [...new Set([...historicalDates(ctx), ds.manifest.tradeDate])].sort();
 }
 
 /** 当前查看日期：配置日期在可选范围内则用之，否则回退当日 */
-export function bigOrderDate(ctx: WorkspaceContext): string {
+function bigOrderDate(ctx: WorkspaceContext): string {
   const ds = ctx.data();
   const want = ctx.config().bigOrderDate;
   return want && bigOrderDates(ctx).includes(want) ? want : (ds?.manifest.tradeDate ?? '');
@@ -182,7 +172,7 @@ export function disposeBigOrder(ctx: WorkspaceContext): void {
 export function mountBigOrderEntry(ctx: WorkspaceContext, signal: AbortSignal): void {
   ctx.root.querySelector<HTMLButtonElement>('#btn-big-order')?.addEventListener('click', () => {
     // 已在大单透视中再次点击 = 返回图表（按钮有选中态，行为与之对应）
-    const open = !!ctx.root.querySelector('detail-canvas') && ctx.config().tapeSet === 'bigorder';
+    const open = isCoverOpen(ctx) && ctx.config().tapeSet === 'bigorder';
     if (open) ctx.patchConfig({ tapePlacement: 'side', tapeZoom: 0, historicalIntradayDate: null });
     else ctx.patchConfig({ tapeSet: 'bigorder', tapePlacement: 'detail' });
   }, { signal });
@@ -199,7 +189,6 @@ export function renderBigOrder(ctx: WorkspaceContext, host: HTMLElement, count: 
   s.count = count;
   if (!ds) { host.replaceChildren(); return; }
   if (s.host !== host || s.shellOf !== ds || !host.querySelector('.bo-root')) buildShell(ctx, host);
-  const cfg = ctx.config();
   const date = bigOrderDate(ctx);
   const key = `${date}|${ds.manifest.tradeDate}`;
   if (s.dayKey !== key || !s.day) {
@@ -223,7 +212,7 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
   s.host = host;
   s.shellOf = ctx.data();
   s.dayKey = '';
-  const levels = `<option value="0">自动</option>${BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${fmtWan(v)}</option>`).join('')}`;
+  const levels = `<option value="0">自动</option>${BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${fmtWanCompact(v)}</option>`).join('')}`;
   host.innerHTML = `
     <div class="bo-root">
       <section class="bo-side">
@@ -483,10 +472,10 @@ function refresh(ctx: WorkspaceContext): void {
   const min = effectiveMin(ctx, day);
   const sel = q<HTMLSelectElement>('.bo-min select');
   if (![...sel.options].some((o) => o.value === String(cfg.bigOrderMin))) {
-    sel.insertAdjacentHTML('beforeend', `<option value="${cfg.bigOrderMin}">${fmtWan(cfg.bigOrderMin)}</option>`);
+    sel.insertAdjacentHTML('beforeend', `<option value="${cfg.bigOrderMin}">${fmtWanCompact(cfg.bigOrderMin)}</option>`);
   }
   sel.value = String(cfg.bigOrderMin);
-  (sel.options[0] as HTMLOptionElement).textContent = cfg.bigOrderMin > 0 ? '自动' : `自动（${fmtWan(min)}）`;
+  (sel.options[0] as HTMLOptionElement).textContent = cfg.bigOrderMin > 0 ? '自动' : `自动（${fmtWanCompact(min)}）`;
   host.querySelectorAll<HTMLButtonElement>('.bo-metric button')
     .forEach((b) => b.classList.toggle('on', b.dataset.metric === cfg.bigOrderMetric));
   host.querySelectorAll<HTMLButtonElement>('.bo-side-seg button')
@@ -520,7 +509,7 @@ function refresh(ctx: WorkspaceContext): void {
   }
   if (s.count) {
     s.count.textContent = `大单透视 · ${day.date}${day.date === ctx.data()?.manifest.tradeDate ? '（当日）' : ''}`
-      + ` · ≥${fmtWan(min)}${cfg.bigOrderMin > 0 ? '' : '（自动）'} · 买 ${list.filter((o) => o.side === 'B').length} / 卖 ${list.filter((o) => o.side === 'S').length} 单`;
+      + ` · ≥${fmtWanCompact(min)}${cfg.bigOrderMin > 0 ? '' : '（自动）'} · 买 ${list.filter((o) => o.side === 'B').length} / 卖 ${list.filter((o) => o.side === 'S').length} 单`;
     s.count.title = s.count.textContent;
   }
   drawChart(ctx);
@@ -534,12 +523,12 @@ function renderStats(el: HTMLElement, m: BigOrderSummary, ranged: boolean): void
   el.innerHTML = `
     <div class="bo-net">
       <div class="bo-net-label">${ranged ? '<em class="bo-badge">区间</em>' : ''}大单净额</div>
-      <b class="${tone(m.net)}">${fmtWan(m.net)}</b>
+      <b class="${tone(m.net)}">${fmtWanCompact(m.net)}</b>
     </div>
     <dl class="bo-kv">
-      <dt>大单买</dt><dd class="up">${fmtWan(m.buyAmount)}</dd>
-      <dt>大单卖</dt><dd class="down">${fmtWan(-m.sellAmount)}</dd>
-      <dt>总成交</dt><dd>${fmtWan(m.totalAmount)}</dd>
+      <dt>大单买</dt><dd class="up">${fmtWanCompact(m.buyAmount)}</dd>
+      <dt>大单卖</dt><dd class="down">${fmtWanCompact(-m.sellAmount)}</dd>
+      <dt>总成交</dt><dd>${fmtWanCompact(m.totalAmount)}</dd>
     </dl>
     <div class="bo-ratio buy">
       <div class="bo-ratio-head"><span>主买</span><span>被买</span></div>
@@ -571,11 +560,11 @@ function renderList(
     const i = idxOf(day, o);
     // 单点模式下净额为 0 的时刻不可选中：行置灰（文字保留买卖色）并在提示中说明
     const off = !s.rangeOn && !s.snap.includes(i);
-    const tip = `${o.side === 'B' ? '买' : '卖'}单 ${o.ordId} · ${o.fills} 笔成交 · ${fmtWan(o.amount)}`
+    const tip = `${o.side === 'B' ? '买' : '卖'}单 ${o.ordId} · ${o.fills} 笔成交 · ${fmtWanCompact(o.amount)}`
       + (off ? ' · 该时刻大单净额为 0，不可选中' : '');
     return `<div class="bo-row ${side}${hit(o) ? ' hit' : ''}${off ? ' nosel' : ''}" role="listitem" data-i="${i}"`
       + ` aria-disabled="${off}" title="${esc(tip)}">`
-      + `<span class="t">${o.time}</span><span>${metric === 'amount' ? fmtWan(o.amount) : lots(o.volume)}</span>`
+      + `<span class="t">${o.time}</span><span>${metric === 'amount' ? fmtWanCompact(o.amount) : fmtLots(o.volume)}</span>`
       + `<span>${o.avgPrice.toFixed(2)}</span><span>${type}</span></div>`;
   }).join('');
   // 范围变化时把最新一条命中行滚到顶部（拖动中同一范围不反复跳动）
@@ -691,7 +680,7 @@ function drawChart(ctx: WorkspaceContext): void {
     const cls = p.price > prev ? 'up' : p.price < prev ? 'down' : 'flat';
     parts.push(`<rect class="bo-vol ${cls}" x="${f2(x(i) - bw / 2)}" y="${f2(volTop + volH - h)}" width="${f2(bw)}" height="${f2(h)}"/>`);
   });
-  parts.push(`<text class="bo-ax" x="${PAD_L - 4}" y="${volTop + 6}" text-anchor="end">${lots(vmax)}</text>`);
+  parts.push(`<text class="bo-ax" x="${PAD_L - 4}" y="${volTop + 6}" text-anchor="end">${fmtLots(vmax)}</text>`);
   parts.push(`<text class="bo-ax" x="${PAD_L + 4}" y="${volTop + 8}">成交量（手）</text>`);
 
   // 价格线 / 均价线
@@ -747,7 +736,7 @@ function drawChart(ctx: WorkspaceContext): void {
       min: effectiveMin(ctx, day), filter: cfg.bigOrderSide, from: sc.from, to: sc.to,
     });
     tip.hidden = false;
-    tip.innerHTML = `<div>净额：<b class="${m.net > 0 ? 'up' : m.net < 0 ? 'down' : ''}">${fmtWan(m.net)}</b></div>`
+    tip.innerHTML = `<div>净额：<b class="${m.net > 0 ? 'up' : m.net < 0 ? 'down' : ''}">${fmtWanCompact(m.net)}</b></div>`
       + `<div>${m.buyCount} 个买单，${m.sellCount} 个卖单</div>`;
     const anchorI = s.rangeOn ? (s.range[0] + s.range[1]) / 2 : s.cursor!;
     const tw = tip.offsetWidth || 140;
@@ -806,11 +795,11 @@ function drawHover(ctx: WorkspaceContext): void {
     min: effectiveMin(ctx, day), filter: cfg.bigOrderSide, ...span(day, i, i),
   });
   const big = m.buyCount + m.sellCount > 0
-    ? `<div class="bo-hv-sep"></div><div><span>大单净额</span><b class="${m.net > 0 ? 'up' : m.net < 0 ? 'down' : ''}">${fmtWan(m.net)}</b></div>`
+    ? `<div class="bo-hv-sep"></div><div><span>大单净额</span><b class="${m.net > 0 ? 'up' : m.net < 0 ? 'down' : ''}">${fmtWanCompact(m.net)}</b></div>`
       + (cfg.bigOrderMetric === 'volume'
         ? (() => {
           const v = netByIndex(ctx, day, effectiveMin(ctx, day), 'volume').get(i) ?? 0;
-          return `<div><span>大单净量</span><b class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${lots(v)} 手</b></div>`;
+          return `<div><span>大单净量</span><b class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtLots(v)} 手</b></div>`;
         })()
         : '')
       + `<div><span>大单</span><b>${m.buyCount} 买 / ${m.sellCount} 卖</b></div>`
@@ -819,7 +808,7 @@ function drawHover(ctx: WorkspaceContext): void {
     + `<div><span>价格</span><b class="${tone}">${p.price.toFixed(2)}</b></div>`
     + `<div><span>涨跌幅</span><b class="${tone}">${pct > 0 ? '+' : ''}${pct.toFixed(2)}%</b></div>`
     + `<div><span>均价</span><b>${g.avg[i].toFixed(2)}</b></div>`
-    + `<div><span>成交量</span><b>${lots(p.volume)} 手</b></div>${big}`;
+    + `<div><span>成交量</span><b>${fmtLots(p.volume)} 手</b></div>${big}`;
   card.hidden = false;
   // 卡片放在吸附点的另一侧，避免遮挡曲线；上下限制在价格区内
   const cw = card.offsetWidth || 120;

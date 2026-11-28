@@ -32,6 +32,7 @@ export * from './auction-series';
 export * from './trade-series';
 export * from './trade-order-runs';
 export * from './big-orders';
+export * from './big-trade-flow';
 export * from './depth-snapshot';
 export * from './order-book';
 export * from './depth-scenarios';
@@ -142,6 +143,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   'big-orders': {
     id: 'big-orders', concept: '大单透视（委托单聚合 / 主动被动 / 门槛筛选 / 区间统计）',
     inputs: '带买卖委托号的逐笔明细、金额门槛、方向、起止分钟', outputs: 'BigOrder[]、BigOrderSummary',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'big-trade-flow': {
+    id: 'big-trade-flow', concept: '大单资金流（单笔成交 ≥ 30 万，主动买 − 主动卖）',
+    inputs: '逐笔明细、分时分钟 / K 线分桶 / 交易日', outputs: '每分钟与累计净额、每根 K 线净额',
     sharedBy: ['runtime'], pure: true,
   },
   'depth-ratio': {

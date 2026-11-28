@@ -23,7 +23,7 @@ export {
   elapsedMarketMinutes, intradayBucket,
   r2, r6, roundToTick, mulberry32, clockMinutes, isoWeek,
   limitRateFor, limitPrices, limitStateOf,
-  pctChg, change, amplitude, pctOf, quoteOf,
+  pctChg, change, amplitude, pctOf, quoteOf, returnToLatest,
   vwapOf, avgPriceOf, amountOf, turnoverRateOf, toIncremental, avgDailyVolume,
   WARMUP, trim, shortNum, pickUnit, fmtQty, fmtVol, fmtMoney, fmtAmt,
   buildChipDistribution, summarizeChipStats, buildIntradayMulti, buildHistoricalIntraday,
@@ -34,6 +34,7 @@ export {
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,
   assignTradeOrderNos, buildOrderRuns, isBigOrder, BIG_ORDER_AMOUNT,
   aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
+  BIG_TRADE_AMOUNT, bigTradeContribution, pendingVolumeByMinute, deriveHistoricalOrderFlow, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from './algorithms/index';
 
 /** 输入数据契约与校验（无 DOM）：接入方注入前可先校验，Node 侧数据管道同样可用 */

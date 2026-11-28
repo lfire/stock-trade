@@ -14,6 +14,7 @@ interface IndicatorPoint {
   value: number | null;
   up?: boolean;
   prev?: number;
+  alt?: number | null;
   macd?: number | null; dif?: number | null; dea?: number | null;
   k?: number; d?: number; j?: number;
   [key: string]: unknown;
@@ -175,6 +176,58 @@ export class IndicatorPane extends PaneElement {
       });
       polyline(out, prevPts, 1.3, rgba(PALETTE.chipLoss, 0.85));
       polyline(out, curPts, 1.5, rgba(PALETTE.avg));
+    } else if (res.type === 'zero-line' || res.type === 'net-bar') {
+      // 通用 0 轴渲染器：正值红、负值绿（A 股涨红跌绿）。
+      // net-bar 纵轴关于 0 对称（0 轴在中线，红柱向上、绿柱向下）；zero-line 取「数据范围 ∪ 0」，
+      // 曲线占满高度、0 轴按实际位置画出（累计曲线常长时间偏向一侧，对称会浪费一半高度）。
+      let lo = 0, hi = 0;
+      for (const v of vis) if (v.value != null) { lo = Math.min(lo, v.value); hi = Math.max(hi, v.value); }
+      if (res.type === 'net-bar') { const m = Math.max(-lo, hi); lo = -m; hi = m; }
+      if (hi - lo <= 0) { lo = -1; hi = 1; }
+      const y = makeScale(lo, hi, top, bottom, 0.06);
+      this.axis = { lo, hi, name: ext?.axisUnit ?? name, top, bottom, pad: 0.06 };
+      const zero = y(0);
+      line(out, pr.x, zero, pr.x + pr.w, zero, 1, rgba(PALETTE.grid));
+      const up = rgba(PALETTE.up), down = rgba(PALETTE.down);
+      if (res.type === 'net-bar') {
+        vis.forEach((v, i) => {
+          if (v.value == null || v.value === 0) return;
+          const x = xAt(i);
+          rect(out, x - bw / 2, Math.min(zero, y(v.value)), x + bw / 2, Math.max(zero, y(v.value)),
+            v.value > 0 ? up : down);
+        });
+      } else {
+        // 折线按 0 轴分段着色：跨越 0 轴的线段在交点处拆成两段；缺值处断开
+        for (let i = 1; i < vis.length; i += 1) {
+          const a0 = vis[i - 1].value, a1 = vis[i].value;
+          if (a0 == null || a1 == null) continue;
+          const x0 = xAt(i - 1), x1 = xAt(i);
+          if ((a0 >= 0) === (a1 >= 0)) {
+            polyline(out, [[x0, y(a0)], [x1, y(a1)]], 1.5, a0 + a1 >= 0 ? up : down);
+          } else {
+            const xc = x0 + ((x1 - x0) * Math.abs(a0)) / (Math.abs(a0) + Math.abs(a1));
+            polyline(out, [[x0, y(a0)], [xc, zero]], 1.5, a0 >= 0 ? up : down);
+            polyline(out, [[xc, zero], [x1, y(a1)]], 1.5, a1 >= 0 ? up : down);
+          }
+        }
+      }
+    } else if (res.type === 'pair-line') {
+      // 通用双线渲染器：value 红、alt 绿，共用纵轴（取两线合并范围）；缺值处断开
+      let lo = Infinity, hi = -Infinity;
+      for (const v of vis) {
+        for (const x of [v.value, v.alt]) if (x != null) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      }
+      if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+      if (hi - lo <= 0) { lo -= 1; hi += 1; }
+      const y = makeScale(lo, hi, top, bottom);
+      this.axis = { lo, hi, name: ext?.axisUnit ?? name, top, bottom, pad: 0.08 };
+      const a: number[][] = [], b: number[][] = [];
+      vis.forEach((v, i) => {
+        if (v.value != null) a.push([xAt(i), y(v.value)]);
+        if (v.alt != null) b.push([xAt(i), y(v.alt)]);
+      });
+      polyline(out, b, 1.4, rgba(PALETTE.down));
+      polyline(out, a, 1.4, rgba(PALETTE.up));
     } else if (ext && res.type === 'line') {
       // 通用折线渲染器（仅扩展指标；内置 VOL_RATIO 仍走下方带 1 基准线的分支）
       let lo = Infinity, hi = -Infinity;
@@ -226,11 +279,13 @@ export class IndicatorPane extends PaneElement {
     const isIntraday = ctx!.mode === 'intraday';
     const ax = this.axis;
     const axName = ax?.name || name;
-    const { d, u, dec } = pickUnit(ax?.hi || 0, axName);
+    // 单位按绝对值最大的一端取（0 轴类指标可能整段为负）
+    const { d, u, dec } = pickUnit(Math.max(Math.abs(ax?.lo ?? 0), Math.abs(ax?.hi ?? 0)), axName);
     if (ax) ax.unit = { d, u, dec };   // 供坐标轴定位标签复用同一缩放单位
     const tickFmt = (v: number) => (axName === 'KDJ' ? v.toFixed(0) : (v / d).toFixed(dec));
     return ax ? axisScaleText(r, ctx!.plotWidth(r), ax.lo, ax.hi, {
-      count: Math.max(3, Math.min(8, Math.round(r.h / 45))),
+      // 矮副图只保留能放下的刻度，避免文字互相压叠：<50px 上沿 + 单位；<90px 上沿 / 中线 + 单位
+      count: r.h < 50 ? 1 : r.h < 90 ? 2 : Math.max(3, Math.min(8, Math.round(r.h / 45))),
       leftFmt: tickFmt, rightFmt: tickFmt, unit: u,
       leftX: isIntraday ? AXIS_GUTTER_L - 6 : undefined,   // 分时模式对齐全局左栏右边缘
     }) : [];

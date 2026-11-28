@@ -21,7 +21,7 @@ import {
 import { mountHead, syncHead } from '../workspace/head';
 import { mountControls, syncControls } from '../workspace/controls';
 import { mountDetail, syncDetail, mountSideData, syncSideData } from '../workspace/detail';
-import { emitEvent } from '../events';
+import { emitEvent, CHART_EVENTS } from '../events';
 import { validateDatasetInput } from '../core/input-contract';
 import type { ChartDataset, DetailData, MAConfig, MACDParams } from '../types';
 
@@ -341,7 +341,7 @@ export class StockWorkspace extends BaseElement {
         config: { ...this._config }, patch: { movingAverages: next },
       });
     };
-    chart.addEventListener('ma-config-change', (e: Event) => {
+    chart.addEventListener(CHART_EVENTS.MA_CONFIG_CHANGE, (e: Event) => {
       mirror((e as CustomEvent<{ list: MAConfig[] }>).detail?.list);
     }, { signal: this._maAbort.signal });
     mirror(chart.getMovingAverages?.());

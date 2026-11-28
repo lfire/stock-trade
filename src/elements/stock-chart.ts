@@ -14,7 +14,7 @@ import type {
 import { getSubplotIndicator, subplotAvailableIn, subplotIndicatorIds, subplotIndicatorLabel } from '../core/subplot-indicators';
 import type { SubplotColorKey } from '../core/subplot-indicators';
 import { chipSnapshotAt } from './chip-pane';
-import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, maParamsText, macdParamsText } from '../core/indicator-params';
+import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
 import { shortNum } from '../algorithms/format';
 
@@ -172,19 +172,19 @@ export class StockChart extends BaseElement {
     this.appendChild(paneBars);
     this.paneBars = paneBars;
     // 五档/十档切换后重新分配右列高度：五档时盘口按内容收缩，明细上移填补留白
-    this.addEventListener('depth-levels-change', () => this.updateSide(this.ctx?.sideRect as SideRect | null), sig);
+    this.addEventListener(CHART_EVENTS.DEPTH_LEVELS_CHANGE, () => this.updateSide(this.ctx?.sideRect as SideRect | null), sig);
     // K 线光标跨日时同步刷新筹码统计面板（直方图由 render() 重绘时自行取快照）
-    this.addEventListener('crosshair-change', () => {
+    this.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, () => {
       if (this.ctx?.mode === 'candle' && this.ctx?.chipsEnabled) this.renderChipStats();
     }, sig);
     // 副图信息栏的渲染与刷新完全由组件自己驱动
-    this.addEventListener('subplot-config-change', () => this.renderPaneBars(), sig);
-    this.addEventListener('layout-change', () => this.renderPaneBars(), sig);
-    this.addEventListener('crosshair-change', () => this.updatePaneValues(), sig);
-    this.addEventListener('viewport-change', () => this.updatePaneValues(), sig);
-    this.addEventListener('data-loaded', () => this.renderPaneBars(), sig);
+    this.addEventListener(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, () => this.renderPaneBars(), sig);
+    this.addEventListener(CHART_EVENTS.LAYOUT_CHANGE, () => this.renderPaneBars(), sig);
+    this.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, () => this.updatePaneValues(), sig);
+    this.addEventListener(CHART_EVENTS.VIEWPORT_CHANGE, () => this.updatePaneValues(), sig);
+    this.addEventListener(CHART_EVENTS.DATA_LOADED, () => this.renderPaneBars(), sig);
     // WebGL 资源重建完成后重绘一帧，否则恢复的画布停留在空白
-    this.addEventListener('webglcontext-restored', () => this.ctx?.requestRender(), sig);
+    this.addEventListener(CHART_EVENTS.WEBGL_CONTEXT_RESTORED, () => this.ctx?.requestRender(), sig);
     paneBars.addEventListener('change', (e: Event) => {
       const idx = Number((e.target as HTMLSelectElement).dataset.pane);
       if (!Number.isNaN(idx)) this.setSubplotIndicator(idx, (e.target as HTMLSelectElement).value);
@@ -225,7 +225,7 @@ export class StockChart extends BaseElement {
     this.layout();
 
     // 初始模式已在上方 configure() 中一并设置，不调用 setMode（数据尚未加载时它会读 dataset）
-    this.ctx!.emit('compute-mode-change', { mode: this.ctx!.compute.mode, threads: 1, reason: 'js-fallback' });
+    this.ctx!.emit(CHART_EVENTS.COMPUTE_MODE_CHANGE, { mode: this.ctx!.compute.mode, threads: 1, reason: 'js-fallback' });
     const declaredTheme = this.getAttribute('theme');
     if (declaredTheme) this.setTheme(declaredTheme);
     // 声明式 MACD 参数，如 macd="12,26,9"；未声明保持固定默认 (12,26,9)

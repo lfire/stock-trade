@@ -68,3 +68,41 @@ export function fmtVol(v: number): string { return formatUnit(v, '股'); }
 export function fmtMoney(a: number): string { return formatUnit(a, '元'); }
 /** 成交额（元），与 fmtMoney 统一口径。 */
 export function fmtAmt(a: number): string { return formatUnit(a, '元'); }
+
+// ---- 场景化展示格式（各自的位数 / 分组口径是有意差异，按用途命名，避免组件内各写一份）----
+
+/** 行情头部成交量：亿股 2 位 / 万股 1 位 / 不足 1 万按千分位分组（页头、历史分时页头共用） */
+export function fmtHeadQty(v: number): string {
+  if (v >= YI) return `${(v / YI).toFixed(2)}亿股`;
+  if (v >= WAN) return `${(v / WAN).toFixed(1)}万股`;
+  return `${v.toLocaleString('zh-CN')}股`;
+}
+
+/** 行情头部成交额：亿 2 位 / 万 1 位 / 不足 1 万取整 */
+export function fmtHeadMoney(a: number): string {
+  if (a >= YI) return `${(a / YI).toFixed(2)}亿`;
+  if (a >= WAN) return `${(a / WAN).toFixed(1)}万`;
+  return `${Math.round(a)}`;
+}
+
+/** 紧凑金额（大单透视等窄位）：带符号；亿 2 位 / ≥1000 万取整万 / ≥1 万 1 位 / 其余取整 */
+export function fmtWanCompact(v: number): string {
+  const a = Math.abs(v);
+  const sign = v < 0 ? '-' : '';
+  if (a >= YI) return `${sign}${(a / YI).toFixed(2)}亿`;
+  if (a >= 1e7) return `${sign}${Math.round(a / WAN)}万`;
+  if (a >= WAN) return `${sign}${(a / WAN).toFixed(1)}万`;
+  return `${sign}${Math.round(a)}`;
+}
+
+/** 逐笔金额（逐笔框内两行文字）：亿 / 万 均 2 位，不足 1 万取整 */
+export function fmtAmountShort(v: number): string {
+  if (v >= YI) return `${(v / YI).toFixed(2)}亿`;
+  if (v >= WAN) return `${(v / WAN).toFixed(2)}万`;
+  return `${Math.round(v)}`;
+}
+
+/** 股 → 手（A 股 1 手 = 100 股），千分位分组，非整手保留至多 2 位小数 */
+export function fmtLots(volume: number): string {
+  return (volume / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}

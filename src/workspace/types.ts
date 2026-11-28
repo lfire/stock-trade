@@ -100,7 +100,7 @@ export const DEFAULT_WORKSPACE_CONFIG: WorkspaceConfig = {
   chipMode: 'histogram',
   intradayDays: 1,
   subplotCount: 3,
-  subplotIndicators: ['VOL', 'AMOUNT', 'MACD'],
+  subplotIndicators: ['VOL', 'AMOUNT', 'MACD', 'BIGNET', 'BUYSELL'],
   movingAverages: [],
   macd: '',
   auctionEnabled: true,

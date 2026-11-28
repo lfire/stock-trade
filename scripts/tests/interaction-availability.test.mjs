@@ -10,6 +10,9 @@ import { buildWorkspaceTemplate } from '../../dist/workspace/template.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const src = (f) => readFileSync(join(root, f), 'utf8');
+/** 覆盖视图相关源码：detail 及从中拆出的共享模块（视图状态 / 提示 / 历史汇总） */
+const detailSrc = () => ['detail', 'view-state', 'notice', 'historical-summary', 'context-utils']
+  .map((f) => src(`src/workspace/${f}.ts`)).join('\n');
 
 test('adaptiveMAPeriods：放得下的均线保持配置不变，只压缩放不下的长周期且下标一一对应', () => {
   assert.deepEqual(adaptiveMAPeriods([5, 20, 60], 935), [5, 20, 60]);
@@ -48,7 +51,7 @@ test('模板挂钩：可按模块 / 视图隐藏的控件都有独立 id（标�
 
 test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐藏，分隔线归一，覆盖视图开合同源', () => {
   const ctl = src('src/workspace/controls.ts');
-  const det = src('src/workspace/detail.ts');
+  const det = detailSrc();
   for (const id of ["'btn-intraday', both", "'auction-toggle-wrap', moduleOn(ctx, 'auction')", "'btn-chips', moduleOn(ctx, 'chip') && !cover",
     "'subplots-wrap', moduleOn(ctx, 'indicator') && !cover", "'lbl-historical-intraday'"]) {
     assert.ok(ctl.includes(id), `syncAvailability 缺少 ${id}`);
@@ -62,7 +65,7 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
     '覆盖视图开合须与模式无关且与工具栏判断同源');
   assert.ok(det.includes('function syncCoverTabs') && det.includes("b.title = empty ? '暂无数据' : ''"),
     '覆盖视图 tab：模块未启用隐藏、无数据置灰');
-  assert.ok(det.includes('histDateList(ctx).at(-1)'), '未选日期进入历史分时须默认最近一日');
+  assert.ok(det.includes('historicalDates(ctx).at(-1)'), '未选日期进入历史分时须默认最近一日');
   assert.ok(det.includes("setAttribute?.('panorama', moduleOn(ctx, 'panorama') ? 'on' : 'off')"));
   assert.ok(src('src/elements/depth-book.ts').includes("this.getAttribute('panorama') === 'off'"));
   const bo = src('src/workspace/big-order.ts');
@@ -74,7 +77,7 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
 
 test('均线设置（源码契约）：配置镜像图表实际均线，显式删光也下发，自定义后主题不覆盖用户颜色', () => {
   const ws = src('src/elements/stock-workspace.ts');
-  assert.ok(ws.includes('private bindMovingAverages(') && ws.includes("chart.addEventListener('ma-config-change'"));
+  assert.ok(ws.includes('private bindMovingAverages(') && ws.includes('chart.addEventListener(CHART_EVENTS.MA_CONFIG_CHANGE'));
   assert.ok(ws.includes('mirror(chart.getMovingAverages?.())'), '挂载时须把图表默认均线写回配置（面板可见默认均线）');
   assert.ok(ws.includes('cfg.movingAverages.length || this._maExplicit'), '显式设置空数组须下发到图表');
   assert.ok(src('src/elements/stock-chart.ts').includes('if (!same) this._defaultMA = [];'));
@@ -133,19 +136,20 @@ test('滚动条与原生控件随主题：color-scheme + 继承的 scrollbar-col
 
 test('双击 K 线查看历史分时：该日无数据时只提示、不改配置不开覆盖视图（界面不跳动）', () => {
   const ctl = src('src/workspace/controls.ts');
-  const det = src('src/workspace/detail.ts');
+  const det = detailSrc();
   const i = ctl.indexOf('const applyHistoricalIntraday');
   const body = ctl.slice(i, ctl.indexOf('};', i));
-  assert.ok(body.indexOf('hasHistoricalData(ctx, tradeDate)') >= 0
+  assert.ok(body.indexOf('hasHistoricalSeries(ctx, tradeDate)') >= 0
     && body.indexOf('notifyNoHistoricalData') < body.indexOf('ctx.patchConfig'), '须在改配置前判断并提前返回');
   assert.ok(det.includes("if (cfg.tapeSet === 'intraday' && cfg.historicalIntradayDate) return false;"),
     '无数据的历史分时请求不得打开覆盖视图（含 URL 直达）');
   assert.ok(det.includes('const open = isCoverOpen(ctx);'), '覆盖视图开合与工具栏判断同源');
-  assert.ok(det.includes('s.noDataHint = null; s.noDataDate = null;'), '提示消失后再次双击同一天须重新提示');
+  assert.ok(det.includes('if (s.node === node) { s.node = null; s.key = null; }')
+    && ctl.includes('notifyNoHistoricalData(ctx, tradeDate, true)'), '提示消失或再次双击同一天须重新提示');
 });
 
 test('历史分时行情条：迷你图 head-change 驱动，定宽项、涨跌着色、均价同均价线色，窄屏整项隐藏', () => {
-  const det = src('src/workspace/detail.ts');
+  const det = detailSrc();
   assert.ok(det.includes("quote.className = 'hist-quote'") && det.includes('bar.append(nav, quote, actions)'));
   assert.ok(det.includes('mini.addEventListener(CHART_EVENTS.HEAD_CHANGE') && det.includes('renderHistQuote(quote,'),
     '行情条须由迷你图自身的 head-change 驱动（与主图页头同源）');
@@ -159,7 +163,7 @@ test('历史分时行情条：迷你图 head-change 驱动，定宽项、涨跌�
 });
 
 test('历史分时：页头切换为所选交易日开 / 高 / 低 / 收，离开即恢复；竞价悬停不联动行情条', () => {
-  const det = src('src/workspace/detail.ts');
+  const det = detailSrc();
   const head = src('src/workspace/head.ts');
   assert.ok(head.includes('export function setHeadOverride') && head.includes('renderHead(ctx, overrideHead.get(ctx.root) ?? d)'),
     '覆盖期间主图 head-change 只缓存不渲染');
@@ -191,4 +195,35 @@ test('拟真历史分时锚定日 K：09:30 = 开、15:00 = 收、盘中触及�
     assert.equal(Math.min(...ps), bar.low, `${date} 低`);
     assert.equal(pts.reduce((a, p) => a + p.volume, 0), bar.volume, `${date} 量`);
   }
+});
+
+test('K 线至今涨跌幅：returnToLatest 以光标收盘为基准、周期 = 到最新一根的 K 线数；页头着色且按字段定宽', async () => {
+  const { returnToLatest } = await import('../../dist/pure.js');
+  const closes = [10, 11, 12, 9.9, 13.2];
+  assert.deepEqual(returnToLatest(closes, 4), { pct: 0, periods: 0 });
+  const r = returnToLatest(closes, 0);
+  assert.equal(r.periods, 4);
+  assert.ok(Math.abs(r.pct - 32) < 1e-9, '10 → 13.2 = +32%');
+  assert.ok(returnToLatest(closes, 3).pct > 0 && returnToLatest([10, 8], 0).pct < 0);
+  assert.equal(returnToLatest(closes, 5), null);
+  assert.equal(returnToLatest(closes, -1), null);
+  assert.equal(returnToLatest([0, 1], 0), null, '基准无效');
+  const pp = src('src/elements/price-pane.ts');
+  assert.ok(pp.includes("returnToLatest(maBars.map((x) => x.close), idx)") && pp.includes("label: '至今'") && pp.includes("label: '周期'"),
+    '须以当前周期序列与光标下标计算');
+  assert.ok(pp.includes("[{ label: '至今', value: '—', width: 8 }"), '未划过时显示「—」且占位不变');
+  const head = src('src/workspace/head.ts');
+  assert.ok(head.includes("vals[i].className = m.tone ?? '';") && head.includes('vals[i].style.width = m.width ?'));
+  assert.ok(src('src/workspace/template.ts').includes('.metrics .metric b.up { color: var(--sw-up'));
+});
+
+test('历史分时切换交易日：副图个数与种类沿用当前组合，关闭覆盖视图后才回到主图配置', () => {
+  const det = src('src/workspace/detail.ts');
+  const at = det.indexOf('function renderHistoricalIntraday');
+  const body = det.slice(at, det.indexOf('\nfunction ', at + 10));
+  const snap = body.indexOf('s.intradayMini?.getSubplotConfig?.()');
+  assert.ok(snap > 0 && snap < body.indexOf('disposeIntradayMini(ctx);'), '须在销毁旧迷你图前记下副图组合');
+  assert.ok(body.includes("const kept = s.histSubplots?.base === subBase ? s.histSubplots.indicators : null;")
+    && body.includes('const subCount = kept ? kept.length'), '重建时沿用记下的个数与种类');
+  assert.ok(det.includes('getState(ctx).histSubplots = null;'), '关闭覆盖视图后重置');
 });

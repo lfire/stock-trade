@@ -221,7 +221,13 @@ export interface DetailData {
   historicalIntraday?: HistoricalIntradayMap | null;
   manifest?: Manifest;
 }
-export interface HeadMetric { label: string; value: string; }
+export interface HeadMetric {
+  label: string; value: string;
+  /** 数值着色：up 涨（红）/ down 跌（绿）/ flat 平；缺省为常规文字色 */
+  tone?: 'up' | 'down' | 'flat';
+  /** 数值槽宽（ch，按该字段可能出现的最长内容定，划过时不变）；缺省用样式表默认宽度 */
+  width?: number;
+}
 export interface HeadChange {
   name: string; symbol: string; modeLabel: string; datetime: string;
   quote: { price: string; change: number; pct: number; up: boolean };

@@ -28,3 +28,18 @@ export function pctOf(part: number, whole: number): number {
 export function quoteOf(price: number, preClose: number): { change: number; pct: number } {
   return { change: change(price, preClose), pct: pctChg(price, preClose) };
 }
+
+/**
+ * 至今涨跌幅：以第 index 根的收盘价为基准，到序列最后一根收盘价的涨跌幅（%），
+ * periods = 期间经过的 K 线根数（日 K 即交易日数，周 K 即周数；index 为最后一根时为 0）。
+ * 越界或基准无效时返回 null。
+ */
+export function returnToLatest(
+  closes: readonly number[], index: number,
+): { pct: number; periods: number } | null {
+  const last = closes.length - 1;
+  if (index < 0 || index > last) return null;
+  const base = closes[index];
+  if (!(base > 0) || !Number.isFinite(closes[last])) return null;
+  return { pct: pctChg(closes[last], base), periods: last - index };
+}

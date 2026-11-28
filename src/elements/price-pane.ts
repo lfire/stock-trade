@@ -2,10 +2,13 @@
 // 价格轴以昨收为中心上下对称（±涨跌幅）；0 轴画虚线并明确标注。
 // 鼠标划过时，通过 crosshair 在 head 区显示时间、OHLC/分时价、均价、成交量等数值。
 import { PaneElement, paneBg, axisScaleText } from './pane-base';
+import { CHART_EVENTS } from '../events';
 import { rgba, line, dashedH, polyline, candle, makeScale, hbar } from '../gl/geometry';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
-import type { Bar, IntradayPoint, DepthLevel, AuctionPoint, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
+import type { HeadMetric, Bar, IntradayPoint, DepthLevel, AuctionPoint, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
 import type { ChartContext } from '../core/chart-context';
+import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
+import { returnToLatest } from '../algorithms/returns';
 
 interface IndicatorPoint { value: number | null; }
 interface IndicatorResult { type: string; values: IndicatorPoint[]; }
@@ -223,12 +226,7 @@ export class PricePane extends PaneElement {
           color: cfg.color || PALETTE.text,
         };
       }) : [];
-    // 数值换算与 trim 收口在 algorithms/format；本处只保留头部行情的展示策略（万级 1 位小数、
-    // 千分位分组、单位后缀），与 format.ts 的 2 位小数无分组是有意差异，不是待迁移的重复实现。
-    const fmtQty = (v: number) => v >= 1e8 ? `${(v / 1e8).toFixed(2)}亿股`
-      : v >= 1e4 ? `${(v / 1e4).toFixed(1)}万股` : `${v.toLocaleString('zh-CN')}股`;
-    const fmtMoney = (a: number) => a >= 1e8 ? `${(a / 1e8).toFixed(2)}亿`
-      : a >= 1e4 ? `${(a / 1e4).toFixed(1)}万` : `${Math.round(a)}`;
+    // 头部行情的展示口径（万级 1 位小数、千分位分组、单位后缀）收口在 algorithms/format，与历史分时页头共用
     let metrics: Array<{ label: string; value: string }> = [], note = '';
     if (ap0 || cp0) {
       const p: AuctionPoint = ap0! || cp0!;
@@ -243,14 +241,30 @@ export class PricePane extends PaneElement {
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
       const vr = (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
+      // 至今：光标所在 K 线收盘 → 最新一根收盘的涨跌幅，以及期间经过的 K 线根数（日 K 即交易日数）；
+      // 未划过图表时显示「—」
+      const sinceMetrics = (): HeadMetric[] => {
+        const r = idx != null ? returnToLatest(maBars.map((x) => x.close), idx) : null;
+        // 周期槽宽：最多 n-1 根的位数 + 「个」
+        const periodW = String(Math.max(0, maBars.length - 1)).length + 2;
+        if (!r) return [{ label: '至今', value: '—', width: 8 }, { label: '周期', value: '—', width: periodW }];
+        const tone = r.pct > 1e-9 ? 'up' : r.pct < -1e-9 ? 'down' : 'flat';
+        return [
+          { label: '至今', value: `${r.pct > 0 ? '+' : ''}${r.pct.toFixed(2)}%`, tone, width: 8 },
+          { label: '周期', value: `${r.periods}个`, width: periodW },
+        ];
+      };
+      // 槽宽按本序列可能的最长内容定（价格位数取全序列最高价），同一数据集内固定，划过不跳动
+      const priceW = Math.max(...maBars.map((x) => x.high)).toFixed(2).length;
       metrics = [
-        { label: '开', value: b.open.toFixed(2) },
-        { label: '高', value: b.high.toFixed(2) },
-        { label: '低', value: b.low.toFixed(2) },
-        { label: '日量比', value: vr != null ? vr.toFixed(2) : '—' },
-        { label: '换', value: `${turnoverRateOf(b.volume, m.floatShares).toFixed(2)}%` },
-        { label: '量', value: fmtQty(b.volume) },
-        { label: '额', value: fmtMoney(b.amount ?? 0) },
+        { label: '开', value: b.open.toFixed(2), width: priceW },
+        { label: '高', value: b.high.toFixed(2), width: priceW },
+        { label: '低', value: b.low.toFixed(2), width: priceW },
+        { label: '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5 },
+        { label: '换', value: `${turnoverRateOf(b.volume, m.floatShares).toFixed(2)}%`, width: 6.5 },
+        { label: '量', value: fmtHeadQty(b.volume) },
+        { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
+        ...sinceMetrics(),
       ];
       note = !item ? '最新 · 划过图表查看明细' : (b.limitState ? LIMIT_LABEL[b.limitState] : '');
     } else {
@@ -268,8 +282,8 @@ export class PricePane extends PaneElement {
         { label: '高', value: ((today as Bar).high ?? m.close).toFixed(2) },
         { label: '低', value: ((today as Bar).low ?? m.close).toFixed(2) },
         { label: '均', value: (p.avgPrice ?? m.close).toFixed(2) },
-        { label: '量', value: fmtQty(p.volume ?? 0) },
-        { label: '额', value: fmtMoney(p.amount ?? 0) },
+        { label: '量', value: fmtHeadQty(p.volume ?? 0) },
+        { label: '额', value: fmtHeadMoney(p.amount ?? 0) },
         { label: '换', value: `${turnoverRateOf(p.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
       ];
       if (!item) note = '最新 · 划过图表查看明细';
@@ -295,7 +309,7 @@ export class PricePane extends PaneElement {
       { text: '涨停炸板', color: PALETTE.limitUpBroken },
       { text: '跌停炸板', color: PALETTE.limitDownBroken },
     ] : [];
-    ctx!.emit('head-change', {
+    ctx!.emit(CHART_EVENTS.HEAD_CHANGE, {
       name: m.name, symbol: m.symbol, modeLabel, datetime: date,
       maValues, legend, metrics, quote, note, active: !!(item || seg),
     });

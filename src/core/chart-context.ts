@@ -3,13 +3,13 @@
 //   左列 = 开盘集合竞价 9:15–9:25（上价格 / 下挂单量+成交量），仅分时且开启时显示
 //   中列 = 上主图（连续竞价 9:30–15:00 或 K 线）+ 右端尾盘竞价 14:57–15:00 放大列 + 下多个副图
 //   右列 = 上筹码峰横条（K 线且开启）+ 下筹码统计；分时模式右列给十档盘口
-import { BUILTIN_SUBPLOT_INDICATORS, isSubplotIndicator } from './subplot-indicators';
+import { BUILTIN_SUBPLOT_INDICATORS, isSubplotIndicator, subplotVisibleIn } from './subplot-indicators';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R, LAYOUT, withPalette } from '../types';
 import { rgba, rect, line } from '../gl/geometry';
 import { buildPhaseGeometry } from './auction-layer';
 import { DEFAULT_MACD_PARAMS, resolveMACDParams } from './indicator-params';
 import { HALF_HOUR_MARKS, TIME } from './market-constants';
-import { emitEvent } from '../events';
+import { emitEvent, CHART_EVENTS } from '../events';
 import { createComputeEngine } from '../compute/engine';
 import { WebGL2Renderer } from '../gl/renderer';
 import { PERIODS, PERIOD_LABEL, DEFAULT_PERIOD, buildBars } from './bar-aggregator';
@@ -236,7 +236,7 @@ export class ChartContext {
     const clamp = (v: number | undefined, fallback: number) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(n, Number(v))) : fallback);
     const s = clamp(start, 0), e = Math.max(s, clamp(end, n));
     this.viewport = { start: s, end: e };
-    this.emit('viewport-change', { start: s, end: e, mode: this.mode });
+    this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { start: s, end: e, mode: this.mode });
     this.requestRender();
     return { ...this.viewport };
   }
@@ -284,7 +284,7 @@ export class ChartContext {
     this.barsCache.clear();
     this.intradayBasePrice = dataset.manifest?.preClose ?? null;
     this.setIntradayDays(this.intradayDays);   // 内部完成序列切换 / 竞价隐藏 / 视口 / 布局 / 重绘
-    this.emit('data-loaded', { symbol: dataset.manifest.symbol, tradeDate: dataset.manifest.tradeDate });
+    this.emit(CHART_EVENTS.DATA_LOADED, { symbol: dataset.manifest.symbol, tradeDate: dataset.manifest.tradeDate });
     this.requestRender();
   }
 
@@ -318,7 +318,7 @@ export class ChartContext {
     this.pointer = null;
     this.resetViewport();
     this.applyLayout();
-    this.emit('intraday-days-change', {
+    this.emit(CHART_EVENTS.INTRADAY_DAYS_CHANGE, {
       days: this.isMultiDay ? chosen.length : 1, multiDay: this.isMultiDay, dates: chosen,
       simulatedDays: this.isMultiDay ? chosen.length - 1 : 0,   // 末日真实，其余按日 K 拟真
     });
@@ -341,15 +341,15 @@ export class ChartContext {
     this.pointer = null;
     this.resetViewport();
     this.applyLayout();
-    this.emit('viewport-change', { ...this.viewport, mode });
-    this.emit('subplot-config-change', { config: this.getSubplotConfig() });
+    this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport, mode });
+    this.emit(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, { config: this.getSubplotConfig() });
     this.requestRender();
   }
 
   setChipMode(mode: string) {
     if (mode !== 'stat' && mode !== 'histogram') return;
     this.chipMode = mode;
-    this.emit('chip-mode-change', { mode });
+    this.emit(CHART_EVENTS.CHIP_MODE_CHANGE, { mode });
     this.requestRender();
   }
 
@@ -367,7 +367,7 @@ export class ChartContext {
     });
     // 事件与返回值都给拷贝，避免消费者改到内部 maConfig（对齐 macd-params-change 的做法）
     const snapshot = this.maConfig.map((m) => ({ ...m }));
-    this.emit('ma-config-change', { list: snapshot });
+    this.emit(CHART_EVENTS.MA_CONFIG_CHANGE, { list: snapshot });
     this.requestRender();
     return snapshot;
   }
@@ -380,7 +380,7 @@ export class ChartContext {
   /** 设置 MACD 参数（部分配置合并到当前值），非法值回退默认 (12,26,9) */
   setMACDParams(patch = {}) {
     this.macdParams = resolveMACDParams({ ...this.macdParams, ...(patch || {}) });
-    this.emit('macd-params-change', { params: { ...this.macdParams } });
+    this.emit(CHART_EVENTS.MACD_PARAMS_CHANGE, { params: { ...this.macdParams } });
     this.requestRender();
     return { ...this.macdParams };
   }
@@ -389,13 +389,13 @@ export class ChartContext {
   /** 竞价开关（同时控制开盘 9:15–9:25 与尾盘 14:57–15:00，仅分时模式生效） */
   setAuctionEnabled(on: unknown) {
     this.auctionEnabled = !!on;
-    this.emit('auction-toggle', { enabled: this.auctionEnabled });
+    this.emit(CHART_EVENTS.AUCTION_TOGGLE, { enabled: this.auctionEnabled });
     this.applyLayout();
   }
 
   setChipsEnabled(on: unknown) {
     this.chipsEnabled = !!on;
-    this.emit('chips-toggle', { enabled: this.chipsEnabled });
+    this.emit(CHART_EVENTS.CHIPS_TOGGLE, { enabled: this.chipsEnabled });
     this.applyLayout();
   }
 
@@ -403,7 +403,7 @@ export class ChartContext {
     const subs = this.panes.filter((p) => p.tagName.toLowerCase() === 'indicator-pane');
     subs.forEach((p, i) => { if (i < n) p.removeAttribute('hidden'); else p.setAttribute('hidden', ''); });
     this.applyLayout();
-    this.emit('subplot-config-change', { config: this.getSubplotConfig() });
+    this.emit(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, { config: this.getSubplotConfig() });
   }
 
   /** 所有副图的当前配置（含隐藏的），按 DOM 顺序返回，index 可用于 setSubplotIndicator */
@@ -430,7 +430,8 @@ export class ChartContext {
     if (!subs[index] || !isSubplotIndicator(upper)) return this.getSubplotConfig();
     if (index === 0 && upper !== 'VOL') return this.getSubplotConfig();   // 首个副图恒为成交量
     subs[index].setAttribute('indicator', upper);   // 触发 attributeChangedCallback → 重绘
-    this.emit('subplot-config-change', { config: this.getSubplotConfig() });
+    this.applyLayout();                             // 指标的适用模式可能不同，重新参与 / 退出布局
+    this.emit(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, { config: this.getSubplotConfig() });
     this.requestRender();
     return this.getSubplotConfig();
   }
@@ -459,8 +460,8 @@ export class ChartContext {
     this.pointer = null;
     this.resetViewport();
     this.applyLayout();
-    this.emit('period-change', { period: p, label: PERIOD_LABEL[p], count: this.getSeries().length });
-    this.emit('viewport-change', { ...this.viewport, mode: this.mode });
+    this.emit(CHART_EVENTS.PERIOD_CHANGE, { period: p, label: PERIOD_LABEL[p], count: this.getSeries().length });
+    this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport, mode: this.mode });
     this.requestRender();
   }
 
@@ -565,14 +566,14 @@ export class ChartContext {
   setAuctionHover(index: number | null) {
     if (index === this.auctionHover) return;
     this.auctionHover = index;
-    this.emit('auction-hover', { index, point: index != null ? this.openAuction[index] || null : null });
+    this.emit(CHART_EVENTS.AUCTION_HOVER, { index, point: index != null ? this.openAuction[index] || null : null });
     this.requestRender();
   }
 
   setClosingHover(index: number | null) {
     if (index === this.closingHover) return;
     this.closingHover = index;
-    this.emit('closing-hover', { index, point: index != null ? this.closeAuction[index] || null : null });
+    this.emit(CHART_EVENTS.CLOSING_HOVER, { index, point: index != null ? this.closeAuction[index] || null : null });
     this.requestRender();
   }
 
@@ -580,7 +581,7 @@ export class ChartContext {
     if (index === this.crosshair) return;
     this.crosshair = index;
     const item = this.getSeries()[index!] || null;
-    this.emit('crosshair-change', { index, item, mode: this.mode });
+    this.emit(CHART_EVENTS.CROSSHAIR_CHANGE, { index, item, mode: this.mode });
     this.requestRender();
   }
 
@@ -600,7 +601,7 @@ export class ChartContext {
     if (end > n) { start -= end - n; end = n; }
     start = Math.max(0, start);
     this.viewport = { start, end };
-    this.emit('viewport-change', { ...this.viewport });
+    this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport });
     this.requestRender();
   }
 
@@ -612,7 +613,7 @@ export class ChartContext {
     let start = Math.round(center - count * anchor);
     start = Math.min(Math.max(0, start), n - count);
     this.viewport = { start, end: start + count };
-    this.emit('viewport-change', { ...this.viewport });
+    this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport });
     this.requestRender();
   }
 
@@ -631,8 +632,11 @@ export class ChartContext {
     // DOM 里没有任何 indicator-pane 时直接跳过（如 minimal 预设无副图），避免对不存在节点操作抛错。
     const drawables = this.panes.filter((p) => typeof p.buildGeometry === 'function');
     const priceForFix = drawables.find((p) => p.tagName.toLowerCase() === 'price-pane');
+    // 副图不参与布局的两种情况：被副图数量隐藏（hidden 属性），或其指标不适用于当前模式（如总买总卖仅分时）
+    const offMode = (p: { getAttribute(n: string): string | null; tagName: string }) =>
+      p.tagName.toLowerCase() === 'indicator-pane' && !subplotVisibleIn(p.getAttribute('indicator') || 'VOL', this.mode);
     const visibleSubs = drawables.filter((p) =>
-      p !== priceForFix && p.tagName.toLowerCase() !== 'chip-pane' && !p.hasAttribute('hidden'));
+      p !== priceForFix && p.tagName.toLowerCase() !== 'chip-pane' && !p.hasAttribute('hidden') && !offMode(p));
     const hasIndicatorPane = this.panes.some((p) => p.tagName.toLowerCase() === 'indicator-pane');
     if (!visibleSubs.length && hasIndicatorPane) {
       const first = drawables.find((p) => p.tagName.toLowerCase() === 'indicator-pane');
@@ -651,7 +655,7 @@ export class ChartContext {
         kind,
         height: parseFloat(p.getAttribute('height') || '') || 0,
         indicator: p.getAttribute('indicator') || 'VOL',
-        hidden: p.hasAttribute('hidden'),
+        hidden: p.hasAttribute('hidden') || offMode(p),
         drawable: typeof p.buildGeometry === 'function',
         subIndex: allSubs.indexOf(p),
       };
@@ -687,7 +691,7 @@ export class ChartContext {
     this.firstSubPane = m.firstSubPaneIndex >= 0 ? this.panes[m.firstSubPaneIndex] : null;
 
     this.host.updateSide?.(this.sideRect);
-    this.emit('layout-change', { bars: this.getSubplotLayout() });
+    this.emit(CHART_EVENTS.LAYOUT_CHANGE, { bars: this.getSubplotLayout() });
     this.requestRender();
   }
 

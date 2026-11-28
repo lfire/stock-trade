@@ -398,6 +398,8 @@ const CSS_SOURCE: string = `
         font-style: normal;
         color: var(--sw-muted, #6B7280);
       }
+      .metrics .metric b.up { color: var(--sw-up, #E24B4A); }
+      .metrics .metric b.down { color: var(--sw-down, #1D9E75); }
       .metrics .metric b {
         font-weight: 500;
         width: 58px;
@@ -1995,6 +1997,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                   <option value="1">1 个</option>
                   <option value="2">2 个</option>
                   <option value="3" selected>3 个</option>
+                  <option value="4">4 个</option>
+                  <option value="5">5 个</option>
                 </select>
               </span>
               <span class="sep"></span>
@@ -2036,6 +2040,9 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
             indicator="MACD"
             height="12"
           ></indicator-pane>
+          <!-- 第 4 / 5 副图默认隐藏（默认 3 个），副图数量调大时按顺序显示 -->
+          <indicator-pane id="pane-fourth" indicator="BIGNET" height="12" hidden></indicator-pane>
+          <indicator-pane id="pane-fifth" indicator="BUYSELL" height="12" hidden></indicator-pane>
 `, owners: ['indicator'] },
   { id: 'auction', text: `          <auction-pane width="150"></auction-pane>
 `, owners: ['auction'] },

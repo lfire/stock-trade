@@ -4,6 +4,7 @@ import { LAYOUT } from '../types';
 import { emitEvent, CHART_EVENTS } from '../events';
 import type { TradeTick, OrderRecord, TradeTapeViewConfig, TradeTapeMetrics } from '../types';
 import { BIG_ORDER_AMOUNT, isBigOrder } from '../algorithms/trade-order-runs';
+import { fmtLots, fmtAmountShort } from '../algorithms/format';
 import type { OrderRun } from '../algorithms/trade-order-runs';
 
 interface TapeRow extends TradeTick {
@@ -16,12 +17,6 @@ interface TapeRow extends TradeTick {
 /** 方向标颜色：B 主动买 = 红、S 主动卖 = 绿、N / M 中性 = 灰（与行的涨跌色相互独立） */
 const sideTone = (side: string): string => (side === 'B' ? 'up' : side === 'S' ? 'down' : 'flat');
 
-/** 股 → 手（A 股 1 手 = 100 股），非整手保留至多 2 位小数 */
-const lotsText = (volume: number): string =>
-  (volume / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-/** 金额：≥1 亿用「亿」，≥1 万用「万」，其余取整（与市面逐笔明细一致） */
-const amountText = (v: number): string => (v >= 1e8 ? `${(v / 1e8).toFixed(2)}亿`
-  : v >= 1e4 ? `${(v / 1e4).toFixed(2)}万` : `${Math.round(v)}`);
 
 export class TradeTape extends BaseElement {
   declare rows: Array<TradeTick | OrderRecord>;
@@ -158,7 +153,7 @@ export class TradeTape extends BaseElement {
     // 只监听所属 <stock-chart> 实例的事件，避免同页多个图表互相高亮；独立使用时退回 document
     const rootHost = (this.getRootNode() as ShadowRoot)?.host?.closest?.('stock-chart');
     this._eventHost = this.closest('stock-chart') || rootHost || document;
-    this._eventHost.addEventListener('crosshair-change', this.onCrosshair!);
+    this._eventHost.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, this.onCrosshair!);
     // 宿主尺寸变化只调整视口高度并重绘，不重建 shadow DOM：
     // 重建会冲掉 scrollTop、触发 ResizeObserver 循环并打断多组滚动联动
     this.ro = new ResizeObserver(() => {
@@ -172,7 +167,7 @@ export class TradeTape extends BaseElement {
   }
 
   disconnectedCallback() {
-    (this._eventHost || document).removeEventListener('crosshair-change', this.onCrosshair!);
+    (this._eventHost || document).removeEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, this.onCrosshair!);
     this.ro?.disconnect();
   }
   attributeChangedCallback(name: string, oldV: string | null, newV: string | null) {
@@ -308,13 +303,13 @@ export class TradeTape extends BaseElement {
       const t = rows[i];
       const c = tone(t);
       const single = (run?: OrderRun): string => (!run || run.count <= 1
-        ? `<span class="c ${c}">${lotsText(t.volume)}</span>` : '<span></span>');
+        ? `<span class="c ${c}">${fmtLots(t.volume)}</span>` : '<span></span>');
       const el = document.createElement('div');
       el.className = `row m${i % 2 ? ' alt' : ''}${this.activeTime && t.time.slice(0, 5) === this.activeTime ? ' active' : ''}`;
       el.style.top = `${i * this.rowH}px`;
       el.innerHTML = `<span class="t">${t.time.length === 5 ? `${t.time}:00` : t.time}</span>`
         + `<span class="c price ${c}">${t.price.toFixed(2)}</span>`
-        + `<span class="c">${lotsText(t.volume)}</span>${single(t.buyRun)}${single(t.sellRun)}`;
+        + `<span class="c">${fmtLots(t.volume)}</span>${single(t.buyRun)}${single(t.sellRun)}`;
       frag.appendChild(el);
     }
     for (const [key, col] of [['buyRun', 4], ['sellRun', 5]] as const) {
@@ -334,10 +329,10 @@ export class TradeTape extends BaseElement {
         const side = key === 'buyRun' ? 'buy' : 'sell';
         wrap.innerHTML = `<span class="mbox ${side}${big ? ' big' : ''}${clipTop ? ' clip-top' : ''}`
           + `${clipBottom ? ' clip-bottom' : ''}" style="grid-column:${col}" title="${side === 'buy' ? '买' : '卖'}单 ${run.ordId} · `
-          + `连续成交 ${run.count} 笔 · ${lotsText(run.volume)}手 ${amountText(run.amount)}">`
-          + `${big && !clipTop ? '<i class="corner">大</i>' : ''}<span>${lotsText(run.volume)}手</span>`
+          + `连续成交 ${run.count} 笔 · ${fmtLots(run.volume)}手 ${fmtAmountShort(run.amount)}">`
+          + `${big && !clipTop ? '<i class="corner">大</i>' : ''}<span>${fmtLots(run.volume)}手</span>`
           // 被窗口截断只剩 1 行时放不下两行文字，只保留手数（完整信息见 title）
-          + `${i - start + 1 >= 2 ? `<span>${amountText(run.amount)}</span>` : ''}</span>`;
+          + `${i - start + 1 >= 2 ? `<span>${fmtAmountShort(run.amount)}</span>` : ''}</span>`;
         frag.appendChild(wrap);
       }
     }

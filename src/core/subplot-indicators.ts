@@ -11,8 +11,14 @@
  * 本模块无 DOM 依赖：只 import 类型与算法层纯函数，SSR 安全。
  */
 import { buildVolumeCompare, volumeComparePrevious } from '../algorithms/volume-compare';
+import {
+  BIG_TRADE_AMOUNT, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
+} from '../algorithms/big-trade-flow';
+import { deriveHistoricalDayView, deriveHistoricalOrderFlow } from '../algorithms/historical-intraday';
+import { pendingVolumeByMinute } from '../algorithms/order-book';
+import { PERIODS } from './bar-aggregator';
 import type { ChartContext } from './chart-context';
-import type { ChartDataset, ChartMode, IntradayPoint } from '../types';
+import type { Bar, ChartDataset, ChartMode, IntradayPoint, OrderRecord, TradeTick } from '../types';
 
 /** 内置指标（顺序即下拉顺序）；对外常量 SUBPLOT_INDICATORS 保持这 5 项不变 */
 export const BUILTIN_SUBPLOT_INDICATORS: readonly string[] = Object.freeze([
@@ -23,8 +29,12 @@ const BUILTIN_LABELS: Readonly<Record<string, string>> = Object.freeze({
   VOL: '成交量', AMOUNT: '成交额', MACD: 'MACD', KDJ: 'KDJ', VOL_RATIO: '量比',
 });
 
-/** 通用渲染器：bar = 涨跌着色柱；line = 单折线；compare = 当前实线 + 对照半透明线 */
-export type SubplotRenderType = 'bar' | 'line' | 'compare';
+/**
+ * 通用渲染器：bar = 涨跌着色柱；line = 单折线；compare = 当前实线 + 对照半透明线；
+ * zero-line = 以 0 轴为中线的折线（纵轴对称、正负分段着色）；net-bar = 以 0 轴为中线的正负柱（正红上、负绿下）；
+ * pair-line = 两条同轴折线（value 红 / alt 绿，如总买 / 总卖）。
+ */
+export type SubplotRenderType = 'bar' | 'line' | 'compare' | 'zero-line' | 'net-bar' | 'pair-line';
 
 export interface SubplotPoint {
   value: number | null;
@@ -32,6 +42,8 @@ export interface SubplotPoint {
   up?: boolean;
   /** compare 渲染器的对照值 */
   prev?: number;
+  /** pair-line 渲染器的第二条线（绿） */
+  alt?: number | null;
 }
 
 export interface SubplotSeries {
@@ -97,7 +109,171 @@ const VOLUME_COMPARE: SubplotIndicatorDef = {
   },
 };
 
-const REGISTRY: Map<string, SubplotIndicatorDef> = new Map([[VOLUME_COMPARE.id, VOLUME_COMPARE]]);
+/** 各数据集按交易日缓存的逐笔（当日取 dataset.trades，历史日由 historicalIntraday 现场派生） */
+const tradesCache = new WeakMap<object, Map<string, TradeTick[] | null>>();
+function tradesOf(ds: ChartDataset, date: string): TradeTick[] | null {
+  let byDate = tradesCache.get(ds);
+  if (!byDate) { byDate = new Map(); tradesCache.set(ds, byDate); }
+  if (byDate.has(date)) return byDate.get(date)!;
+  let out: TradeTick[] | null = null;
+  if (date === ds.manifest?.tradeDate && ds.trades?.length) out = ds.trades as TradeTick[];
+  else {
+    const series = ds.historicalIntraday?.[date];
+    if (series?.points?.length) out = deriveHistoricalDayView(series, ds.bars ?? [], ds.manifest).trades;
+  }
+  byDate.set(date, out);
+  return out;
+}
+
+/** 大单净额序列缓存：按数据集 + 模式 + 周期 + 序列长度 / 首末时间（序列不变则复用） */
+const bigNetCache = new WeakMap<object, Map<string, SubplotSeries>>();
+
+function bigNetSeries(ctx: ChartContext): SubplotSeries {
+  const ds = ctx.dataset as ChartDataset | null;
+  const series = ctx.getSeries();
+  if (!ds || !series.length) return { type: ctx.mode === 'intraday' ? 'zero-line' : 'net-bar', values: [] };
+  const first = series[0] as { timestamp?: number }, last = series[series.length - 1] as { timestamp?: number };
+  const key = `${ctx.mode}|${ctx.period}|${series.length}|${first.timestamp}|${last.timestamp}`;
+  let cache = bigNetCache.get(ds);
+  if (!cache) { cache = new Map(); bigNetCache.set(ds, cache); }
+  const hit = cache.get(key);
+  if (hit) return hit;
+  let out: SubplotSeries;
+  if (ctx.mode === 'intraday') {
+    // 分时（含多日、历史分时）：按交易日分段，每段从 0 起累计当日大单净额
+    const pts = series as IntradayPoint[];
+    const values: SubplotPoint[] = new Array(pts.length);
+    let i = 0;
+    while (i < pts.length) {
+      const date = pts[i].tradeDate || ds.manifest.tradeDate;
+      let j = i;
+      while (j < pts.length && (pts[j].tradeDate || ds.manifest.tradeDate) === date) j += 1;
+      const trades = tradesOf(ds, date);
+      const cum = trades
+        ? bigTradeNetByMinute(trades, pts.slice(i, j).map((p) => p.time.slice(0, 5))).cumulative : null;
+      for (let k = i; k < j; k += 1) values[k] = { value: cum ? cum[k - i] : null };
+      i = j;
+    }
+    out = { type: 'zero-line', values };
+  } else {
+    const bars = series as Array<Bar & { label?: string }>;
+    const meta = PERIODS.find((p) => p.key === ctx.period);
+    let nets: Array<number | null>;
+    if (meta?.kind === 'minute') {
+      const trades = tradesOf(ds, ds.manifest.tradeDate);
+      nets = trades ? bigTradeNetByBucket(trades, bars.map((b) => b.label ?? ''), meta.size ?? 1) : bars.map(() => null);
+    } else {
+      const days = (ds.bars ?? []).map((b) => b.tradeDate);
+      const netByDate = new Map<string, number>();
+      for (const d of days) {
+        const t = tradesOf(ds, d);
+        if (t) netByDate.set(d, bigTradeNet(t));
+      }
+      nets = bigTradeNetByPeriod(bars.map((b) => b.tradeDate), days, netByDate);
+    }
+    out = { type: 'net-bar', values: nets.map((v) => ({ value: v, up: v == null ? undefined : v >= 0 })) };
+  }
+  cache.set(key, out);
+  return out;
+}
+
+/**
+ * 大单净额：分时 / 历史分时为当日累计曲线（0 轴居中），K 线为每根的净额柱（正红向上、负绿向下）。
+ * 大单 = 单笔成交额 ≥ 30 万元；净额 = 主动买入大单额 − 主动卖出大单额（见 algorithms/big-trade-flow）。
+ * 没有逐笔数据的交易日不画（K 线上表现为无柱）。
+ */
+const BIG_TRADE_NET: SubplotIndicatorDef = {
+  id: 'BIGNET',
+  label: '大单净额',
+  axisUnit: 'AMOUNT',
+  series: bigNetSeries,
+  valueText(ctx, index, fmt) {
+    const s = bigNetSeries(ctx);
+    const v = s.values[Math.max(0, Math.min(s.values.length - 1, index))]?.value ?? null;
+    const text = v == null ? '—' : `${v > 0 ? '+' : ''}${fmt.shortNum(v)}`;
+    const color = v == null || v === 0 ? 'text' : v > 0 ? 'up' : 'down';
+    const label = ctx.mode === 'intraday' ? '累计净额' : '净额';
+    const note = `(≥${BIG_TRADE_AMOUNT / 1e4}万)`;
+    if (fmt.item) return `<span class="ip">${note}</span>${fmt.item(label, text, color, 10)}`;
+    return `${note} ${label} ${fmt.b(text)}`;
+  },
+};
+
+/** 各数据集按交易日缓存的逐笔委托（当日取 dataset.orders，历史日按示例口径生成或取授权注入） */
+const ordersCache = new WeakMap<object, Map<string, OrderRecord[] | null>>();
+function ordersOf(ds: ChartDataset, date: string): OrderRecord[] | null {
+  let byDate = ordersCache.get(ds);
+  if (!byDate) { byDate = new Map(); ordersCache.set(ds, byDate); }
+  if (byDate.has(date)) return byDate.get(date)!;
+  let out: OrderRecord[] | null = null;
+  if (date === ds.manifest?.tradeDate && ds.orders?.length) out = ds.orders as OrderRecord[];
+  else {
+    const series = ds.historicalIntraday?.[date];
+    if (series?.points?.length) out = deriveHistoricalOrderFlow(series, ds.bars ?? [], ds.manifest);
+  }
+  byDate.set(date, out?.length ? out : null);
+  return byDate.get(date)!;
+}
+
+const buySellCache = new WeakMap<object, Map<string, SubplotSeries>>();
+
+/** 总买 / 总卖序列：按交易日分段，每分钟回放委托簿得到未成交挂单总量 */
+function buySellSeries(ctx: ChartContext): SubplotSeries {
+  const ds = ctx.dataset as ChartDataset | null;
+  const pts = ctx.getSeries() as IntradayPoint[];
+  if (!ds || !pts.length || ctx.mode !== 'intraday') return { type: 'pair-line', values: [] };
+  const key = `${pts.length}|${pts[0].timestamp}|${pts[pts.length - 1].timestamp}`;
+  let cache = buySellCache.get(ds);
+  if (!cache) { cache = new Map(); buySellCache.set(ds, cache); }
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const values: SubplotPoint[] = new Array(pts.length);
+  let i = 0;
+  while (i < pts.length) {
+    const date = pts[i].tradeDate || ds.manifest.tradeDate;
+    let j = i;
+    while (j < pts.length && (pts[j].tradeDate || ds.manifest.tradeDate) === date) j += 1;
+    const orders = ordersOf(ds, date);
+    const r = orders ? pendingVolumeByMinute(orders, pts.slice(i, j)) : null;
+    for (let k = i; k < j; k += 1) values[k] = { value: r ? r.buy[k - i] : null, alt: r ? r.sell[k - i] : null };
+    i = j;
+  }
+  const out: SubplotSeries = { type: 'pair-line', values };
+  cache.set(key, out);
+  return out;
+}
+
+/**
+ * 总买总卖：每分钟盘口上全部未成交买单（总买，红）与卖单（总卖，绿）的挂单量（委托簿快照，非成交量），单位股。
+ * 只在分时（含多日、历史分时）可用，K 线下该副图不参与布局。
+ */
+const BUY_SELL_TOTAL: SubplotIndicatorDef = {
+  id: 'BUYSELL',
+  label: '总买总卖',
+  modes: ['intraday'],
+  unavailableText: '总买总卖（仅分时）',
+  axisUnit: 'VOL',
+  series: buySellSeries,
+  valueText(ctx, index, fmt) {
+    const s = buySellSeries(ctx);
+    const at = s.values[Math.max(0, Math.min(s.values.length - 1, index))];
+    const text = (v: number | null | undefined) => (v == null ? '—' : fmt.shortNum(v));
+    if (fmt.item) return `${fmt.item('总买', text(at?.value), 'up', 9)}${fmt.item('总卖', text(at?.alt), 'down', 9)}`;
+    return `总买 ${fmt.b(text(at?.value))}  总卖 ${fmt.b(text(at?.alt))}`;
+  },
+};
+
+const REGISTRY: Map<string, SubplotIndicatorDef> = new Map([
+  [VOLUME_COMPARE.id, VOLUME_COMPARE],
+  [BIG_TRADE_NET.id, BIG_TRADE_NET],
+  [BUY_SELL_TOTAL.id, BUY_SELL_TOTAL],
+]);
+
+/** 副图在当前模式下是否参与布局：内置指标始终参与；扩展指标按其 modes 判断 */
+export function subplotVisibleIn(id: string, mode: ChartMode): boolean {
+  const def = REGISTRY.get(String(id || '').toUpperCase());
+  return !def || subplotAvailableIn(def, mode);
+}
 
 /**
  * 注册（或覆盖）一个扩展副图指标；不可覆盖内置 5 项。

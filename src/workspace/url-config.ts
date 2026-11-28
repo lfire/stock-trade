@@ -47,7 +47,7 @@ export function parseWorkspaceConfig(params: URLSearchParams): Partial<Workspace
   if (has('period')) out.period = get('period') || '1d';
   if (has('chip-mode')) out.chipMode = oneOf<ChipMode>(get('chip-mode'), ['stat', 'histogram'], 'histogram');
   if (has('intraday-days')) out.intradayDays = Math.max(1, Math.min(5, int(get('intraday-days'), 1)));
-  if (has('panes')) out.subplotCount = Math.max(1, Math.min(3, int(get('panes'), 3)));
+  if (has('panes')) out.subplotCount = Math.max(1, Math.min(5, int(get('panes'), 3)));
   if (has('ma')) { const list = parseMA(get('ma')); if (list) out.movingAverages = list; }
   if (has('macd')) out.macd = get('macd') || '';
   if (has('ma-panel')) out.maPanelOpen = get('ma-panel') === '1';

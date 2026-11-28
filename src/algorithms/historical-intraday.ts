@@ -10,11 +10,14 @@
  */
 import type {
   Bar, IntradayPoint, Manifest, HistoricalIntradaySeries,
-  AuctionPoint, TradeTick,
+  AuctionPoint, TradeTick, OrderRecord,
 } from '../types';
 import { buildAuctionSeries } from './auction-series';
 import { buildTradeSeries } from './trade-series';
 import { assignTradeOrderNos } from './trade-order-runs';
+import { buildOrderFlow } from './order-book';
+import { buildDepthSnapshot } from './depth-snapshot';
+import { limitRateFor } from './price-limits';
 
 /** 单日来源：同一日的点应一致，未知值 / 混合来源一律归 custom。 */
 function sourceOf(points: IntradayPoint[]): HistoricalIntradaySeries['source'] {
@@ -121,4 +124,23 @@ export function deriveHistoricalDayView(
       tradeDate: date,
     },
   };
+}
+
+/**
+ * 历史交易日的逐笔委托流（示例数据口径）：与当日样本相同的生成算法 buildOrderFlow，
+ * 以该日分钟分时为价格路径、该日收盘十档为收盘快照。授权数据可在 series 上直接提供 orders，则原样使用。
+ */
+export function deriveHistoricalOrderFlow(
+  series: HistoricalIntradaySeries & { orders?: OrderRecord[] }, bars: Bar[], manifest: Manifest,
+): OrderRecord[] {
+  if (Array.isArray(series.orders)) return series.orders;
+  const dayBars = bars.filter((b) => b.tradeDate <= series.tradeDate);
+  if (!dayBars.length || !series.points?.length) return [];
+  const depth = buildDepthSnapshot(dayBars, series.tradeDate);
+  return buildOrderFlow(series.points.filter((p) => p.time <= '15:00'), depth, {
+    preClose: series.preClose,
+    limitRate: manifest.limitRate ?? limitRateFor(manifest.symbol, manifest.name),
+    tradeDate: series.tradeDate,
+    seed: Number(series.tradeDate.replace(/-/g, '')) * 10 + 2,   // 按日期派生，各日委托流不同且可复现
+  });
 }

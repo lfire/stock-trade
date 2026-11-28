@@ -22,13 +22,10 @@ import { resolveWorkspaceTheme } from './theme';
 import { PALETTE, type ChartMode, type DepthUnit, type MAConfig } from '../types';
 import { PERIODS } from '../core/bar-aggregator';
 import { CHART_EVENTS } from '../events';
-import { resolveModules } from './module-catalog';
-import { isCoverOpen, hasHistoricalData, notifyNoHistoricalData } from './detail';
+import { el, moduleOn } from './context-utils';
+import { isCoverOpen, hasHistoricalSeries } from './view-state';
+import { notifyNoHistoricalData } from './notice';
 
-/** 在 light DOM 根范围内按 id 取元素（替代页面级 document.getElementById） */
-function el<T extends Element = HTMLElement>(ctx: WorkspaceContext, id: string): T | null {
-  return ctx.root.querySelector<T>(`#${id}`);
-}
 
 /** 拖动取色器时不重建 ma-list DOM，避免打断交互（对应原 maSkipRender） */
 const maSkip = new WeakMap<HTMLElement, boolean>();
@@ -192,11 +189,6 @@ export function syncControls(ctx: WorkspaceContext): void {
   }
 }
 
-/** 模块是否启用（与 <stock-workspace> 装载同口径） */
-function moduleOn(ctx: WorkspaceContext, id: string): boolean {
-  const c = ctx.config();
-  return resolveModules({ modules: c.modules, preset: c.preset }).includes(id);
-}
 
 /**
  * 控件可用性：模块未启用 / 与当前界面无关 → 隐藏；最后整理分隔符，
@@ -279,6 +271,21 @@ function normalizeSeparators(root: HTMLElement): void {
 export function mountControls(ctx: WorkspaceContext): () => void {
   const controller = new AbortController();
   const signal = controller.signal;
+  bindToolbarLayout(ctx, signal);
+  bindHistoricalEntry(ctx, signal);
+  bindPeriod(ctx, signal);
+  bindModeButtons(ctx, signal);
+  bindIntradayToggles(ctx, signal);
+  bindSubplotCount(ctx, signal);
+  bindDepthSelects(ctx, signal);
+  bindMAPanel(ctx, signal);
+  bindThemeToggle(ctx, signal);
+  syncControls(ctx);
+  return () => controller.abort();
+}
+
+/** 工具栏宽度变化后重新整理分隔线 */
+function bindToolbarLayout(ctx: WorkspaceContext, signal: AbortSignal): void {
   // 工具栏宽度变化（窗口缩放 / 换行）后重新整理分隔线
   const toolsEl = ctx.root.querySelector<HTMLElement>('.chart-tools');
   const RO = ctx.root.ownerDocument.defaultView?.ResizeObserver;
@@ -291,13 +298,16 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   }) : null;
   if (toolsEl) toolsRO?.observe(toolsEl);
   signal.addEventListener('abort', () => toolsRO?.disconnect());
+}
 
+/** 历史分时入口：日 K 双击蜡烛 / 工具栏日期下拉 */
+function bindHistoricalEntry(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- 历史分时（日 K 双击蜡烛 / 工具栏日期下拉）----
   // 双击与下拉共用同一配置变更：选中交易日 + 明细切到分时集 + 明细停放 detail。
   const applyHistoricalIntraday = (tradeDate: string): void => {
     // 该日无历史分时数据：只给轻提示，不改配置、不打开覆盖视图，界面保持不动
-    if (!hasHistoricalData(ctx, tradeDate)) {
-      notifyNoHistoricalData(ctx, tradeDate);
+    if (!hasHistoricalSeries(ctx, tradeDate)) {
+      notifyNoHistoricalData(ctx, tradeDate, true);   // 用户主动触发：同一天再次双击也重新提示
       return;
     }
     ctx.patchConfig({
@@ -324,7 +334,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       { signal },
     );
   }
+}
 
+/** K 线周期下拉 */
+function bindPeriod(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1221-1229 selPeriod ----
   const selPeriod = el<HTMLSelectElement>(ctx, 'sel-period');
   if (selPeriod) {
@@ -339,7 +352,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       { signal },
     );
   }
+}
 
+/** 分时 / K 线模式按钮 */
+function bindModeButtons(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1329-1341 pair() 模式按钮互斥 ----
   const pair = (a: string, b: string, fn: (intraday?: boolean) => void): void => {
     const x = el(ctx, a);
@@ -357,7 +373,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       ctx.patchConfig({ mode });
     }
   });
+}
 
+/** 多日分时 / 竞价 / 筹码开关 */
+function bindIntradayToggles(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1342-1381 多日分时 / 竞价 ----
   const daysSeg = el(ctx, 'intraday-days-seg');
   if (daysSeg) {
@@ -392,7 +411,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       { signal },
     );
   }
+}
 
+/** 副图数量下拉 */
+function bindSubplotCount(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1747-1751 副图数量 ----
   const selSubplots = el<HTMLSelectElement>(ctx, 'sel-subplots');
   if (selSubplots) {
@@ -404,7 +426,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       { signal },
     );
   }
+}
 
+/** 页面级盘口场景 / 单位下拉（防御式） */
+function bindDepthSelects(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1753-1757 场景 / 盘口单位下拉（页面级 demo-bar，防御式绑定）----
   const selScenario = el<HTMLSelectElement>(ctx, 'sel-scenario');
   if (selScenario) {
@@ -429,7 +454,7 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   }
   // applyDepthUnit / depth-unit-change 的控件同步部分：盘口子组件切换单位时也同步下拉
   ctx.chart.addEventListener(
-    'depth-unit-change',
+    CHART_EVENTS.DEPTH_UNIT_CHANGE,
     (e: Event) => {
       const unit = (e as CustomEvent<{ unit: DepthUnit }>).detail.unit === 'amount'
         ? 'amount'
@@ -439,7 +464,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
     },
     { signal },
   );
+}
 
+/** K 线均线设置面板 */
+function bindMAPanel(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1925-1981 K 线均线设置面板 ----
   const maPanel = el(ctx, 'ma-panel');
   const maList = el(ctx, 'ma-list');
@@ -448,7 +476,7 @@ export function mountControls(ctx: WorkspaceContext): () => void {
 
   // ma-config-change：图表均线配置变化时重建面板（既有事件，不 new CustomEvent）
   ctx.chart.addEventListener(
-    'ma-config-change',
+    CHART_EVENTS.MA_CONFIG_CHANGE,
     () => {
       if (!isSkip(ctx)) renderMAPanel(ctx);
     },
@@ -542,7 +570,10 @@ export function mountControls(ctx: WorkspaceContext): () => void {
       { signal },
     );
   }
+}
 
+/** 明暗主题切换 */
+function bindThemeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- 明暗主题切换：点击只输出配置变更，不直接操作 DOM 颜色 / chart.setTheme / :root ----
   const btnTheme = el<HTMLButtonElement>(ctx, 'btn-theme');
   if (btnTheme) {
@@ -555,6 +586,4 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   }
 
   // 初始渲染（对应原 selPeriod.value / syncDaysSeg / syncToggles 的启动时同步）
-  syncControls(ctx);
-  return () => controller.abort();
 }
