@@ -36,7 +36,7 @@ export { parseWorkspaceConfig } from './workspace/url-config';
 export { WORKSPACE_EVENTS, DEFAULT_WORKSPACE_CONFIG } from './workspace/types';
 export type { WorkspaceConfig, WorkspaceInputs, WorkspaceModule, WorkspaceContext, DetailSet, TapePlacement } from './workspace/types';
 /** 模块化装载扩展点：注册自定义模块 / CSS 片段，并读取模块目录与模板构造器 */
-export { MODULE_CATALOG, registerModule } from './workspace/module-catalog';
+export { MODULE_CATALOG, registerModule, resolveChartMode } from './workspace/module-catalog';
 /** 单模块出入参说明：describeModule(id) 给出必需落盘输入 / 派生数据 / 元素 / API / 配置 / 事件 */
 export { MODULE_IO, describeModule } from './workspace/module-io';
 export type { ModuleIoSpec, ModuleDescription, OptionalInput } from './workspace/module-io';

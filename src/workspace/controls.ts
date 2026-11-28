@@ -22,6 +22,8 @@ import { resolveWorkspaceTheme } from './theme';
 import { PALETTE, type ChartMode, type DepthUnit, type MAConfig } from '../types';
 import { PERIODS } from '../core/bar-aggregator';
 import { CHART_EVENTS } from '../events';
+import { resolveModules } from './module-catalog';
+import { isCoverOpen, hasHistoricalData, notifyNoHistoricalData } from './detail';
 
 /** 在 light DOM 根范围内按 id 取元素（替代页面级 document.getElementById） */
 function el<T extends Element = HTMLElement>(ctx: WorkspaceContext, id: string): T | null {
@@ -113,8 +115,11 @@ function syncHistoricalIntraday(ctx: WorkspaceContext): void {
   if (!sel) return;
   const hist = ctx.data()?.historicalIntraday;
   const dates = hist ? Object.keys(hist).sort().reverse().slice(0, 5) : [];
-  sel.innerHTML = dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+  // 首项为占位：未选中交易日时显示「选择日期」而不是空白；无数据时整体置灰并说明原因
+  sel.innerHTML = `<option value="" disabled>${dates.length ? '选择日期' : '暂无数据'}</option>`
+    + dates.map((d) => `<option value="${d}">${d}</option>`).join('');
   sel.disabled = dates.length === 0;
+  sel.title = dates.length ? '选择交易日查看历史分时（也可双击日 K 蜡烛）' : '暂无历史分时数据';
   const selected = ctx.config().historicalIntradayDate;
   sel.value = selected && dates.includes(selected) ? selected : '';
 }
@@ -129,8 +134,10 @@ export function syncControls(ctx: WorkspaceContext): void {
   const config = ctx.config();
   const intraday = config.mode === 'intraday';
 
+  // 覆盖视图打开时，只作用于主图的控件与当前界面无关 → 隐藏（模式切换 / 历史分时 / 大单 / 主题保留）
+  const cover = isCoverOpen(ctx);
   const intradayOnly = el(ctx, 'intraday-only');
-  if (intradayOnly) intradayOnly.hidden = !intraday;
+  if (intradayOnly) intradayOnly.hidden = !intraday || cover;
   const candleOnly = el(ctx, 'candle-only');
   if (candleOnly) candleOnly.hidden = intraday;
 
@@ -169,8 +176,9 @@ export function syncControls(ctx: WorkspaceContext): void {
   syncHistoricalIntraday(ctx);
 
   const maPanel = el(ctx, 'ma-panel');
-  if (maPanel) maPanel.style.display = config.maPanelOpen ? 'block' : 'none';
+  if (maPanel) maPanel.style.display = config.maPanelOpen && !intraday && !cover ? 'block' : 'none';
   if (!isSkip(ctx)) renderMAPanel(ctx);
+  syncAvailability(ctx, cover);
 
   // 明暗主题切换按钮：文案/提示随当前有效主题变化，dark 时高亮（复用 button.active）
   const btnTheme = el<HTMLButtonElement>(ctx, 'btn-theme');
@@ -184,14 +192,114 @@ export function syncControls(ctx: WorkspaceContext): void {
   }
 }
 
+/** 模块是否启用（与 <stock-workspace> 装载同口径） */
+function moduleOn(ctx: WorkspaceContext, id: string): boolean {
+  const c = ctx.config();
+  return resolveModules({ modules: c.modules, preset: c.preset }).includes(id);
+}
+
+/**
+ * 控件可用性：模块未启用 / 与当前界面无关 → 隐藏；最后整理分隔符，
+ * 避免隐藏控件后出现连续、开头或结尾的分隔线。
+ */
+function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
+  const config = ctx.config();
+  const show = (id: string, visible: boolean): void => {
+    const node = el(ctx, id);
+    if (node) node.hidden = !visible;
+  };
+  // 只有分时、K 线两个模块都启用时才需要模式切换
+  const both = moduleOn(ctx, 'price-intraday') && moduleOn(ctx, 'price-candle');
+  show('btn-intraday', both);
+  show('btn-candle', both);
+  show('auction-toggle-wrap', moduleOn(ctx, 'auction'));
+  // K 线组：周期 / 筹码 / 均线只作用于主图，覆盖视图打开时隐藏；历史分时入口保留
+  show('lbl-period', !cover);
+  show('sel-period', !cover);
+  show('btn-chips', moduleOn(ctx, 'chip') && !cover);
+  show('btn-ma', !cover);
+  show('lbl-historical-intraday', !!el(ctx, 'sel-historical-intraday'));
+  show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
+  const bo = el(ctx, 'btn-big-order');
+  if (bo) {
+    const on = cover && config.tapeSet === 'bigorder';
+    bo.classList.toggle('active', on);
+    bo.setAttribute('aria-pressed', String(on));
+  }
+  const tools = ctx.root.querySelector<HTMLElement>('.chart-tools');
+  if (tools) normalizeSeparators(tools);
+}
+
+/** 分隔线只出现在两个可见控件之间：容器内递归按文档序处理 */
+function normalizeSeparators(root: HTMLElement): void {
+  const win = root.ownerDocument.defaultView;
+  const visible = (n: Element): boolean => !(n as HTMLElement).hidden
+    && (win ? win.getComputedStyle(n).display !== 'none' : true);
+  let seenItem = false;
+  let pending: HTMLElement | null = null;
+  const walk = (node: Element): void => {
+    for (const child of Array.from(node.children)) {
+      const c = child as HTMLElement;
+      if (c.classList.contains('sep')) {
+        c.hidden = true;
+        if (seenItem) pending = c;
+        continue;
+      }
+      if (!visible(c)) continue;
+      // 分组容器（tool-group / 包裹 span）递归处理，按其中的叶子计数
+      if (c.classList.contains('tool-group') || c.id === 'auction-toggle-wrap') { walk(c); continue; }
+      if (c.id === 'ma-panel' || c.id === 'intraday-provenance') continue;
+      if (pending) { pending.hidden = false; pending = null; }
+      seenItem = true;
+    }
+  };
+  walk(root);
+  // 第二遍按布局：换行处（前后控件不在同一行）的分隔线隐藏，避免悬在行尾 / 行首
+  const flat: HTMLElement[] = [];
+  const collect = (node: Element): void => {
+    for (const child of Array.from(node.children)) {
+      const c = child as HTMLElement;
+      if (c.hidden || (win && win.getComputedStyle(c).display === 'none')) continue;
+      if (c.classList.contains('tool-group') || c.id === 'auction-toggle-wrap') { collect(c); continue; }
+      if (c.id === 'ma-panel' || c.id === 'intraday-provenance') continue;
+      flat.push(c);
+    }
+  };
+  collect(root);
+  flat.forEach((c, k) => {
+    if (!c.classList.contains('sep')) return;
+    const prev = flat[k - 1], next = flat[k + 1];
+    if (!prev || !next) return;
+    const mid = (e: HTMLElement): number => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+    if (Math.abs(mid(prev) - mid(next)) > 4) c.hidden = true;
+  });
+}
+
 /** 绑定所有控件事件并做初始渲染；返回清理函数 */
 export function mountControls(ctx: WorkspaceContext): () => void {
   const controller = new AbortController();
   const signal = controller.signal;
+  // 工具栏宽度变化（窗口缩放 / 换行）后重新整理分隔线
+  const toolsEl = ctx.root.querySelector<HTMLElement>('.chart-tools');
+  const RO = ctx.root.ownerDocument.defaultView?.ResizeObserver;
+  let lastW = -1;
+  const toolsRO = toolsEl && RO ? new RO(() => {
+    const w = Math.round(toolsEl.clientWidth);
+    if (w === lastW) return;
+    lastW = w;
+    normalizeSeparators(toolsEl);
+  }) : null;
+  if (toolsEl) toolsRO?.observe(toolsEl);
+  signal.addEventListener('abort', () => toolsRO?.disconnect());
 
   // ---- 历史分时（日 K 双击蜡烛 / 工具栏日期下拉）----
   // 双击与下拉共用同一配置变更：选中交易日 + 明细切到分时集 + 明细停放 detail。
   const applyHistoricalIntraday = (tradeDate: string): void => {
+    // 该日无历史分时数据：只给轻提示，不改配置、不打开覆盖视图，界面保持不动
+    if (!hasHistoricalData(ctx, tradeDate)) {
+      notifyNoHistoricalData(ctx, tradeDate);
+      return;
+    }
     ctx.patchConfig({
       historicalIntradayDate: tradeDate, tapeSet: 'intraday', tapePlacement: 'detail',
     });
@@ -242,7 +350,12 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   };
   pair('btn-candle', 'btn-intraday', (intraday) => {
     const mode: ChartMode = intraday ? 'intraday' : 'candle';
-    ctx.patchConfig({ mode });
+    // 覆盖视图（逐笔 / 历史分时 / 大单等）打开时点模式按钮 = 回到该模式的主图
+    if (isCoverOpen(ctx)) {
+      ctx.patchConfig({ mode, tapePlacement: 'side', tapeZoom: 0, historicalIntradayDate: null });
+    } else {
+      ctx.patchConfig({ mode });
+    }
   });
 
   // ---- index.html:1342-1381 多日分时 / 竞价 ----

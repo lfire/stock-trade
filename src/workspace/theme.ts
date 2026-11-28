@@ -70,6 +70,30 @@ export function resolveWorkspaceTheme(
  * 把 18 色 + 5 尺寸全部写到 root.style，并在 root 上设 data-theme（light/dark）。
  * 只作用于 root 本身；不读全局、不派事件。返回本次归一后的 tokens。
  */
+/**
+ * 主题的明暗基调：预设名直接取；自定义色板按背景色亮度判断（相对亮度 < 0.5 视为暗色）。
+ * 用于 CSS color-scheme，使原生滚动条、下拉弹层、数字 / 颜色输入框随主题变暗。
+ */
+export function themeScheme(tokens: WorkspaceThemeTokens): 'light' | 'dark' {
+  if (tokens.name === 'dark') return 'dark';
+  const m = /^#([0-9a-f]{6})$/i.exec(String(tokens.palette.background || '').trim());
+  if (!m) return 'light';
+  const n = parseInt(m[1], 16);
+  const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return lum < 0.5 ? 'dark' : 'light';
+}
+
+/**
+ * 写到主题根元素的滚动条与原生控件样式（内联，随主题切换即时生效）：
+ * color-scheme 让浏览器原生部件（滚动条、select 弹层、input）跟随明暗；
+ * scrollbar-color 是可继承属性，组件内所有可滚动区域（含 shadow DOM）统一为细滑块 + 透明轨道。
+ */
+export function applyScrollbarTheme(el: HTMLElement, tokens: WorkspaceThemeTokens): void {
+  el.style.colorScheme = themeScheme(tokens);
+  el.style.setProperty('scrollbar-color',
+    `color-mix(in srgb, ${tokens.palette.textMuted} 45%, transparent) transparent`);
+}
+
 export function applyWorkspaceTheme(
   root: HTMLElement,
   input: string | Record<string, string> | null | undefined,
@@ -82,6 +106,7 @@ export function applyWorkspaceTheme(
     root.style.setProperty(name, value);
   }
   root.setAttribute('data-theme', tokens.name);
+  applyScrollbarTheme(root, tokens);
   return tokens;
 }
 

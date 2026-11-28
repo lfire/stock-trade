@@ -31,6 +31,7 @@ export * from './auction-match';
 export * from './auction-series';
 export * from './trade-series';
 export * from './trade-order-runs';
+export * from './big-orders';
 export * from './depth-snapshot';
 export * from './order-book';
 export * from './depth-scenarios';
@@ -136,6 +137,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   'trade-order-runs': {
     id: 'trade-order-runs', concept: '逐笔明细买卖委托号与连续成交合并（买单 / 卖单视图）',
     inputs: '逐笔明细（可带 L2 买卖委托号）', outputs: '带 buyOrdId / sellOrdId 与 buyRun / sellRun 的逐笔',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'big-orders': {
+    id: 'big-orders', concept: '大单透视（委托单聚合 / 主动被动 / 门槛筛选 / 区间统计）',
+    inputs: '带买卖委托号的逐笔明细、金额门槛、方向、起止分钟', outputs: 'BigOrder[]、BigOrderSummary',
     sharedBy: ['runtime'], pure: true,
   },
   'depth-ratio': {

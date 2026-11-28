@@ -1,7 +1,7 @@
 // 静态可寻址模块子路径回归：
 //  - exports 通配（./modules/* / ./workspace/*）与 types 条件；
-//  - 13 个门面各自可独立 import（SSR 安全、无副作用）且导出一致的描述符；
-//  - 13 个子路径静态闭包互不包含未启用模块的门面；
+//  - 14 个门面各自可独立 import（SSR 安全、无副作用）且导出一致的描述符；
+//  - 14 个子路径静态闭包互不包含未启用模块的门面；
 //  - 根入口静态导出（9 个 element class / defineAll / 两个扩展点）仍完整。
 // 动态 import 一律使用字面量路径（不用模板拼接），便于 build/verify 静态审计。
 import test from 'node:test';
@@ -20,14 +20,14 @@ if (!existsSync(join(root, 'dist/modules/core.js'))) {
   execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root, stdio: 'pipe' });
 }
 
-// 13 个模块 id（字面量数组）
+// 14 个模块 id（字面量数组）
 const MODULE_IDS = [
   'core', 'price-intraday', 'price-candle', 'auction', 'indicator', 'chip',
   'depth-book', 'trade-tape', 'detail-cover', 'panorama', 'header', 'toolbar',
-  'historical-intraday',
+  'historical-intraday', 'big-order',
 ];
 
-// 13 个 dist 产物路径（字面量数组，用于闭包静态检查与产物清点）
+// 14 个 dist 产物路径（字面量数组，用于闭包静态检查与产物清点）
 const DIST_FILES = [
   'dist/modules/core.js',
   'dist/modules/price-intraday.js',
@@ -42,9 +42,10 @@ const DIST_FILES = [
   'dist/modules/header.js',
   'dist/modules/toolbar.js',
   'dist/modules/historical-intraday.js',
+  'dist/modules/big-order.js',
 ];
 
-// 13 个字面量动态 import：每个门面都能独立加载成功（Node 探针，不触碰 DOM）
+// 14 个字面量动态 import：每个门面都能独立加载成功（Node 探针，不触碰 DOM）
 const loaded = {
   core: await import('../../dist/modules/core.js'),
   'price-intraday': await import('../../dist/modules/price-intraday.js'),
@@ -59,6 +60,7 @@ const loaded = {
   header: await import('../../dist/modules/header.js'),
   toolbar: await import('../../dist/modules/toolbar.js'),
   'historical-intraday': await import('../../dist/modules/historical-intraday.js'),
+  'big-order': await import('../../dist/modules/big-order.js'),
 };
 
 test('exports 补 ./modules/* 与 ./workspace/* 且都带 types 条件', () => {
@@ -84,9 +86,9 @@ test('exports 补 ./modules/* 与 ./workspace/* 且都带 types 条件', () => {
   }
 });
 
-test('13 个门面各自导出字面量 MODULE_ID 与一致描述符', () => {
-  assert.equal(MODULE_IDS.length, 13);
-  assert.equal(DIST_FILES.length, 13);
+test('14 个门面各自导出字面量 MODULE_ID 与一致描述符', () => {
+  assert.equal(MODULE_IDS.length, 14);
+  assert.equal(DIST_FILES.length, 14);
   for (const id of MODULE_IDS) {
     const m = loaded[id];
     assert.ok(m, `缺少门面 ${id}`);
@@ -98,13 +100,13 @@ test('13 个门面各自导出字面量 MODULE_ID 与一致描述符', () => {
 
 test('descriptor 与 MODULE_CATALOG 同源（同一引用）', async () => {
   const { MODULE_CATALOG } = await import('../../dist/workspace/module-catalog.js');
-  assert.equal(Object.keys(MODULE_CATALOG).length, 13, 'MODULE_CATALOG 不是 13 个模块');
+  assert.equal(Object.keys(MODULE_CATALOG).length, 14, 'MODULE_CATALOG 不是 14 个模块');
   for (const id of MODULE_IDS) {
     assert.equal(loaded[id].descriptor, MODULE_CATALOG[id], `${id} descriptor 非同一引用`);
   }
 });
 
-test('13 个门面都有 tsc 生成的 .js 与 .d.ts', () => {
+test('14 个门面都有 tsc 生成的 .js 与 .d.ts', () => {
   for (const file of DIST_FILES) {
     assert.ok(existsSync(join(root, file)), `缺少 ${file}`);
     assert.ok(existsSync(join(root, file.replace(/\.js$/, '.d.ts'))),
@@ -112,7 +114,7 @@ test('13 个门面都有 tsc 生成的 .js 与 .d.ts', () => {
   }
 });
 
-test('13 个子路径的静态闭包互不包含未启用模块的门面', () => {
+test('14 个子路径的静态闭包互不包含未启用模块的门面', () => {
   for (let i = 0; i < MODULE_IDS.length; i += 1) {
     const id = MODULE_IDS[i];
     const src = read(DIST_FILES[i]);
@@ -130,10 +132,10 @@ test('13 个子路径的静态闭包互不包含未启用模块的门面', () =>
   }
 });
 
-test('modules/index.js 的枚举映射覆盖 13 个 id', async () => {
+test('modules/index.js 的枚举映射覆盖 14 个 id', async () => {
   const { MODULE_IDS: ids, MODULE_PATHS: paths } = await import('../../dist/modules/index.js');
   assert.deepEqual([...ids], MODULE_IDS, 'MODULE_IDS 枚举不一致');
-  assert.equal(Object.keys(paths).length, 13, 'MODULE_PATHS 数量不是 13');
+  assert.equal(Object.keys(paths).length, 14, 'MODULE_PATHS 数量不是 14');
   for (const id of MODULE_IDS) assert.ok(paths[id], `MODULE_PATHS 缺少 ${id}`);
 });
 
@@ -150,7 +152,7 @@ test('根入口静态导出仍完整（9 个 class / defineAll / 两个扩展点
     'auction-pane', 'trade-tape', 'depth-book', 'detail-canvas', 'stock-workspace']) {
     assert.ok(entry.includes(`'${tag}'`), `注册入口缺少标签 ${tag}`);
   }
-  // 根入口不得把 13 个门面全量 export *（避免静态闭包进一步扩大）
+  // 根入口不得把 14 个门面全量 export *（避免静态闭包进一步扩大）
   assert.ok(!/export\s+\*\s+from\s+['"][^'"]*modules\//.test(entry),
     '根入口不应全量 re-export 模块门面');
   // 不做运行时懒注册：源码里没有动态 import()

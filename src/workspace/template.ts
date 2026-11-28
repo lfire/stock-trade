@@ -27,6 +27,19 @@ const fullModules: string[] = resolveModules({ preset: 'full' });
  */
 const CSS_SOURCE: string = `
 /* @module:base */
+      /* 滚动条：Chrome / Firefox 由根元素继承的 scrollbar-color 控制（applyScrollbarTheme）；
+         Safari 等只认 ::-webkit-scrollbar 的浏览器在此给出同色细滑块 + 透明轨道 */
+      stock-workspace ::-webkit-scrollbar { width: 8px; height: 8px; }
+      stock-workspace ::-webkit-scrollbar-track,
+      stock-workspace ::-webkit-scrollbar-corner { background: transparent; }
+      stock-workspace ::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 45%, transparent) padding-box;
+      }
+      stock-workspace ::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 70%, transparent) padding-box;
+      }
       .bar {
         display: flex;
         flex-wrap: wrap;
@@ -70,7 +83,12 @@ const CSS_SOURCE: string = `
         padding: 3px 5px;
         border: 1px solid var(--sw-line, #ECEEF1);
         border-radius: 5px;
+        /* 显式取主题色：不依赖浏览器原生默认（暗色下原生是中灰底，与面板不协调） */
+        background: var(--sw-bg, #FFFFFF);
+        color: var(--sw-text, #1F2329);
+        outline: none;
       }
+      #ma-panel input[type="number"]:focus { border-color: var(--sw-link, #1b5fbf); }
       #ma-panel input[type="color"] {
         width: 28px;
         height: 24px;
@@ -146,12 +164,22 @@ const CSS_SOURCE: string = `
       }
       .hdr-row + .hdr-row {
         border-top: 1px solid var(--sw-line, #ECEEF1);
+        /* 窄屏时「模式 / 日期 / 均线值」与「图例 / 指标」放不下一行：整组换行，不互相压叠 */
+        flex-wrap: wrap;
+        row-gap: 4px;
       }
+      .hdr-row + .hdr-row .head-line2 {
+        flex-wrap: wrap;
+        row-gap: 4px;
+        margin-left: auto;
+      }
+      .hdr-row + .hdr-row .metrics { flex-wrap: wrap; row-gap: 4px; }
       .hdr-left {
         display: flex;
         align-items: center;
         gap: 20px;
         min-width: 0;
+        flex: 0 0 auto;
       }
       .brand {
         display: flex;
@@ -254,6 +282,10 @@ const CSS_SOURCE: string = `
         gap: 8px;
         align-items: center;
         position: relative;
+        /* 占据名称 / 价格之外的剩余宽度并在其中换行，窄屏不压住左侧行情 */
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: flex-end;
       }
       .chart-tools .sep {
         width: 1px;
@@ -300,6 +332,10 @@ const CSS_SOURCE: string = `
       }
       .chart-tools .seg button.active {
         border-color: transparent;
+      }
+      /* 显隐由 hidden 属性控制：作者样式里的 display 不得盖过它 */
+      .chart-tools [hidden] {
+        display: none !important;
       }
       .chart-tools button:disabled {
         opacity: 0.55;
@@ -568,7 +604,8 @@ const CSS_SOURCE: string = `
       .detail-cover .cover-bar {
         flex: 0 0 auto;
         display: grid;
-        grid-template-columns: 1fr auto 1fr;
+        /* 两侧按内容、中间计数占剩余空间并省略：长计数不再把 tab 挤成两行 */
+        grid-template-columns: auto minmax(0, 1fr) auto;
         align-items: center;
         gap: 10px;
         padding: 8px 14px;
@@ -661,6 +698,7 @@ const CSS_SOURCE: string = `
         box-shadow: 0 1px 2px rgba(15, 23, 42, .12), 0 0 0 .5px rgba(15, 23, 42, .06);
       }
       .detail-cover .cover-tabs button {
+        white-space: nowrap;
         border: 1px solid var(--sw-line, #ECEEF1);
         border-radius: 5px;
         background: var(--sw-bg, #FFFFFF);
@@ -685,6 +723,9 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .cover-count {
         margin: 0;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         text-align: center;
         color: var(--sw-muted, #6B7280);
         font-size: 11px;
@@ -991,7 +1032,8 @@ const CSS_SOURCE: string = `
         box-shadow: inset 0 -1px 0 var(--sw-line, #ECEEF1);
         background: var(--sw-bg, #FFFFFF);
       }
-      /* 日期控件：icon 前后切换 + 触发器 + 自绘月历（无数据日期置灰） */
+/* @module:dateNav */
+      /* 日期控件：icon 前后切换 + 触发器 + 自绘月历（无数据日期置灰）；历史分时 / 大单透视共用 */
       .detail-cover .hist-date-nav {
         position: relative;   /* 为月历浮层提供定位上下文，不占文档流 */
         display: flex;
@@ -1109,16 +1151,6 @@ const CSS_SOURCE: string = `
         stroke-linecap: round;
         stroke-linejoin: round;
       }
-      /* 月份切换 icon 与工具栏箭头同一套细线风格（默认 fill 会变成实心黑三角） */
-      .detail-cover .hist-cal-icon svg {
-        width: 12px;
-        height: 12px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 1.6;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
       .detail-cover .hist-cal-week,
       .detail-cover .hist-cal-grid {
         display: grid;
@@ -1155,11 +1187,48 @@ const CSS_SOURCE: string = `
         color: var(--sw-link, #185FA5);
         font-weight: 600;
       }
+/* @module:historicalIntraday */
       .detail-cover .hist-actions {
         display: flex;
         align-items: center;
         gap: 6px;
+        flex: 0 0 auto;
       }
+      /* 行情条：居中占剩余宽度；定宽项按行换行、第二行被裁掉 → 窄屏整项隐藏而不是截半 */
+      .detail-cover .hist-quote {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 20px;
+        overflow: hidden;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        column-gap: 14px;
+        margin: 0 12px;
+        font: 12px/20px system-ui, -apple-system, "PingFang SC", sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: var(--sw-text, #1F2329);
+      }
+      .detail-cover .hist-quote .hq-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+      .detail-cover .hist-quote i {
+        font-style: normal;
+        color: var(--sw-muted, #6B7280);
+      }
+      .detail-cover .hist-quote b {
+        display: inline-block;
+        font-weight: 500;
+        text-align: left;
+      }
+      .detail-cover .hist-quote b.up { color: var(--sw-up, #E24B4A); }
+      .detail-cover .hist-quote b.down { color: var(--sw-down, #1D9E75); }
+      .detail-cover .hist-quote b.avg { color: var(--sw-avg, #F0A020); }
       .detail-cover .hist-empty {
         padding: 20px;
         color: var(--sw-muted, #6B7280);
@@ -1290,6 +1359,435 @@ const CSS_SOURCE: string = `
         height: 100%;
         overflow: hidden;
       }
+/* @module:bigOrder */
+      /* 大单透视：与其它视角互斥 */
+      .cover-body.bigorder-mode .cover-scroll,
+      .cover-body.bigorder-mode .cover-groups {
+        display: none;
+      }
+      .cover-body:not(.bigorder-mode) .cover-bigorder {
+        display: none;
+      }
+      .detail-cover .cover-bigorder {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        background: var(--sw-bg, #FFFFFF);
+        color: var(--sw-text, #1F2329);
+        font: 12px/1.4 system-ui, -apple-system, "PingFang SC", sans-serif;
+      }
+      .detail-cover .bo-root {
+        display: grid;
+        grid-template-columns: 330px minmax(0, 1fr);
+        height: 100%;
+        min-height: 0;
+      }
+      .detail-cover .bo-up, .detail-cover .bo-root .up { color: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-root .down { color: var(--sw-down, #1D9E75); }
+      /* 左侧：大单列表 */
+      .detail-cover .bo-side {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border-right: 1px solid var(--sw-line, #ECEEF1);
+      }
+      .detail-cover .bo-side-head {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        height: 44px;
+        padding: 0 10px;
+        box-sizing: border-box;
+        box-shadow: inset 0 -1px 0 var(--sw-line, #ECEEF1);
+      }
+      .detail-cover .bo-min {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+        white-space: nowrap;
+        color: var(--sw-muted, #6B7280);
+        font-size: 11px;
+      }
+      /* 左侧表头空间有限：日期触发器收窄，门槛下拉限宽 */
+      .detail-cover .bo-side-head .hist-date-trigger { min-width: 0; padding: 0 8px; }
+      .detail-cover .bo-side-head .hist-date-group > button { gap: 5px; }
+      .detail-cover .bo-min select {
+        box-sizing: border-box;
+        max-width: 118px;
+        height: 26px;
+        padding: 0 4px;
+        border: 1px solid var(--sw-line, #E3E6EB);
+        border-radius: 6px;
+        background: var(--sw-panel, #F7F8FA);
+        color: var(--sw-text, #1F2329);
+        font: 12px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .detail-cover .bo-cols,
+      .detail-cover .bo-row {
+        display: grid;
+        grid-template-columns: 64px 1fr 1fr 56px;
+        gap: 4px;
+        align-items: center;
+        padding: 0 10px;
+        box-sizing: border-box;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-cover .bo-cols {
+        flex: 0 0 auto;
+        height: 24px;
+        color: var(--sw-muted, #6B7280);
+        font-size: 11px;
+        background: var(--sw-panel, #F7F8FA);
+        box-shadow: inset 0 -1px 0 var(--sw-line, #ECEEF1);
+      }
+      .detail-cover .bo-cols span:nth-child(n+2),
+      .detail-cover .bo-row span:nth-child(n+2) { text-align: right; }
+      .detail-cover .bo-cursor {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 26px;
+        padding: 0 6px 0 10px;
+        background: color-mix(in srgb, var(--sw-link, #1b5fbf) 14%, var(--sw-panel, #F7F8FA));
+        color: var(--sw-link, #1b5fbf);
+        font-size: 12px;
+      }
+      .detail-cover .bo-cursor[hidden] { display: none; }
+      .detail-cover .bo-cursor button {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+      .detail-cover .bo-list {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .detail-cover .bo-row {
+        height: 26px;
+        font-size: 12px;
+        cursor: pointer;
+        border-bottom: 1px solid color-mix(in srgb, var(--sw-line, #ECEEF1) 60%, transparent);
+      }
+      .detail-cover .bo-row .t { color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-row:hover { background: color-mix(in srgb, var(--sw-link, #1b5fbf) 8%, transparent); }
+      .detail-cover .bo-row.nosel { cursor: default; opacity: .55; }
+      .detail-cover .bo-row.nosel:hover { background: transparent; }
+      .detail-cover .bo-row.hit { background: color-mix(in srgb, var(--sw-up, #E24B4A) 14%, transparent); }
+      .detail-cover .bo-empty {
+        padding: 24px 12px;
+        text-align: center;
+        color: var(--sw-muted, #6B7280);
+      }
+      .detail-cover .bo-seg {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        box-sizing: border-box;
+        padding: 2px;
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 12%, var(--sw-panel, #F7F8FA));
+      }
+      .detail-cover .bo-seg button {
+        height: 22px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--sw-muted, #6B7280);
+        font: 12px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        cursor: pointer;
+        transition: background-color .15s, color .15s, box-shadow .15s;
+      }
+      .detail-cover .bo-seg button:not(.on):hover { color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-seg button.on {
+        background: var(--sw-bg, #FFFFFF);
+        color: var(--sw-link, #1b5fbf);
+        font-weight: 500;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, .12), 0 0 0 .5px rgba(15, 23, 42, .06);
+      }
+      .detail-cover .bo-metric {
+        flex: 0 0 auto;
+        display: flex;
+        margin: 8px 10px;
+      }
+      .detail-cover .bo-metric button { flex: 1 1 0; height: 24px; }
+      /* 右侧：统计条 + 图 + 滑块 */
+      .detail-cover .bo-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .detail-cover .bo-stats {
+        flex: 0 0 auto;
+        display: grid;
+        grid-template-columns: 150px 170px minmax(0, 1fr) minmax(0, 1fr);
+        gap: 18px;
+        align-items: center;
+        padding: 10px 16px;
+        box-shadow: inset 0 -1px 0 var(--sw-line, #ECEEF1);
+      }
+      .detail-cover .bo-net-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--sw-muted, #6B7280);
+        font-size: 12px;
+      }
+      .detail-cover .bo-badge {
+        padding: 0 5px;
+        border: 1px solid var(--sw-up, #E24B4A);
+        border-radius: 3px;
+        color: var(--sw-up, #E24B4A);
+        font: 11px/16px system-ui, sans-serif;
+        font-style: normal;
+      }
+      .detail-cover .bo-net b {
+        display: block;
+        margin-top: 2px;
+        font: 600 24px/1.2 system-ui, -apple-system, sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-cover .bo-kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 12px;
+        margin: 0;
+        font-size: 12px;
+      }
+      .detail-cover .bo-kv dt { color: var(--sw-muted, #6B7280); }
+      .detail-cover .bo-kv dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-cover .bo-ratio-head,
+      .detail-cover .bo-cost {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--sw-muted, #6B7280);
+      }
+      .detail-cover .bo-cost b {
+        color: var(--sw-text, #1F2329);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-cover .bo-bar {
+        display: flex;
+        gap: 2px;
+        height: 8px;
+        margin: 4px 0 6px;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .detail-cover .bo-bar i { display: block; min-width: 0; }
+      .detail-cover .bo-ratio.buy .bo-bar i:first-child { background: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-ratio.buy .bo-bar i:last-child { background: color-mix(in srgb, var(--sw-up, #E24B4A) 45%, var(--sw-bg, #FFFFFF)); }
+      .detail-cover .bo-ratio.sell .bo-bar i:first-child { background: var(--sw-down, #1D9E75); }
+      .detail-cover .bo-ratio.sell .bo-bar i:last-child { background: color-mix(in srgb, var(--sw-down, #1D9E75) 45%, var(--sw-bg, #FFFFFF)); }
+      .detail-cover .bo-chart-wrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .detail-cover .bo-chart {
+        position: absolute;
+        inset: 0;
+        display: block;
+        cursor: crosshair;
+      }
+      .detail-cover .bo-chart .bo-grid { stroke: var(--sw-line, #ECEEF1); stroke-width: 1; }
+      .detail-cover .bo-chart .bo-grid.base { stroke-dasharray: 4 3; stroke: var(--sw-muted, #9AA1AC); opacity: .6; }
+      .detail-cover .bo-chart .bo-ax {
+        fill: var(--sw-muted, #6B7280);
+        font: 10px system-ui, sans-serif;
+        dominant-baseline: middle;
+      }
+      .detail-cover .bo-chart .bo-ax.up { fill: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-chart .bo-ax.down { fill: var(--sw-down, #1D9E75); }
+      .detail-cover .bo-chart .bo-price { fill: none; stroke: var(--sw-text, #1F2329); stroke-width: 1.3; }
+      .detail-cover .bo-chart .bo-avg { fill: none; stroke: var(--sw-avg, #E8A33D); stroke-width: 1.2; }
+      .detail-cover .bo-chart .bo-dot { stroke: var(--sw-bg, #FFFFFF); stroke-width: 1; }
+      .detail-cover .bo-chart .bo-dot.up { fill: color-mix(in srgb, var(--sw-up, #E24B4A) 88%, transparent); }
+      .detail-cover .bo-chart .bo-dot.down { fill: color-mix(in srgb, var(--sw-down, #1D9E75) 88%, transparent); }
+      .detail-cover .bo-chart .bo-dot.zero { fill: var(--sw-bg, #FFFFFF); stroke: var(--sw-muted, #9AA1AC); }
+      .detail-cover .bo-chart .bo-legend { font-size: 10px; }
+      .detail-cover .bo-hover-layer .bo-hv-dot.snap { fill: none; }
+      .detail-cover .bo-chart .bo-vol.up { fill: var(--sw-up, #E24B4A); opacity: .75; }
+      .detail-cover .bo-chart .bo-vol.down { fill: var(--sw-down, #1D9E75); opacity: .75; }
+      .detail-cover .bo-chart .bo-vol.flat { fill: var(--sw-muted, #9AA1AC); opacity: .6; }
+      .detail-cover .bo-chart .bo-range { fill: color-mix(in srgb, var(--sw-up, #E24B4A) 13%, transparent); }
+      .detail-cover .bo-chart .bo-cross { stroke: var(--sw-up, #E24B4A); stroke-width: 1; }
+      .detail-cover .bo-chart .bo-cross-dot { fill: var(--sw-bg, #FFFFFF); stroke: var(--sw-up, #E24B4A); stroke-width: 1.5; }
+      /* 悬停层：只展示、不拦截事件 */
+      .detail-cover .bo-hover-layer {
+        position: absolute;
+        inset: 0;
+        display: block;
+        pointer-events: none;
+      }
+      .detail-cover .bo-hover-layer .bo-hv {
+        stroke: var(--sw-muted, #6B7280);
+        stroke-width: 1;
+        stroke-dasharray: 3 3;
+      }
+      .detail-cover .bo-hover-layer .bo-hv-dot {
+        fill: var(--sw-bg, #FFFFFF);
+        stroke: var(--sw-link, #1b5fbf);
+        stroke-width: 1.5;
+      }
+      .detail-cover .bo-hover-layer .bo-hv-dot.snap { stroke-width: 2; }
+      .detail-cover .bo-hover-layer .bo-hv-tag { fill: var(--sw-text, #1F2329); }
+      .detail-cover .bo-hover-layer .bo-hv-txt {
+        fill: var(--sw-bg, #FFFFFF);
+        font: 10px system-ui, sans-serif;
+        dominant-baseline: middle;
+      }
+      .detail-cover .bo-hover {
+        position: absolute;
+        z-index: 2;
+        min-width: 118px;
+        padding: 6px 8px;
+        border: 1px solid var(--sw-line, #E3E6EB);
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--sw-bg, #FFFFFF) 94%, transparent);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, .12);
+        pointer-events: none;
+        font-size: 12px;
+        line-height: 1.6;
+        font-variant-numeric: tabular-nums;
+      }
+      .detail-cover .bo-hover[hidden] { display: none; }
+      .detail-cover .bo-hover > div:not(.bo-hv-sep):not(.bo-hv-time) {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .detail-cover .bo-hover span { color: var(--sw-muted, #6B7280); }
+      .detail-cover .bo-hover b { font-weight: 500; color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-hover b.up { color: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-hover b.down { color: var(--sw-down, #1D9E75); }
+      .detail-cover .bo-hv-time { font-weight: 600; color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-hv-sep { height: 1px; margin: 4px 0; background: var(--sw-line, #ECEEF1); }
+      .detail-cover .bo-tip {
+        position: absolute;
+        pointer-events: none;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: nowrap;
+        color: var(--sw-text, #1F2329);
+        background: color-mix(in srgb, var(--sw-bg, #FFFFFF) 88%, transparent);
+      }
+      .detail-cover .bo-tip[hidden] { display: none; }
+      .detail-cover .bo-tip.boxed { border: 1px solid var(--sw-up, #E24B4A); }
+      .detail-cover .bo-ctrl {
+        position: absolute;
+        top: 7px;
+        right: 54px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .detail-cover .bo-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 26px;
+        padding: 0 10px 0 6px;
+        border: 1px solid var(--sw-line, #E3E6EB);
+        border-radius: 13px;
+        background: var(--sw-bg, #FFFFFF);
+        color: var(--sw-text, #1F2329);
+        font: 12px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .detail-cover .bo-switch i {
+        position: relative;
+        width: 28px;
+        height: 16px;
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 35%, transparent);
+        transition: background-color .15s;
+      }
+      .detail-cover .bo-switch i::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #FFFFFF;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+        transition: transform .15s;
+      }
+      .detail-cover .bo-switch.on i { background: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-switch.on i::after { transform: translateX(12px); }
+      .detail-cover .bo-slider {
+        flex: 0 0 auto;
+        height: 40px;
+        box-sizing: border-box;
+      }
+      .detail-cover .bo-track {
+        position: relative;
+        height: 6px;
+        margin-top: 24px;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 22%, transparent);
+        cursor: pointer;
+        touch-action: none;
+      }
+      .detail-cover .bo-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--sw-up, #E24B4A) 45%, transparent);
+      }
+      .detail-cover .bo-fill[hidden] { display: none; }
+      .detail-cover .bo-handle {
+        position: absolute;
+        top: 50%;
+        width: 16px;
+        height: 16px;
+        margin: -8px 0 0 -8px;
+        padding: 0;
+        border: 2px solid #FFFFFF;
+        border-radius: 50%;
+        background: var(--sw-up, #E24B4A);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+        cursor: grab;
+      }
+      .detail-cover .bo-handle[hidden] { display: none; }
+      .detail-cover .bo-handle em {
+        position: absolute;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0 4px;
+        border-radius: 3px;
+        background: var(--sw-text, #1F2329);
+        color: var(--sw-bg, #FFFFFF);
+        font: 10px/15px system-ui, sans-serif;
+        font-style: normal;
+        white-space: nowrap;
+      }
+      .detail-cover .bo-handle em:empty { display: none; }
 `;
 
 interface CssSegment {
@@ -1437,14 +1935,14 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
 `, owners: ['price-intraday'] },
   { id: 'candle-tools', text: `              <!-- K 线专属：周期 / 筹码峰 / 均线设置 -->
               <span class="tool-group" id="candle-only" hidden>
-                <label style="color: var(--sw-muted, #6B7280)">周期</label>
+                <label id="lbl-period" style="color: var(--sw-muted, #6B7280)">周期</label>
                 <select id="sel-period"></select>
                 <span class="sep"></span>
                 <button id="btn-chips" class="active">筹码峰：开</button>
                 <span class="sep"></span>
                 <button id="btn-ma">均线设置</button>
                 <span class="sep"></span>
-                <label style="color: var(--sw-muted, #6B7280)">历史分时</label>
+                <label id="lbl-historical-intraday" style="color: var(--sw-muted, #6B7280)">历史分时</label>
 `, owners: ['price-candle'] },
   { id: 'hist-intraday-tools', text: `                <select id="sel-historical-intraday"></select>
 `, owners: ['historical-intraday'] },
@@ -1486,14 +1984,19 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 </div>
               </span>
 `, owners: ['price-candle'] },
+  { id: 'big-order-tools', text: `              <span class="sep"></span>
+              <button id="btn-big-order" type="button" title="查看当日 / 历史大单透视">大单透视</button>
+`, owners: ['big-order'] },
   { id: 'toolbar-tail', text: `              <span class="sep"></span>
               <!-- 两种模式共用 -->
-              <label style="color: var(--sw-muted, #6B7280)">副图数量</label>
-              <select id="sel-subplots">
-                <option value="1">1 个</option>
-                <option value="2">2 个</option>
-                <option value="3" selected>3 个</option>
-              </select>
+              <span class="tool-group" id="subplots-wrap">
+                <label style="color: var(--sw-muted, #6B7280)">副图数量</label>
+                <select id="sel-subplots">
+                  <option value="1">1 个</option>
+                  <option value="2">2 个</option>
+                  <option value="3" selected>3 个</option>
+                </select>
+              </span>
               <span class="sep"></span>
               <button id="btn-theme" type="button" class="theme-toggle" aria-label="切换明暗主题" title="切换明暗主题">暗色</button>
             </div>

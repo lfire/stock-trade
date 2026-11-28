@@ -25,6 +25,7 @@ const REGION_SELECTORS: Readonly<Record<string, string>> = Object.freeze({
   'cover-groups': '.cover-groups',
   'cover-panorama': '.cover-panorama',
   'cover-intraday': '.cover-intraday',
+  'cover-bigorder': '.cover-bigorder',
   'cover-scroll': '.cover-scroll',
   'cover-scroll-spacer': '.cover-scroll-spacer',
   'cover-count': '.cover-count',
@@ -40,6 +41,7 @@ const DETAIL_SKELETON = `
         <button type="button" data-set="orders">全部挂单</button>
         <button type="button" data-set="panorama">全景盘口</button>
         <button type="button" data-set="intraday">历史分时</button>
+        <button type="button" data-set="bigorder">大单透视</button>
       </span>
       <span class="cover-count"></span>
       <span class="cover-right">
@@ -55,6 +57,7 @@ const DETAIL_SKELETON = `
       <div class="cover-groups"></div>
       <div class="cover-panorama"></div>
       <div class="cover-intraday"></div>
+      <div class="cover-bigorder"></div>
     </div>`;
 
 /** compute() 只消费 size 与 detail；hints / state 是 LayoutInput 的形状占位 */
@@ -158,6 +161,7 @@ export class DetailCanvas extends BaseElement {
     const body = this.region('cover-body');
     body?.classList.toggle('pano-mode', set === 'panorama');
     body?.classList.toggle('intraday-mode', set === 'intraday');
+    body?.classList.toggle('bigorder-mode', set === 'bigorder');
     this.applyLayout();
   }
 

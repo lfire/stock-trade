@@ -32,7 +32,7 @@
  */
 import type { WorkspaceContext, DetailSet } from './types';
 import type {
-  ChartMode, DepthUnit, OrderRecord, TradeTick, TradeTapeViewConfig,
+  ChartMode, DepthUnit, OrderRecord, TradeTick, TradeTapeViewConfig, HeadChange,
   Bar, IntradayPoint, HistoricalIntradaySeries, AuctionPoint, Manifest,
 } from '../types';
 import { LAYOUT } from '../types';
@@ -42,6 +42,11 @@ import { CHART_EVENTS } from '../events';
 import { deriveHistoricalDayView } from '../algorithms/historical-intraday';
 import { withTradeTrend } from '../algorithms/trade-series';
 import { assignTradeOrderNos, buildOrderRuns } from '../algorithms/trade-order-runs';
+import { createDateNav } from './date-nav';
+import { setHeadOverride } from './head';
+import { renderBigOrder, disposeBigOrder, mountBigOrderEntry } from './big-order';
+import { resolveModules } from './module-catalog';
+import type { DateNav } from './date-nav';
 
 /** 一条连续时间线的数据行：逐笔行带 trend 派生字段 */
 type TradeRow = TradeTick & { trend: number };
@@ -145,6 +150,7 @@ interface State {
   allTrades: TradeRow[];
   allOrders: OrderRecord[];
   orderMix: string;
+  histDateNav: DateNav | null;        // 历史分时工具栏的共享日期控件
   renderedTradeView: string | null;   // 当日多栏已应用的逐笔展示模式
   histViewKey: string | null;         // 历史多栏已应用的逐笔展示模式
   histBase: number;                   // 历史日昨收（买卖单视图着色基准）
@@ -204,6 +210,7 @@ function createState(): State {
     histGroups: [],
     histRows: [],
     histFrom: 0,
+    histDateNav: null,
     renderedTradeView: null,
     histViewKey: null,
     histBase: 0,
@@ -290,7 +297,7 @@ function showNoDataHint(ctx: WorkspaceContext, date: string): void {
   s.noDataHint = hint;
   doc.defaultView?.setTimeout?.(() => {
     hint.remove();
-    if (s.noDataHint === hint) s.noDataHint = null;
+    if (s.noDataHint === hint) { s.noDataHint = null; s.noDataDate = null; }
   }, 3000);
 }
 
@@ -315,6 +322,7 @@ function disposeIntradayMini(ctx: WorkspaceContext): void {
   s.histRows = [];
   s.histFrom = 0;
   s.miniTheme = null;
+  s.histDateNav = null;
   s.sideRO?.disconnect();
   s.sideRO = null;
   mini?.remove();
@@ -359,17 +367,77 @@ function syncTradeViewToggle(ctx: WorkspaceContext): void {
     .forEach((b) => b.classList.toggle('on', b.dataset.view === cfg.tradeView));
 }
 
+/** 模块是否启用（与 <stock-workspace> 装载口径一致：显式 modules 优先，否则按 preset） */
+function moduleOn(ctx: WorkspaceContext, id: string): boolean {
+  const cfg = ctx.config();
+  return resolveModules(cfg.modules?.length ? { modules: cfg.modules } : { preset: cfg.preset }).includes(id);
+}
+
+/**
+ * 覆盖视图是否处于打开状态（由配置推导，与 syncDetail 的开合规则同源）：
+ * 选中了有数据的历史交易日，或明细停放在 detail。供工具栏判断哪些控件与当前界面无关。
+ */
+export function isCoverOpen(ctx: WorkspaceContext): boolean {
+  const cfg = ctx.config();
+  if (hasHistoricalSeries(ctx, cfg.historicalIntradayDate)) return true;
+  // 请求的是「历史分时」但该日无数据：只提示，不打开覆盖视图（界面不跳动）
+  if (cfg.tapeSet === 'intraday' && cfg.historicalIntradayDate) return false;
+  return cfg.tapePlacement === 'detail';
+}
+
+/** 该交易日是否有历史分时数据（供工具栏 / 双击入口在改配置前判断） */
+export function hasHistoricalData(ctx: WorkspaceContext, date: string | null): boolean {
+  return hasHistoricalSeries(ctx, date);
+}
+
+/**
+ * 提示某交易日无历史分时数据：轻提示浮层（absolute，不占文档流），不改任何配置。
+ * 主动触发（如再次双击同一天）时总是重新提示。
+ */
+export function notifyNoHistoricalData(ctx: WorkspaceContext, date: string): void {
+  clearNoDataHint(ctx);
+  showNoDataHint(ctx, date);
+}
+
+/** tab 显隐与可用态：模块未启用 → 隐藏；模块启用但当前无数据 → 置灰并说明原因 */
+function syncCoverTabs(ctx: WorkspaceContext): void {
+  const s = getState(ctx);
+  coverRegion(ctx, 'cover-tabs')
+    ?.querySelectorAll<HTMLButtonElement>('button')
+    .forEach((b) => {
+      const set = b.dataset.set || '';
+      b.classList.toggle('on', set === s.detailSet);
+      const owner = TAB_MODULE[set];
+      b.hidden = !!owner && !moduleOn(ctx, owner);
+      const empty = set === 'intraday' ? histDateList(ctx).length === 0
+        : set === 'orders' ? !(ctx.data()?.orders?.length)
+          : set === 'trades' || set === 'bigorder' ? !(ctx.data()?.trades?.length) : false;
+      b.disabled = empty;
+      b.title = empty ? '暂无数据' : '';
+    });
+}
+
+/** 覆盖视图 tab 与功能模块对应：未启用的模块不显示其 tab */
+const TAB_MODULE: Readonly<Record<string, string>> = {
+  panorama: 'panorama', intraday: 'historical-intraday', bigorder: 'big-order',
+};
+
+function renderBigOrderView(ctx: WorkspaceContext): void {
+  const host = coverRegion(ctx, 'cover-bigorder');
+  if (host) renderBigOrder(ctx, host, coverRegion(ctx, 'cover-count'));
+}
+
 /** index.html:1411 — 分组/时间线取当前数据集；全景 / 历史分时不参与虚拟滚动 */
 function detailRows(ctx: WorkspaceContext): DetailRow[] {
   const s = getState(ctx);
-  if (s.detailSet === 'panorama' || s.detailSet === 'intraday') return [];
+  if (s.detailSet === 'panorama' || s.detailSet === 'intraday' || s.detailSet === 'bigorder') return [];
   return s.detailSet === 'orders' ? s.allOrders : s.allTrades;
 }
 
 /** index.html:1412-1413 — 视角标签 */
 function detailLabel(ctx: WorkspaceContext): string {
   const labels: Record<string, string> = {
-    orders: '全部挂单', panorama: '全景盘口', intraday: '历史分时',
+    orders: '全部挂单', panorama: '全景盘口', intraday: '历史分时', bigorder: '大单透视',
   };
   return labels[getState(ctx).detailSet] || '逐笔明细';
 }
@@ -390,7 +458,7 @@ function applySideExpanded(ctx: WorkspaceContext, on: boolean): void {
 /** index.html:1419-1444 — 一条连续时间线按栏顺排，栏 g 显示 [from+g*L, from+(g+1)*L) */
 function renderDetailWindow(ctx: WorkspaceContext): void {
   const s = getState(ctx);
-  if (s.detailSet === 'panorama' || s.detailSet === 'intraday'
+  if (s.detailSet === 'panorama' || s.detailSet === 'intraday' || s.detailSet === 'bigorder'
     || !s.detailCover || !s.coverTapes.length) return;
   const rowsAll = detailRows(ctx);
   const total = rowsAll.length;
@@ -404,8 +472,10 @@ function renderDetailWindow(ctx: WorkspaceContext): void {
     item.head.textContent = columns[g].title;
   }
   const count = coverRegion(ctx, 'cover-count');
-  if (count)
+  if (count) {
     count.textContent = `${detailLabel(ctx)} · 共 ${total} 条${s.detailSet === 'orders' ? s.orderMix : ''} · ${n} 栏连续时间线 · 第 ${from + 1}–${Math.min(total, from + n * L)} 条`;
+    count.title = count.textContent;   // 窄屏省略时悬停可见全文
+  }
   const sc = coverRegion(ctx, 'cover-scroll');
   if (sc && Math.abs(sc.scrollTop - from * DETAIL_ROW_H) > 1)
     sc.scrollTop = from * DETAIL_ROW_H;
@@ -641,57 +711,76 @@ function fitPanoramaViewport(ctx: WorkspaceContext): void {
   applyBalancedPadding(mid, extra);
 }
 
+/**
+ * 历史分时行情条：时间 / 价格 / 涨跌 / 涨跌幅 / 均价 / 量 / 额。每项定宽（数值 ch 宽 + 等宽数字），
+ * 鼠标划过不会推动相邻项；价格与涨跌按昨收涨红跌绿，均价与分时均价线同色；
+ * 空间不足时整项换到被裁掉的第二行（不出现半截文字）。
+ */
+function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): void {
+  if (!d?.quote) return;
+  const metric = (label: string) => d.metrics?.find((m) => m.label === label)?.value ?? '—';
+  const q = d.quote;
+  const tone = q.change > 0 ? 'up' : q.change < 0 ? 'down' : 'flat';
+  const sign = q.change > 0 ? '+' : '';
+  const time = (d.datetime || '').split(' ')[1] || '—';
+  const item = (label: string, value: string, w: number, cls = '') =>
+    `<span class="hq-item"><i>${label}</i><b class="${cls}" style="width:${w}ch">${value}</b></span>`;
+  el.classList.toggle('active', !!d.active);
+  el.title = d.active ? '' : '鼠标划过分时图查看各分钟数据';
+  el.innerHTML = item(d.active ? '时间' : '收盘', time, 5)
+    + item('价格', q.price, 7, tone)
+    + item('涨跌', `${sign}${q.change.toFixed(2)}`, 6, tone)
+    + item('幅', `${sign}${q.pct.toFixed(2)}%`, 6, tone)
+    + item('均价', metric('均'), 7, 'avg')
+    + item('量', metric('量'), 8)
+    + item('额', metric('额'), 8);
+}
+
+/**
+ * 历史交易日的页头汇总：报价 = 当日收盘与涨跌（相对昨收），指标 = 开 / 高 / 低 / 收 / 量 / 额 / 换。
+ * 优先取该日日 K（含集合竞价与盘中瞬时极值，与行情软件一致）；无日 K（如注入的授权分时）时由分时点推算。
+ */
+function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChange | null {
+  const series = historicalMap(ctx)?.[date];
+  const ds = ctx.data();
+  if (!series?.points?.length || !ds) return null;
+  const pts = series.points.filter((p) => p.time.slice(0, 5) <= '15:00');
+  const bar = (ds.bars ?? []).find((b) => b.tradeDate === date);
+  const open = bar?.open ?? pts[0].price;
+  const close = bar?.close ?? pts[pts.length - 1].price;
+  const high = bar?.high ?? Math.max(...pts.map((p) => p.price));
+  const low = bar?.low ?? Math.min(...pts.map((p) => p.price));
+  const volume = bar?.volume ?? pts.reduce((a, p) => a + p.volume, 0);
+  const amount = bar?.amount ?? pts.reduce((a, p) => a + p.amount, 0);
+  const pre = series.preClose || bar?.preClose || open;
+  const chg = close - pre;
+  const shares = ds.manifest.floatShares;
+  const turn = bar?.turnoverRate ?? (shares ? (volume / shares) * 100 : null);
+  const qty = (v: number) => (v >= 1e8 ? `${(v / 1e8).toFixed(2)}亿股`
+    : v >= 1e4 ? `${(v / 1e4).toFixed(1)}万股` : `${v.toLocaleString('zh-CN')}股`);
+  const money = (a: number) => (a >= 1e8 ? `${(a / 1e8).toFixed(2)}亿`
+    : a >= 1e4 ? `${(a / 1e4).toFixed(1)}万` : `${Math.round(a)}`);
+  return {
+    name: ds.manifest.name, symbol: ds.manifest.symbol,
+    modeLabel: '历史分时', datetime: date,
+    quote: { price: close.toFixed(2), change: chg, pct: pre ? (chg / pre) * 100 : 0, up: chg >= 0 },
+    maValues: [], legend: [],
+    metrics: [
+      { label: '开', value: open.toFixed(2) },
+      { label: '高', value: high.toFixed(2) },
+      { label: '低', value: low.toFixed(2) },
+      { label: '收', value: close.toFixed(2) },
+      { label: '量', value: qty(volume) },
+      { label: '额', value: money(amount) },
+      { label: '换', value: turn == null ? '—' : `${turn.toFixed(2)}%` },
+    ],
+    note: '', active: true,
+  };
+}
+
 /** 有历史分时数据的交易日（统一升序口径，供前后切换与日期控件共用） */
 function histDateList(ctx: WorkspaceContext): string[] {
   return Object.keys(historicalMap(ctx) ?? {}).sort();
-}
-
-const CAL_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12"/></svg>';
-const LEFT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2.5 5.5 8l4.5 5.5"/></svg>';
-const RIGHT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5 10.5 8 6 13.5"/></svg>';
-
-/** 自绘月历：只有索引里存在数据的日期可点，其余一律置灰禁用 */
-function renderHistDatePanel(ctx: WorkspaceContext, panel: HTMLElement): void {
-  const dates = histDateList(ctx);
-  const cur = ctx.config().historicalIntradayDate ?? '';
-  const ym = panel.dataset.ym || (cur ? cur.slice(0, 7) : new Date().toISOString().slice(0, 7));
-  const [y, m] = ym.split('-').map(Number);
-  if (!y || !m) return;
-  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7; // 周一为首列
-  const days = new Date(y, m, 0).getDate();
-  const iso = (d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  const cells: string[] = [];
-  for (let i = 0; i < lead; i += 1) cells.push('<span class="hist-cal-cell empty"></span>');
-  for (let d = 1; d <= days; d += 1) {
-    const v = iso(d);
-    cells.push(dates.includes(v)
-      ? `<button type="button" class="hist-cal-cell${v === cur ? ' sel' : ''}" data-date="${v}">${d}</button>`
-      : `<span class="hist-cal-cell disabled" aria-disabled="true">${d}</span>`);
-  }
-  panel.innerHTML = [
-    '<div class="hist-cal-head">',
-    `<button type="button" class="hist-cal-icon" data-month-step="-1" aria-label="上个月">${LEFT_ICON}</button>`,
-    `<span class="hist-cal-title">${y} 年 ${m} 月</span>`,
-    `<button type="button" class="hist-cal-icon" data-month-step="1" aria-label="下个月">${RIGHT_ICON}</button>`,
-    '</div>',
-    '<div class="hist-cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>',
-    `<div class="hist-cal-grid">${cells.join('')}</div>`,
-  ].join('');
-}
-
-/** 同步日期控件：显示值、前后按钮边界、面板（打开时重渲染） */
-function syncHistDateNav(ctx: WorkspaceContext, host: HTMLElement): void {
-  const dates = histDateList(ctx);
-  const cur = ctx.config().historicalIntradayDate ?? '';
-  const label = host.querySelector('#hist-date-label');
-  if (label) label.textContent = cur || '选择日期';
-  const i = dates.indexOf(cur);
-  const prev = host.querySelector<HTMLButtonElement>('#hist-date-prev');
-  const next = host.querySelector<HTMLButtonElement>('#hist-date-next');
-  if (prev) prev.disabled = i <= 0;
-  if (next) next.disabled = i < 0 || i >= dates.length - 1;
-  const panel = host.querySelector<HTMLElement>('#hist-date-panel');
-  if (panel && !panel.hidden) renderHistDatePanel(ctx, panel);
 }
 
 /**
@@ -707,6 +796,8 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const date = ctx.config().historicalIntradayDate;
   const map = historicalMap(ctx);
   const series = date ? map?.[date] ?? null : null;
+  // 页头切换为所选交易日的开 / 高 / 低 / 收（无数据时恢复主图实时头部）
+  setHeadOverride(ctx, date && series ? historicalDayHead(ctx, date) : null);
 
   // 同一交易日且 mini 已渲染：只同步竞价开关 / 展开态，避免反复创建销毁 WebGL context
   if (s.intradayMini && s.renderedIntradayDate === date && series) {
@@ -729,78 +820,15 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   // 只保留功能按钮，不展示任何来源 / 示意说明；数据以实际索引内容为准
   const bar = doc.createElement('div');
   bar.className = 'hist-toolbar';
-  // 日期导航：icon 前后切换 + 自绘日期控件（无数据的日期在月历里置灰）
-  const nav = doc.createElement('div');
-  nav.className = 'hist-date-nav';
+  // 日期导航：共享日期控件（icon 前后切换 + 月历，无数据的日期置灰）
   const signal = s.coverAbort?.signal;
-  const goDate = (delta: number) => () => {
-    const dates = histDateList(ctx);
-    const i = dates.indexOf(ctx.config().historicalIntradayDate ?? '');
-    const next = dates[i + delta];
-    if (next) ctx.patchConfig({ historicalIntradayDate: next });
-  };
-  const iconBtn = (id: string, svg: string, label: string): HTMLButtonElement => {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.id = id;
-    b.className = 'hist-date-icon';
-    b.setAttribute('aria-label', label);
-    b.title = label;
-    b.innerHTML = svg;
-    return b;
-  };
-  const prevBtn = iconBtn('hist-date-prev', LEFT_ICON, '上一交易日');
-  prevBtn.addEventListener('click', goDate(-1), { signal });
-  const nextBtn = iconBtn('hist-date-next', RIGHT_ICON, '下一交易日');
-  nextBtn.addEventListener('click', goDate(1), { signal });
-  const trigger = doc.createElement('button');
-  trigger.type = 'button';
-  trigger.id = 'hist-date-trigger';
-  trigger.className = 'hist-date-trigger';
-  trigger.setAttribute('aria-haspopup', 'dialog');
-  trigger.setAttribute('aria-expanded', 'false');
-  trigger.innerHTML = `${CAL_ICON}<span id="hist-date-label"></span>`;
-  const datePanel = doc.createElement('div');
-  datePanel.id = 'hist-date-panel';
-  datePanel.className = 'hist-date-panel';
-  datePanel.hidden = true;
-  datePanel.setAttribute('role', 'dialog');
-  const setOpen = (open: boolean): void => {
-    datePanel.hidden = !open;
-    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) {
-      const cur = ctx.config().historicalIntradayDate ?? '';
-      datePanel.dataset.ym = cur ? cur.slice(0, 7) : new Date().toISOString().slice(0, 7);
-      renderHistDatePanel(ctx, datePanel);
-    }
-  };
-  trigger.addEventListener('click', () => setOpen(datePanel.hidden), { signal });
-  datePanel.addEventListener('click', (e: Event) => {
-    const t = e.target as HTMLElement;
-    const day = t.closest<HTMLElement>('[data-date]');
-    if (day?.dataset.date) {
-      ctx.patchConfig({ historicalIntradayDate: day.dataset.date });
-      setOpen(false);
-      return;
-    }
-    const step = t.closest<HTMLElement>('[data-month-step]');
-    if (step?.dataset.monthStep) {
-      const [y, m] = (datePanel.dataset.ym || '').split('-').map(Number);
-      const d = new Date(y, m - 1 + Number(step.dataset.monthStep), 1);
-      datePanel.dataset.ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      renderHistDatePanel(ctx, datePanel);
-    }
-  }, { signal });
-  doc.addEventListener('pointerdown', (e: Event) => {
-    if (!datePanel.hidden && !nav.contains(e.target as Node)) setOpen(false);
-  }, { signal });
-  doc.addEventListener('keydown', (e: Event) => {
-    if (!datePanel.hidden && (e as KeyboardEvent).key === 'Escape') setOpen(false);
-  }, { signal });
-  const group = doc.createElement('div');
-  group.className = 'hist-date-group';
-  group.append(prevBtn, trigger, nextBtn);
-  nav.append(group, datePanel);
+  s.histDateNav = createDateNav(doc, {
+    dates: () => histDateList(ctx),
+    current: () => ctx.config().historicalIntradayDate ?? '',
+    pick: (d) => ctx.patchConfig({ historicalIntradayDate: d }),
+    idPrefix: 'hist',
+  }, signal);
+  const nav = s.histDateNav.el;
   const actions = doc.createElement('div');
   actions.className = 'hist-actions';
   const auctionBtn = doc.createElement('button');
@@ -816,7 +844,27 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
     historicalTapeExpanded: !ctx.config().historicalTapeExpanded,
   }), { signal: s.coverAbort?.signal });
   actions.append(auctionBtn, tapeBtn);
-  bar.append(nav, actions);
+  if (moduleOn(ctx, 'big-order')) {
+    const boBtn = doc.createElement('button');
+    boBtn.type = 'button';
+    boBtn.id = 'hist-big-order';
+    boBtn.textContent = '大单透视';
+    boBtn.title = '查看该交易日的大单透视';
+    boBtn.addEventListener('click', () => {
+      const day = ctx.config().historicalIntradayDate;
+      switchDetailSet(ctx, 'bigorder');
+      ctx.patchConfig({
+        tapeSet: 'bigorder',
+        bigOrderDate: day && day !== ctx.data()?.manifest.tradeDate ? day : null,
+      });
+    }, { signal: s.coverAbort?.signal });
+    actions.append(boBtn);
+  }
+  // 行情条：鼠标划过分时图时显示该分钟的价格 / 涨跌 / 均价 / 量额，移出后回到收盘
+  const quote = doc.createElement('div');
+  quote.className = 'hist-quote';
+  quote.setAttribute('aria-live', 'off');
+  bar.append(nav, quote, actions);
   host.appendChild(bar);
 
   // 内容区：左侧独立分时实例 + 右侧可展开的放大逐笔面板（不触碰 stock-chart 内部 sideSlot）
@@ -831,6 +879,15 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   // bindDataset → applyDetailMode → 再次创建 mini，也避免 chart-error 污染页面诊断。
   const isolate = (e: Event): void => { e.stopPropagation(); };
   for (const name of Object.values(CHART_EVENTS)) mini.addEventListener(name, isolate);
+  // 迷你图自身的 head-change（与主图页头同源数据）驱动工具栏行情条；须在 setDataset 前绑定
+  // 竞价段（集合竞价 / 尾盘竞价）悬停不联动：行情条保持收盘汇总，不随竞价时点 / 虚拟价变化
+  let idleHead: HeadChange | undefined;
+  mini.addEventListener(CHART_EVENTS.HEAD_CHANGE, (e: Event) => {
+    const d = (e as CustomEvent<HeadChange>).detail;
+    if (!d.active) idleHead = d;
+    const auction = d.note === '集合竞价' || d.note === '尾盘竞价';
+    renderHistQuote(quote, auction ? idleHead : d);
+  }, { signal: s.coverAbort?.signal });
   const price = doc.createElement('price-pane');
   price.setAttribute('height', '50');
   mini.appendChild(price);
@@ -1043,7 +1100,7 @@ function applyHistoricalViewState(ctx: WorkspaceContext): void {
     s.histRaf = ctx.root.ownerDocument.defaultView?.requestAnimationFrame?.(syncGroups) ?? null;
   }
   // 日期控件状态：显示值、icon 按钮边界、月历面板（打开时重渲染）
-  syncHistDateNav(ctx, host);
+  s.histDateNav?.sync();
   const aBtn = host.querySelector<HTMLButtonElement>('#hist-auction-toggle');
   if (aBtn) {
     aBtn.textContent = `竞价：${auctionOn ? '开' : '关'}`;
@@ -1064,6 +1121,7 @@ function applyDetailMode(ctx: WorkspaceContext): void {
   const body = coverRegion(ctx, 'cover-body');
   body?.classList.toggle('pano-mode', set === 'panorama');
   body?.classList.toggle('intraday-mode', set === 'intraday');
+  body?.classList.toggle('bigorder-mode', set === 'bigorder');
   coverRegion(ctx, 'cover-tabs')
     ?.querySelectorAll<HTMLButtonElement>('button')
     .forEach((b) => b.classList.toggle('on', b.dataset.set === set));
@@ -1074,7 +1132,10 @@ function applyDetailMode(ctx: WorkspaceContext): void {
     // coverAbort.signal，此处只清 DOM 节点，避免隐藏视图残留）
     coverRegion(ctx, 'cover-intraday')?.replaceChildren();
     disposeIntradayMini(ctx);
+    setHeadOverride(ctx, null);
+    if (set !== 'bigorder') disposeBigOrder(ctx);
     if (set === 'panorama') renderPanorama(ctx);
+    else if (set === 'bigorder') renderBigOrderView(ctx);
     else buildDetailGroups(ctx);
   }
 }
@@ -1114,6 +1175,8 @@ function applyPendingScroll(ctx: WorkspaceContext): void {
 export function closeDetail(ctx: WorkspaceContext): void {
   const s = getState(ctx);
   disposeIntradayMini(ctx); // 释放覆盖视图内独立分时图的 WebGL context
+  disposeBigOrder(ctx);
+  setHeadOverride(ctx, null);   // 页头恢复主图实时数据
   s.coverRO?.disconnect();
   s.coverRO = null;
   s.coverAbort?.abort();
@@ -1190,13 +1253,22 @@ export function openDetail(ctx: WorkspaceContext): void {
   // cover 内事件单独一个 AbortController，closeDetail 时统一解绑
   s.coverAbort = new AbortController();
   const signal = s.coverAbort.signal;
-  // 三个 data-set 按钮 / 返回按钮 / 滚动联动，交互保持原样
+  // data-set 按钮 / 返回按钮 / 滚动联动；tab 的显隐与可用态由 syncCoverTabs 统一维护
+  syncCoverTabs(ctx);
   coverRegion(ctx, 'cover-tabs')
     ?.querySelectorAll<HTMLButtonElement>('button')
     .forEach((b) => {
-      b.classList.toggle('on', b.dataset.set === s.detailSet);
       b.addEventListener('click', () => {
+        if (b.disabled) return;
         const set = (b.dataset.set || 'trades') as DetailSet;
+        // 尚未选中交易日时进入「历史分时」：默认打开最近一个有数据的交易日（先写日期再切 tab）
+        if (set === 'intraday' && !hasHistoricalSeries(ctx, ctx.config().historicalIntradayDate)) {
+          const latest = histDateList(ctx).at(-1);
+          if (!latest) return;
+          ctx.patchConfig({ historicalIntradayDate: latest, tapeSet: set });
+          switchDetailSet(ctx, set);
+          return;
+        }
         switchDetailSet(ctx, set);
         ctx.patchConfig({ tapeSet: set }); // 输出配置变更（不直接改全局）
       }, { signal });
@@ -1284,7 +1356,8 @@ export function syncDetail(ctx: WorkspaceContext): void {
       openDetail(ctx);
     }
   } else {
-    const open = intraday && config.tapePlacement === 'detail';
+    // 覆盖视图承载的都是交易日级数据（逐笔 / 挂单 / 全景 / 大单），与主图模式无关：K 线下同样可用
+    const open = isCoverOpen(ctx);
     if (open) {
       if (s.detailCover) switchDetailSet(ctx, effectiveSet);
       else {
@@ -1297,11 +1370,14 @@ export function syncDetail(ctx: WorkspaceContext): void {
     }
   }
 
+  if (s.detailCover) syncCoverTabs(ctx);
   // 逐笔展示模式切换：当日多栏按新列配置重建（历史多栏在 buildHistoricalTapeGroups 内按 histViewKey 重建）
   if (s.detailCover && s.detailSet === 'trades' && s.renderedTradeView !== config.tradeView) {
     buildDetailGroups(ctx);
   }
   syncTradeViewToggle(ctx);
+  // 大单透视：日期 / 门槛 / 方向 / 量额等配置变化后刷新（同一数据集只刷新动态部分）
+  if (s.detailCover && s.detailSet === 'bigorder') renderBigOrderView(ctx);
 
   // 覆盖视图刚创建、数据已就绪时立即应用 tape-scroll（对应原 1884-1889）
   applyPendingScroll(ctx);
@@ -1313,6 +1389,7 @@ export function mountDetail(ctx: WorkspaceContext): () => void {
   s.controller = new AbortController();
   const signal = s.controller.signal;
   const book = bookOf(ctx);
+  mountBigOrderEntry(ctx, signal);
 
   // index.html:1246-1250 — depth-scenario-change → book.setData([depth]) + renderPanorama()
   ctx.chart.addEventListener('depth-scenario-change', (e: Event) => {
@@ -1389,7 +1466,10 @@ export function syncSideData(ctx: WorkspaceContext): void {
   const preClose = ds?.manifest?.preClose ?? 0;
   tapeOf(ctx)?.setData(withTradeTrend((ds?.trades ?? []) as TradeTick[], preClose));
   const snap = ctx.detailData().depth ?? null;
-  bookOf(ctx)?.setData?.(snap ? [snap] : null);
+  const book = bookOf(ctx);
+  book?.setData?.(snap ? [snap] : null);
+  // 「全景盘口 →」入口只在全景盘口模块启用时出现
+  (book as unknown as HTMLElement | null)?.setAttribute?.('panorama', moduleOn(ctx, 'panorama') ? 'on' : 'off');
 }
 
 /** 绑定侧栏数据刷新事件并做一次初始填充；返回清理函数（abort + 注销幂等标记）。 */

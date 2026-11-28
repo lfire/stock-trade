@@ -91,7 +91,7 @@ test('逐笔与分时 / 竞价闭合：9:25 竞价成交取首个分钟点，逐
     const pts = d.intradayMulti.filter((p) => p.tradeDate === day);
     const t = buildTradeSeries(pts, day);
     assert.equal(sum(t), sum(pts), day);
-    assert.equal(t.find((x) => x.phase === 'auction').volume, pts[0].volume, day);
+    assert.equal(t.find((x) => x.time === '09:25:00').volume, pts[0].volume, day);
     assert.equal(t.filter((x) => x.phase === 'afterHours' && x.volume <= 0).length, 0, '盘后不得造量');
   }
 });
@@ -104,7 +104,7 @@ test('输入契约：每个输入都有来源可得性、来源途径、市面�
   }
 });
 
-test('单模块出入参：13 模块全覆盖，数据输入由目录计算、事件 / 配置 / API 均真实存在', async () => {
+test('单模块出入参：14 模块全覆盖，数据输入由目录计算、事件 / 配置 / API 均真实存在', async () => {
   const ids = Object.keys(MODULE_CATALOG);
   assert.deepEqual(Object.keys(MODULE_IO).sort(), [...ids].sort());
   const events = new Set([...Object.values(CHART_EVENTS), ...Object.values(WORKSPACE_EVENTS)]);

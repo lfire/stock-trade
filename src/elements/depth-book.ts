@@ -21,7 +21,7 @@ export class DepthBook extends BaseElement {
     this.attachShadow({ mode: 'open' });
   }
 
-  static get observedAttributes() { return ['levels']; }
+  static get observedAttributes() { return ['levels', 'panorama']; }
 
   attributeChangedCallback() {
     const n = Number(this.getAttribute('levels'));
@@ -186,7 +186,7 @@ export class DepthBook extends BaseElement {
           <button type="button" class="lvl" title="切换五档 / 十档">${lvlLabel} ▾</button>
           <button type="button" class="unit" title="切换挂单量（股，自动换算万股/亿股）/ 挂单金额（元 = 委托价 × 挂单量，自动换算万元/亿元）；hover 数值可看精确值">${unitLabel} ▾</button>
         </span></span>
-        <button type="button" class="all-orders">全景盘口 →</button></div>
+        ${this.getAttribute('panorama') === 'off' ? '' : '<button type="button" class="all-orders">全景盘口 →</button>'}</div>
       <div class="cols"><span>档位</span><span>价格</span><span>${isAmt ? '金额' : '挂单量'}</span><span>笔数</span></div>
       ${rows.join('')}`;
     this.shadowRoot!.querySelector('.lvl')!.addEventListener('click', () => {
@@ -198,7 +198,7 @@ export class DepthBook extends BaseElement {
       // 只发 request；由 <stock-chart> 统一派发 depth-unit-change，避免双派发
       emitEvent(this, CHART_EVENTS.DEPTH_UNIT_REQUEST, { unit: next });
     });
-    this.shadowRoot!.querySelector('.all-orders')!.addEventListener('click', () => {
+    this.shadowRoot!.querySelector('.all-orders')?.addEventListener('click', () => {
       emitEvent(this, CHART_EVENTS.VIEW_PANORAMA, {});
     });
   }

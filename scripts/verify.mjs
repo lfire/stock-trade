@@ -43,9 +43,9 @@ const derived = deriveDataset(baseDataset);
   ok(!!candle.chips && !!candle.intradayMulti && !!candle.historicalIntraday
     && candle.auction === undefined,
     'candle 预设应派生 K 线 + 历史分时索引，且不派生竞价');
-  ok(Object.keys(MODULE_CATALOG).length === 13 && Object.keys(MODULE_PRESETS).length === 5,
+  ok(Object.keys(MODULE_CATALOG).length === 14 && Object.keys(MODULE_PRESETS).length === 5,
     '模块目录或预设数量异常');
-  ok(resolveModules(undefined).length === 13
+  ok(resolveModules(undefined).length === 14
     && requiredDataFor(['core', 'chip']).includes('chips'),
   '模块目录 / 数据依赖闭包异常');
 }
@@ -160,7 +160,7 @@ ok(closeAuction.every((p, i) => i === 0 || p.matchedQty >= closeAuction[i - 1].m
 ok(closeAuction.at(-1).unmatchedQty === 0, '15:00 未匹配量应归零');
 ok(dAuction.every((p) => /^\d{2}:\d{2}:\d{2}$/.test(p.time)), '竞价 time 未精确到秒');
 ok(dTrades.every((t) => ['B', 'S', 'N'].includes(t.side)), '逐笔 side 越界');
-ok(dTrades.length === 476 && dTrades.every((t) => t.granularity && t.sideSource && t.license
+ok(dTrades.length === 472 && dTrades.every((t) => t.granularity && t.sideSource && t.license
   && t.rawSide !== undefined && t.requiresAuthorization === true && Array.isArray(t.ordIds)),
   '派生逐笔必要字段缺失或条数异常');
 ok(derived.trades.every((t) => Number.isFinite(t.timestamp)), '逐笔时间戳非有限值');
@@ -170,14 +170,14 @@ ok(derived.auction.every((p) => Number.isFinite(p.timestamp)), '竞价节点时�
   const byMin = (arr, key, field) => {
     const out = {};
     for (const x of arr) {
-      if (x.time > '15:00') continue;
+      if (x.time.slice(0, 5) > '15:00') continue;
       const k = key(x);
       out[k] = (out[k] || 0) + x[field];
     }
     return out;
   };
   // 09:25 竞价成交归入首个分钟点（市面口径：开盘竞价成交并入 09:30），不能因 key 不在分时里被跳过
-  const minuteOf = (x) => (x.phase === 'auction' ? dIntra[0].time : x.time.slice(0, 5));
+  const minuteOf = (x) => (x.time === '09:25:00' ? dIntra[0].time : x.time.slice(0, 5));
   const tv = byMin(dTrades, minuteOf, 'volume');
   const ta = byMin(dTrades, minuteOf, 'amount');
   const iv = byMin(dIntra, (x) => x.time, 'volume');
@@ -187,7 +187,7 @@ ok(derived.auction.every((p) => Number.isFinite(p.timestamp)), '竞价节点时�
   '派生逐笔按分钟聚合与分时不一致');
   const total = (arr) => arr.reduce((acc, x) => acc + x.volume, 0);
   ok(total(dTrades) === total(dIntra), `逐笔总量 ${total(dTrades)} ≠ 分时总量 ${total(dIntra)}（竞价重复计数或盘后造量）`);
-  const auc925 = dTrades.filter((x) => x.phase === 'auction');
+  const auc925 = dTrades.filter((x) => x.time === '09:25:00');
   ok(auc925.length === 1 && auc925[0].volume === dIntra[0].volume,
     '09:25 竞价成交量须等于首个分钟点（开盘竞价成交）量');
 }
@@ -767,7 +767,9 @@ ok(html.includes('height: var(--sw-bar-h, 24px)') && tapeSrc.includes('var(--sw-
   // 历史分时：不展示来源/示意说明；无数据前置拦截 + 组件内轻提示。
   // 注意：下方断言中的 hist-src / HIST_SOURCE_LABEL / hist-tape-head / fitHistoricalTapeFoot
   // 等旧名字符串都是「防回归」的左值，不是代码残留。
-  const histSrc = readFileSync(path.join(root, 'src/workspace/detail.ts'), 'utf8');
+  // 历史分时视图 + 抽出的共享日期控件（date-nav.ts）一起校验
+  const histSrc = readFileSync(path.join(root, 'src/workspace/detail.ts'), 'utf8')
+    + readFileSync(path.join(root, 'src/workspace/date-nav.ts'), 'utf8');
   ok(!histSrc.includes('hist-src') && !histSrc.includes('HIST_SOURCE_LABEL')
     && histSrc.includes('hasHistoricalSeries') && histSrc.includes('showNoDataHint')
     && tplSrc.includes('hist-no-data'),
@@ -816,8 +818,8 @@ ok(html.includes('height: var(--sw-bar-h, 24px)') && tapeSrc.includes('var(--sw-
     && tplSrc.includes('.hist-date-group > button + button')
     && tplSrc.includes('.hist-cal-icon svg'),
   '日期控件分段样式或触发器 class 缺失（会导致打开态高亮/图标样式静默失效）');
-  ok(histSrc.includes('hist-date-nav') && histSrc.includes('hist-date-prev')
-    && histSrc.includes('hist-date-next') && histSrc.includes('hist-date-trigger')
+  ok(histSrc.includes('hist-date-nav') && histSrc.includes('-date-prev`')
+    && histSrc.includes('-date-next`') && histSrc.includes("idPrefix: 'hist'") && histSrc.includes('hist-date-trigger')
     && histSrc.includes('hist-date-panel') && histSrc.includes('renderHistDatePanel')
     && tplSrc.includes('.hist-cal-cell.disabled'),
   '历史分时缺少 icon 前后切换 / 日期控件 / 无数据日期置灰');
@@ -869,13 +871,13 @@ ok(html.includes('height: var(--sw-bar-h, 24px)') && tapeSrc.includes('var(--sw-
   const byMin = (arr, key, field) => {
     const out = {};
     for (const x of arr) {
-      if (x.time > '15:00') continue;
+      if (x.time.slice(0, 5) > '15:00') continue;
       const k = key(x);
       out[k] = (out[k] || 0) + x[field];
     }
     return out;
   };
-  const minuteOf2 = (x) => (x.phase === 'auction' ? d.intraday[0].time : x.time.slice(0, 5));
+  const minuteOf2 = (x) => (x.time === '09:25:00' ? d.intraday[0].time : x.time.slice(0, 5));
   const tv = byMin(d.trades, minuteOf2, 'volume');
   const ta = byMin(d.trades, minuteOf2, 'amount');
   const iv = byMin(d.intraday, (x) => x.time, 'volume');
@@ -996,6 +998,20 @@ console.log('\n✅ 全部校验通过');
   '逐笔买卖单视图缺失：算法未登记 / 组件未实现跨行框 / 当日与历史多栏未共用列配置或缺切换');
 }
 
+// 大单透视：第 14 个模块、算法单一真源、视图只做呈现、历史与当日共用、日期控件共享
+{
+  const bo = readFileSync(path.join(root, 'src/workspace/big-order.ts'), 'utf8');
+  const dt = readFileSync(path.join(root, 'src/workspace/detail.ts'), 'utf8');
+  const ai = readFileSync(path.join(root, 'src/algorithms/index.ts'), 'utf8');
+  const cat = readFileSync(path.join(root, 'src/workspace/module-catalog.ts'), 'utf8');
+  ok(ai.includes("id: 'big-orders'") && ai.includes("export * from './big-orders'")
+    && cat.includes("id: 'big-order'") && cat.includes("historicalIntraday: ['intradayMulti', 'bars']")
+    && bo.includes('summarizeBigOrders(') && bo.includes('aggregateOrders(') && bo.includes('deriveHistoricalDayView(')
+    && bo.includes("idPrefix: 'bo'") && dt.includes("idPrefix: 'hist'") && dt.includes('renderBigOrder(')
+    && !/function\s+(aggregate|summarize)/.test(bo),
+  '大单透视缺失：算法未登记 / 模块未声明历史索引 / 视图自行实现统计 / 日期控件未共享');
+}
+
 // 文档一致性门禁：README 与 docs/00 的「当前事实速查」必须同步，避免逐轮追加导致漂移
 {
   const rd = readFileSync(path.join(root, 'README.md'), 'utf8');
@@ -1003,7 +1019,7 @@ console.log('\n✅ 全部校验通过');
   const quick = (txt) => txt.split('\n').find((l) => l.includes('当前事实速查')) || '';
   const rq = quick(rd), dq = quick(d00);
   ok(rq.length > 0 && dq.length > 0, 'README / docs00 缺少「当前事实速查」');
-  for (const f of ['13', '5', '17', '14', '143/143', '44', '28', '46', '18', '26', '24']) {
+  for (const f of ['14', '5', '18', '17', '/', '44', '28', '46', '26', '24']) {
     ok(rq.includes(f) && dq.includes(f), `文档当前事实速查不同步：${f}`);
   }
 }

@@ -8,7 +8,7 @@ import type { ChartDataset, ChartMode, ChipMode, DepthUnit, MAConfig, MACDParams
 import type { WorkspacePreset } from './module-catalog';
 
 /** 详情画布的数据集选择 */
-export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday';
+export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday' | 'bigorder';
 
 /** 明细卡片停放位置 */
 export type TapePlacement = 'side' | 'detail';
@@ -76,6 +76,14 @@ export interface WorkspaceConfig {
   tradeView: 'list' | 'match';
   /** 买单 / 卖单视图的大单金额阈值（元），默认 20 万（东方财富资金流「大单」下限） */
   bigOrderAmount: number;
+  /** 大单透视：查看的交易日（null = 当日） */
+  bigOrderDate: string | null;
+  /** 大单透视：大单金额门槛（元）；0 = 自动（autoBigOrderMin 按个股成交规模选档），档位见 BIG_ORDER_LEVELS */
+  bigOrderMin: number;
+  /** 大单透视：方向筛选（全部 / 只看买 / 只看卖） */
+  bigOrderSide: 'all' | 'buy' | 'sell';
+  /** 大单透视：列表数值列按成交量（手）或按金额显示 */
+  bigOrderMetric: 'volume' | 'amount';
   maPanelOpen: boolean;
   crosshair: number | null;
   pointer: { x: number; y: number } | null;
@@ -109,6 +117,10 @@ export const DEFAULT_WORKSPACE_CONFIG: WorkspaceConfig = {
   historicalTapeExpanded: false,
   tradeView: 'list',
   bigOrderAmount: 200000,
+  bigOrderDate: null,
+  bigOrderMin: 0,
+  bigOrderSide: 'all',
+  bigOrderMetric: 'volume',
   maPanelOpen: false,
   crosshair: null,
   pointer: null,

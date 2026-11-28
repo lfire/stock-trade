@@ -11,6 +11,19 @@ import type { HeadChange } from '../types';
 
 /** 每个 root 缓存最近一次 head-change detail，供 syncHead 在无新事件时兜底重绘 */
 const lastHead = new WeakMap<HTMLElement, HeadChange>();
+/** 覆盖头部：查看历史分时时显示所选交易日（开 / 高 / 低 / 收等），优先于主图事件 */
+const overrideHead = new WeakMap<HTMLElement, HeadChange>();
+
+/**
+ * 设置 / 清除头部覆盖。历史分时视图打开时由 detail 写入该日汇总，离开时传 null 恢复主图实时头部。
+ * 主图在覆盖期间仍可能派发 head-change（数据 / 配置变化），只缓存不渲染。
+ */
+export function setHeadOverride(ctx: WorkspaceContext, d: HeadChange | null): void {
+  const had = overrideHead.has(ctx.root);
+  if (d) overrideHead.set(ctx.root, d); else overrideHead.delete(ctx.root);
+  if (!d && !had) return;
+  syncHead(ctx);
+}
 
 /** 在 light DOM 根范围内按 id 取元素（替代页面级 document.getElementById） */
 function el<T extends Element = HTMLElement>(ctx: WorkspaceContext, id: string): T | null {
@@ -109,7 +122,7 @@ export function mountHead(ctx: WorkspaceContext): () => void {
     (event: Event) => {
       const d = (event as CustomEvent<HeadChange>).detail;
       lastHead.set(ctx.root, d);
-      renderHead(ctx, d);
+      renderHead(ctx, overrideHead.get(ctx.root) ?? d);
     },
     { signal: controller.signal },
   );
@@ -118,6 +131,8 @@ export function mountHead(ctx: WorkspaceContext): () => void {
 
 /** data / config 变化后的兜底重渲染：无新事件时复用最近一次 detail，否则尝试 chart.getState?.() */
 export function syncHead(ctx: WorkspaceContext): void {
+  const over = overrideHead.get(ctx.root);
+  if (over) { renderHead(ctx, over); return; }
   const cached = lastHead.get(ctx.root);
   if (cached) {
     renderHead(ctx, cached);

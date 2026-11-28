@@ -144,6 +144,17 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     ],
     outputs: ['选中日分时 / 竞价 / 逐笔（historicalIntraday 运行时派生，只算选中日）'],
   },
+  'big-order': {
+    summary: '大单透视：按委托还原大单（主动 / 被动买卖），区间与时刻统计大单买卖、净额、成本，支持当日与历史',
+    elements: ['detail-canvas（.cover-bigorder 区域）'],
+    api: ['aggregateOrders', 'selectBigOrders', 'summarizeBigOrders'],
+    config: ['bigOrderDate', 'bigOrderMin', 'bigOrderSide', 'bigOrderMetric', 'tapeSet', 'tapePlacement'],
+    events: ['workspace-config-change'],
+    optional: [
+      { key: 'historicalIntraday', desc: '注入通道：授权历史逐笔可带 L2 买卖委托号 buyOrdId / sellOrdId，大单按真实委托聚合' },
+    ],
+    outputs: ['大单列表（时间 / 成交量或金额 / 均价 / 主动被动买卖）', '大单买 / 大单卖 / 净额 / 总成交 / 主买被买 / 主卖被卖 / 买入卖出成本', '分时图大单标记、区间阴影与时刻统计（委托按成交完成时刻归属，列表 / 图 / 统计同口径）', '悬停吸附（只吸附 / 选中大单净额不为 0 的点）的十字线与数据卡片'],
+  },
 });
 
 const L0_KEYS: readonly DataKey[] = ['bars', 'intraday', 'auction', 'depth', 'orders'];
@@ -168,7 +179,6 @@ export function describeModule(id: string): ModuleDescription | null {
   const enabledModules = resolveModules({ modules: [id] });
   const keys = requiredDataFor(enabledModules);
   const derived: string[] = keys.filter((k) => !L0_KEYS.includes(k));
-  if (enabledModules.includes('historical-intraday')) derived.push('historicalIntraday');
   const io: ModuleIoSpec = MODULE_IO[id] ?? {
     summary: def.label, elements: [], api: [], config: [], events: [], outputs: [],
   };

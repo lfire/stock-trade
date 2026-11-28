@@ -20,8 +20,8 @@ const manifest = rd('manifest.json');
 const rawBase = { manifest };
 for (const [k, f] of Object.entries(manifest.files)) rawBase[k] = rd(f);
 
-test('模块注册：第 13 个模块在 full / candle-full 预设中，且声明历史分时数据依赖', () => {
-  assert.equal(Object.keys(MODULE_CATALOG).length, 13);
+test('模块注册：历史分时模块在 full / candle-full 预设中，且声明历史分时数据依赖', () => {
+  assert.equal(Object.keys(MODULE_CATALOG).length, 14);
   const def = MODULE_CATALOG['historical-intraday'];
   assert.ok(def);
   assert.ok(def.requiresData.includes('intradayMulti'));
@@ -125,7 +125,7 @@ test('历史日逐笔：按分钟量额锚定分时，含 trend 后可喂 trade-
   const trades = buildTradeSeries(points, day);
   assert.ok(trades.length > 0);
   // 市面口径：9:25 竞价成交 = 该日首个分钟点量额（不再写死），逐笔总量 === 分时总量
-  const auc = trades.filter((t) => t.phase === 'auction');
+  const auc = trades.filter((t) => t.time === '09:25:00');
   assert.equal(auc.length, 1);
   assert.equal(auc[0].volume, points[0].volume, '9:25 竞价成交量须取该日首个分钟点');
   assert.equal(auc[0].amount, points[0].amount);

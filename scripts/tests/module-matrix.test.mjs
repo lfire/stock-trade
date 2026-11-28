@@ -3,7 +3,7 @@
  *
  * 不变量：模块启用 ⇔ 独占 DOM 切片 / cssKey 段 / requiresData 数据字段 / lifecycle 挂载；
  * 未启用模块的独占标记不得残留；默认 full 与 preset:full 逐字段一致。
- * 覆盖 13 个单模块 + 5 个预设 + 若干组合，防止「声明启用但零产出」或「未启用却有 DOM」。
+ * 覆盖 14 个单模块 + 5 个预设 + 若干组合，防止「声明启用但零产出」或「未启用却有 DOM」。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,6 +38,7 @@ const DOM_MARK = {
   header: 'hdr-left',
   toolbar: 'chart-tools',
   'historical-intraday': 'sel-historical-intraday',
+  'big-order': 'btn-big-order',
 };
 
 /** 模块启用时应派生的数据字段（requiresData 的可见产出） */
@@ -51,12 +52,13 @@ const DATA_MARK = {
   'detail-cover': 'depthFull',
   panorama: 'depthScenarios',
   'historical-intraday': 'historicalIntraday',
+  'big-order': 'historicalIntraday',
 };
 
 const tpl = (modules) => buildWorkspaceTemplate(resolveModules({ modules }));
 const css = (modules) => buildWorkspaceCSS(resolveModules({ modules }));
 
-test('13 个模块单模块启用：依赖闭包、拓扑序、独占 DOM 与数据', () => {
+test('14 个模块单模块启用：依赖闭包、拓扑序、独占 DOM 与数据', () => {
   const coreTpl = tpl(['core']);
   for (const id of IDS) {
     const enabled = resolveModules({ modules: ['core', id] });

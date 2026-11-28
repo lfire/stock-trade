@@ -13,6 +13,9 @@ interface TapeRow extends TradeTick {
   [key: string]: unknown;
 }
 
+/** 方向标颜色：B 主动买 = 红、S 主动卖 = 绿、N / M 中性 = 灰（与行的涨跌色相互独立） */
+const sideTone = (side: string): string => (side === 'B' ? 'up' : side === 'S' ? 'down' : 'flat');
+
 /** 股 → 手（A 股 1 手 = 100 股），非整手保留至多 2 位小数 */
 const lotsText = (volume: number): string =>
   (volume / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
@@ -282,7 +285,7 @@ export class TradeTape extends BaseElement {
         ? `<span class="num">${((t[this.extraKey] as number) ?? 0).toLocaleString('zh-CN')}</span>` : '';
       el.innerHTML = `<span>${t.time.length === 5 ? `${t.time}:00` : t.time}</span><span class="num price">${t.price.toFixed(2)}</span>` +
         `<span class="num">${t.volume.toLocaleString('zh-CN')}</span>${extra}` +
-        `<span class="side"><i class="tag ${trend} ${label}">${label}</i></span>`;
+        `<span class="side"><i class="tag ${this.labelKey === 'side' ? sideTone(label) : trend} ${label}">${label}</i></span>`;
       frag.appendChild(el);
     }
     this.spacer.replaceChildren(frag);

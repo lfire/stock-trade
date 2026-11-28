@@ -7,7 +7,7 @@
 import { LAYOUT } from '../types';
 import type { Layout, LayoutInput, LayoutSnapshot, Region } from './types';
 
-export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday';
+export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday' | 'bigorder';
 
 export interface DetailLayoutInput extends LayoutInput {
   detail: {
@@ -48,7 +48,8 @@ export class DetailCanvasLayout implements Layout {
     // 三态互斥：连续时间线（逐笔 / 挂单）/ 全景盘口 / 历史分时
     const isPano = set === 'panorama';
     const isIntraday = set === 'intraday';
-    const isTimeline = !isPano && !isIntraday;
+    const isBigOrder = set === 'bigorder';
+    const isTimeline = !isPano && !isIntraday && !isBigOrder;
 
     const regions: Record<string, Region> = {
       'cover-tabs': region('cover-tabs', { x: 0, y: 0, w: width, h: barH }, true, 1,
@@ -59,6 +60,8 @@ export class DetailCanvasLayout implements Layout {
         '全景盘口双列，与分组区互斥'),
       'cover-intraday': region('cover-intraday', { x: 0, y: barH, w: width, h: bodyH }, isIntraday, 3,
         '历史分时覆盖视图，与逐笔明细 / 全景盘口三态互斥'),
+      'cover-bigorder': region('cover-bigorder', { x: 0, y: barH, w: width, h: bodyH }, isBigOrder, 3,
+        '大单透视视图，与其它视角互斥'),
       'cover-scroll-spacer': region('cover-scroll-spacer',
         { x: 0, y: 0, w: width, h: spacerH }, isTimeline, 0, '虚拟滚动占位高度'),
     };

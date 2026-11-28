@@ -526,11 +526,11 @@ export function deriveDataset(base: ChartDataset, options?: DeriveOptions): Char
     : undefined;
 
   // 7) 历史分时索引：消费者可经 base.historicalIntraday 注入外部授权数据，
-  //    已注入则原样保留；否则仅当 historical-intraday 模块启用且 intradayMulti
-  //    已派生时生成默认 5 日索引（minimal / intraday 预设不装该模块，不做多余计算）。
+  //    已注入则原样保留；否则仅当启用模块声明了 historicalIntraday 数据（历史分时 / 大单透视）
+  //    时生成默认 5 日索引（未声明的组合不做多余计算）。
   const historicalIntraday = base.historicalIntraday !== undefined
     ? base.historicalIntraday
-    : (enabled.includes('historical-intraday') && has('intradayMulti') && intradayMulti
+    : (has('historicalIntraday') && intradayMulti
       ? buildHistoricalIntraday(intradayMulti, bars, manifest)
       : undefined);
 

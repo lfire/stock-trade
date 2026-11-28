@@ -18,6 +18,7 @@ export type { AlgorithmMeta } from './algorithms/index';
 export type { HistoricalIntradaySeries } from './types';
 export type { DepthSideRatio } from './algorithms/depth-ratio';
 export type { OrderRun, MatchedTrade, OrderNoSide } from './algorithms/trade-order-runs';
+export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSummary } from './algorithms/big-orders';
 export {
   elapsedMarketMinutes, intradayBucket,
   r2, r6, roundToTick, mulberry32, clockMinutes, isoWeek,
@@ -32,6 +33,7 @@ export {
   buildVolumeCompare, pickPreviousDay, volumeComparePrevious, depthSideRatio,
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,
   assignTradeOrderNos, buildOrderRuns, isBigOrder, BIG_ORDER_AMOUNT,
+  aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
 } from './algorithms/index';
 
 /** 输入数据契约与校验（无 DOM）：接入方注入前可先校验，Node 侧数据管道同样可用 */

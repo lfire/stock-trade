@@ -5,13 +5,14 @@ import { ChartContext, SUBPLOT_INDICATORS } from '../core/chart-context';
 export { SUBPLOT_INDICATORS };
 import { loadDataset } from '../core/data-store';
 import { PALETTE, LAYOUT } from '../types';
-import { WORKSPACE_CSS_VARS, WORKSPACE_SIZE_VARS, resolveWorkspaceTheme } from '../workspace/theme';
+import { WORKSPACE_CSS_VARS, WORKSPACE_SIZE_VARS, resolveWorkspaceTheme, applyScrollbarTheme } from '../workspace/theme';
 import type {
-  ChartDataset, ChartMode, ChipMode, DepthUnit, MACDParams, MAConfig, Viewport,
+  ChartDataset, ChartMode, ChipMode, DepthUnit, MACDParams, MAConfig, Viewport, IntradayPoint,
   SideRect, NumericInput, DetailData, Palette, PaletteKey, PaneElementLike, DepthBookSnapshot,
   SubplotLayout, SubplotConfig, ChartContextFacade, StockChartEventMap,
 } from '../types';
 import { getSubplotIndicator, subplotAvailableIn, subplotIndicatorIds, subplotIndicatorLabel } from '../core/subplot-indicators';
+import type { SubplotColorKey } from '../core/subplot-indicators';
 import { chipSnapshotAt } from './chip-pane';
 import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, maParamsText, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
@@ -38,10 +39,15 @@ const MA_DEFAULT_KEYS = ['avg', 'chipLoss', 'limitDownBroken'];
 const PANE_BARS_CSS = `
 #pane-bars{position:absolute;inset:0;pointer-events:none;z-index:5}
 #pane-bars .pane-bar{position:absolute;display:flex;align-items:center;gap:10px;padding:0 10px;box-sizing:border-box;background:var(--sw-panel,#FAFBFC);box-shadow:inset 0 1px 0 var(--sw-line,#E3E6EB);font:11px/16px system-ui,-apple-system,"PingFang SC",sans-serif;color:var(--sw-muted,#6B7280);white-space:nowrap;overflow:hidden;pointer-events:auto}
-#pane-bars .pane-bar select{-webkit-appearance:none;appearance:none;box-sizing:border-box;height:var(--sw-row-h,18px);margin:0;padding:0 18px 0 6px;font:500 11px/16px system-ui,-apple-system,"PingFang SC",sans-serif;color:var(--sw-text,#1F2329);background-color:transparent;background-image:linear-gradient(45deg,transparent 50%,var(--sw-muted,#8A93A0) 50%),linear-gradient(135deg,var(--sw-muted,#8A93A0) 50%,transparent 50%);background-position:calc(100% - 11px) 7px,calc(100% - 7px) 7px;background-size:4px 4px,4px 4px;background-repeat:no-repeat;border:0;border-radius:3px;min-width:72px;cursor:pointer;outline:none}
+#pane-bars .pane-bar select{-webkit-appearance:none;appearance:none;box-sizing:border-box;height:var(--sw-row-h,18px);margin:0;padding:0 18px 0 6px;font:500 11px/16px system-ui,-apple-system,"PingFang SC",sans-serif;color:var(--sw-text,#1F2329);background-color:transparent;background-image:linear-gradient(45deg,transparent 50%,var(--sw-muted,#8A93A0) 50%),linear-gradient(135deg,var(--sw-muted,#8A93A0) 50%,transparent 50%);background-position:calc(100% - 11px) 7px,calc(100% - 7px) 7px;background-size:4px 4px,4px 4px;background-repeat:no-repeat;border:0;border-radius:3px;width:80px;flex:0 0 80px;cursor:pointer;outline:none}
 #pane-bars .pane-bar select:disabled{color:var(--sw-muted,#6B7280);cursor:default;background-color:var(--sw-panel,#F2F4F7)}
 #pane-bars .pane-bar .vals{color:var(--sw-muted,#6B7280);line-height:16px;overflow:hidden;text-overflow:ellipsis}
 #pane-bars .pane-bar .vals b{font-weight:500;color:var(--sw-text,#1F2329)}
+#pane-bars .pane-bar .vals{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+#pane-bars .pane-bar .vals .ip{color:var(--sw-muted,#6B7280)}
+#pane-bars .pane-bar .vals .iv{display:inline-flex;align-items:baseline;gap:4px;flex:0 0 auto;color:var(--iv-c,var(--sw-text,#1F2329))}
+#pane-bars .pane-bar .vals .iv i{font-style:normal;color:var(--iv-c)}
+#pane-bars .pane-bar .vals .iv b{display:inline-block;color:var(--iv-c);font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:clip}
 `;
 
 /**
@@ -488,6 +494,8 @@ export class StockChart extends BaseElement {
     }
     for (const [name, value] of Object.entries(WORKSPACE_SIZE_VARS)) vars[name] = value;
     for (const [k, v] of Object.entries(vars)) this.style.setProperty(k, v);
+    // 独立使用 <stock-chart> 时也让滚动条 / 原生控件随主题（筹码统计等可滚动区域）
+    applyScrollbarTheme(this, resolved);
     // vars 里的 bar 基准值会覆盖 syncSideBars 的实际分配，必须立刻重算，
     // 否则运行时切主题后 4 条标题/表头行被打回 24px，明细视口出现半行/留白。
     this.syncSideBars();
@@ -592,29 +600,53 @@ export class StockChart extends BaseElement {
   }
 
   // ---- 副图信息栏：组件内部自渲染（原先在 index.html 中） ----
+  /**
+   * 副图信息栏文本。每个指标渲染为「标签 + 定宽数值」，标签与数值着色与 indicator-pane
+   * 绘制的曲线 / 柱一致（MA5、DIF、K = avg；MA10、DEA、D、量比 = chipLoss；J = up；
+   * 量柱 / MACD 柱按当根涨跌 up / down）。数值区按指标给固定宽度（ch，等宽数字），
+   * 鼠标划过时数值长短变化不会让后面的指标左右跳动。
+   */
   paneValueText(name: string, idx: number | null) {
     const ctx = this.ctx!;
     const intraday = ctx.mode === 'intraday';
     const bars = ctx.getBars();
     const i = idx != null ? idx : (intraday ? ctx.getSeries().length - 1 : ctx.viewport.end - 1);
+    const pal = ctx.palette;
+    const colorOf = (key: SubplotColorKey) => `var(${WORKSPACE_CSS_VARS[key]},${pal[key]})`;
+    const item = (label: string, value: string, color: SubplotColorKey = 'text', width = 8) =>
+      `<span class="iv" style="--iv-c:${colorOf(color)}"><i>${label}</i><b style="width:${width}ch">${value}</b></span>`;
     const b = (v: unknown) => `<b>${v}</b>`;
     const num = (v: unknown) => Number(v ?? 0);
+    const dash = '—';
+    // 量额：≥1 万走万 / 亿两位小数，不足 1 万显示整数（避免「6000.00」这种假精度）
+    const qty = (v: unknown) => (Math.abs(num(v)) >= 1e4 ? shortNum(v) : String(Math.round(num(v))));
     const ext = getSubplotIndicator(name);
     if (ext) {
       // 扩展副图：文案由描述符提供；当前模式不适用时给出提示而不是报错
       if (!subplotAvailableIn(ext, ctx.mode)) return ext.unavailableText ?? `${ext.label}（当前模式不可用）`;
-      return ext.valueText(ctx, i, { b, shortNum });
+      return ext.valueText(ctx, i, { b, shortNum, item });
     }
     if (name === 'VOL' || name === 'AMOUNT') {
       const field = name === 'VOL' ? 'volume' : 'amount';
-      const cur = intraday ? ctx.getSeries()[i]?.[field] : (ctx.compute.indicator(name, bars, {}) as IndicatorResult).values[i]?.value;
-      const maPeriods = adaptiveMAPeriods([5, 10], bars.length);
-      if (intraday) return `${maParamsText(maPeriods)}  量 ${b(shortNum(cur))}`;
-      const ma = maPeriods.map((n) => {
+      const label = name === 'VOL' ? '量' : '额';
+      if (intraday) {
+        // 分时副图只画量柱（不叠加日线均线），信息栏也只给当根量额，按该柱涨跌着色
+        const pts = ctx.getSeries() as IntradayPoint[];
+        const p = pts[i];
+        const prev = i > 0 ? pts[i - 1] : null;
+        const pre = ctx.intradayBasePrice ?? ctx.dataset?.manifest.preClose ?? 0;
+        const sameDay = !!prev && (!p?.tradeDate || !prev.tradeDate || p.tradeDate === prev.tradeDate);
+        const up = p ? (sameDay ? p.price >= prev!.price : p.price >= pre) : true;
+        return item(label, p ? qty(p[field]) : dash, up ? 'up' : 'down', 9);
+      }
+      const res = ctx.compute.indicator(name, bars, {}) as IndicatorResult;
+      const cur = res.values[i];
+      const maKeys: SubplotColorKey[] = ['avg', 'chipLoss'];
+      const ma = adaptiveMAPeriods([5, 10], bars.length).map((n, k) => {
         const v = (ctx.compute.indicator('MA', bars, { n, field }) as IndicatorResult).values[i]?.value;
-        return `MA${n} ${b(shortNum(v))}`;
-      }).join('  ');
-      return `${ma}  量 ${b(shortNum(cur))}`;
+        return item(`MA${n}`, v == null ? dash : qty(v), maKeys[k % maKeys.length], 9);
+      }).join('');
+      return `${ma}${item(label, cur ? qty(cur.value) : dash, cur?.up === false ? 'down' : 'up', 9)}`;
     }
     const macdP = name === 'MACD' ? ctx.getMACDParams() : null;
     const res = ctx.compute.indicator(name === 'VOL_RATIO' ? 'VOL_RATIO' : name, bars, macdP || {}) as IndicatorResult;
@@ -623,12 +655,16 @@ export class StockChart extends BaseElement {
       : i;
     const v = res.values[mapped];
     if (!v) return '';
+    const fx = (x: unknown, d: number) => (x == null ? dash : num(x).toFixed(d));
+    const muted = (t: string) => `<span class="ip">${t}</span>`;
     if (name === 'MACD') {
-      const fmt = (x: unknown) => (x == null ? '—' : b(num(x).toFixed(3)));
-      return `${macdParamsText(macdP!)}  MACD ${fmt(v.macd)}  DIFF ${fmt(v.dif)}  DEA ${fmt(v.dea)}`;
+      return `${muted(macdParamsText(macdP!))}${item('MACD', fx(v.macd, 3), num(v.macd) >= 0 ? 'up' : 'down', 8)}`
+        + `${item('DIFF', fx(v.dif, 3), 'avg', 8)}${item('DEA', fx(v.dea, 3), 'chipLoss', 8)}`;
     }
-    if (name === 'KDJ') return `(9)  K ${b(num(v.k).toFixed(1))}  D ${b(num(v.d).toFixed(1))}  J ${b(num(v.j).toFixed(1))}`;
-    return `(5日)  量比 ${b(num(v.value).toFixed(2))}`;
+    if (name === 'KDJ') {
+      return `${muted('(9)')}${item('K', fx(v.k, 1), 'avg', 6)}${item('D', fx(v.d, 1), 'chipLoss', 6)}${item('J', fx(v.j, 1), 'up', 6)}`;
+    }
+    return `${muted('(5日)')}${item('量比', fx(v.value, 2), 'chipLoss', 6)}`;
   }
 
   updatePaneValues() {
@@ -646,7 +682,13 @@ export class StockChart extends BaseElement {
       const locked = i === 0;   // 第一个副图恒为成交量，不提供修改
       return `<div class="pane-bar" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">
         <select data-pane="${b.index}"${locked ? ' disabled title="第一个副图固定为成交量，不可修改"' : ''}>
-          ${subplotIndicatorIds().map((n) => `<option value="${n}"${n === b.indicator ? ' selected' : ''}>${subplotIndicatorLabel(n)}</option>`).join('')}
+          ${subplotIndicatorIds().map((n) => {
+            // 当前模式不可用的扩展指标（如成交对比仅分时）：选项置灰并标注；已选中的保留可见
+            const ext = getSubplotIndicator(n);
+            const off = !!ext && !subplotAvailableIn(ext, this.ctx!.mode);
+            const label = off ? (ext!.unavailableText ?? `${subplotIndicatorLabel(n)}（当前模式不可用）`) : subplotIndicatorLabel(n);
+            return `<option value="${n}"${n === b.indicator ? ' selected' : ''}${off && n !== b.indicator ? ' disabled' : ''}>${label}</option>`;
+          }).join('')}
         </select>
         <span class="vals" data-vals="${b.index}"></span>
       </div>`;
@@ -717,7 +759,17 @@ export class StockChart extends BaseElement {
     return this.ctx ? this.ctx.getMACDParams() : resolveMACDParams();
   }
   getMovingAverages() { return this.ctx!.maConfig.map((m: MAConfig) => ({ ...m })); }
-  setMovingAverages(list: MAConfig[]) { return this.ctx!.setMovingAverages(list); }
+  /**
+   * 外部整体替换均线。与当前生效配置不同时视为用户自定义：清除「默认分配色」标记，
+   * 之后切换主题不再覆盖这些均线的颜色（相同配置的重放不影响默认色刷新）。
+   */
+  setMovingAverages(list: MAConfig[]) {
+    const cur = this.ctx!.maConfig;
+    const same = Array.isArray(list) && list.length === cur.length
+      && list.every((m, i) => Number(m.period) === cur[i].period && m.color === cur[i].color);
+    if (!same) this._defaultMA = [];
+    return this.ctx!.setMovingAverages(list);
+  }
   addMovingAverage(cfg: Partial<MAConfig>) { return this.ctx!.addMA(cfg); }
   removeMovingAverage(period: NumericInput) { return this.ctx!.removeMA(period); }
   updateMovingAverage(period: NumericInput, patch: Partial<MAConfig>) { return this.ctx!.updateMA(period, patch); }

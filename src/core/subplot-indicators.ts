@@ -44,7 +44,15 @@ export interface SubplotSeries {
 export interface SubplotFormat {
   b(v: unknown): string;
   shortNum(v: unknown): string;
+  /**
+   * 带色、定宽的「标签 + 数值」：color 取色板键（与副图曲线同色），width 为数值区宽度（ch），
+   * 鼠标划过时数值长短变化不会推动后续指标。组件内置实现一定提供；第三方 fmt 可缺省。
+   */
+  item?(label: string, value: string, color?: SubplotColorKey, width?: number): string;
 }
+
+/** 副图信息栏可用的着色键（与 indicator-pane 绘制曲线所用色板键一致） */
+export type SubplotColorKey = 'avg' | 'chipLoss' | 'up' | 'down' | 'text' | 'textMuted';
 
 export interface SubplotIndicatorDef {
   /** 大写 id，写入 indicator 属性与下拉 value */
@@ -81,7 +89,11 @@ const VOLUME_COMPARE: SubplotIndicatorDef = {
       ctx.getSeries() as IntradayPoint[], volumeComparePrevious(ctx.dataset as ChartDataset),
     );
     const at = cmp[Math.max(0, Math.min(cmp.length - 1, index))];
-    return `累计 今 ${fmt.b(fmt.shortNum(at?.value ?? 0))}  昨 ${fmt.b(fmt.shortNum(at?.prev ?? 0))}`;
+    const cur = fmt.shortNum(at?.value ?? 0);
+    const prev = fmt.shortNum(at?.prev ?? 0);
+    // 今 = 实线（avg 色）、昨 = 对照线（chipLoss 色），与 compare 渲染器同色
+    if (fmt.item) return `累计 ${fmt.item('今', cur, 'avg', 9)}${fmt.item('昨', prev, 'chipLoss', 9)}`;
+    return `累计 今 ${fmt.b(cur)}  昨 ${fmt.b(prev)}`;
   },
 };
 

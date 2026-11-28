@@ -12,7 +12,7 @@
 import { BaseElement } from './ssr-base';
 import { buildWorkspaceCSS, buildWorkspaceTemplate } from '../workspace/template';
 import { WORKSPACE_SHELL_CSS } from '../workspace/shell-css';
-import { MODULE_CATALOG, resolveModules, isModuleEnabled } from '../workspace/module-catalog';
+import { MODULE_CATALOG, resolveModules, isModuleEnabled, resolveChartMode } from '../workspace/module-catalog';
 import { applyWorkspaceTheme, resolveWorkspaceTheme } from '../workspace/theme';
 import {
   DEFAULT_WORKSPACE_CONFIG, WORKSPACE_EVENTS,
@@ -40,6 +40,7 @@ interface ChartApi {
   setIntradayDays(days: number): void;
   setMACDParams(input: string | MACDParams): void;
   setMovingAverages(list: MAConfig[]): void;
+  getMovingAverages(): MAConfig[];
   setDepthScenario(key: string): void;
   setDepthUnit(unit: string): void;
   setCrosshair(index: number | null): void;
@@ -103,6 +104,10 @@ export class StockWorkspace extends BaseElement {
   private _lastCss: string | null = null;
   /** rebuild 时缓存搬迁中的 #tape-card，避免 innerHTML 连同旧 chart 一起销毁 */
   private _tapeCard: HTMLElement | null = null;
+  /** 均线是否由调用方 / 用户显式设置过（空数组也算显式：删光均线必须下发到图表） */
+  private _maExplicit = false;
+  /** 监听当前 chart 的 ma-config-change（chart 重建时重新绑定） */
+  private _maAbort: AbortController | null = null;
 
   /** @deprecated 组件不再读取数据路径；请改用 workspace.data 注入结构化对象 */
   static get observedAttributes(): string[] { return ['dataset', 'theme']; }
@@ -112,6 +117,7 @@ export class StockWorkspace extends BaseElement {
     this._connected = true;
     // 模块化装载：先按配置解析启用模块，据此生成 DOM 模板与 CSS
     this._enabled = resolveModules({ modules: this._config.modules, preset: this._config.preset });
+    this.normalizeMode();
     if (!this.querySelector('.chart-card')) this.innerHTML = buildWorkspaceTemplate(this._enabled);
     // 组件自有主题：把 23 个 --sw-* 变量写到根元素 inline style（非 :root、非 stock-chart host）
     applyWorkspaceTheme(this, this._config.theme ?? this.getAttribute('theme'));
@@ -127,6 +133,7 @@ export class StockWorkspace extends BaseElement {
     queueMicrotask(() => {
       if (!this._connected || this._chart !== chart) return;
       this.applyConfig(this._config);
+      this.bindMovingAverages(chart);
       if (this._data) chart.setDataset?.(this._data);
       this.syncAll();
       emitEvent(this, WORKSPACE_EVENTS.READY, { config: { ...this._config } });
@@ -140,6 +147,8 @@ export class StockWorkspace extends BaseElement {
 
   disconnectedCallback() {
     this._connected = false;
+    this._maAbort?.abort();
+    this._maAbort = null;
     for (const fn of this._cleanups) { try { fn(); } catch { /* 清理失败不阻塞卸载 */ } }
     this._cleanups = [];
     this._ctx = null;
@@ -192,20 +201,36 @@ export class StockWorkspace extends BaseElement {
 
   setConfig(patch: Partial<WorkspaceConfig>): void {
     this._config = { ...this._config, ...patch };
+    if ('movingAverages' in patch) this._maExplicit = true;
     if (!this._connected) return;
     // 模块集变化统一在此处理：applyConfig 不重复触发 rebuild
     if ('modules' in patch || 'preset' in patch) {
       const next = resolveModules({ modules: this._config.modules, preset: this._config.preset });
       if (!sameEnabled(next, this._enabled)) {
         this._enabled = next;
+        this.normalizeMode();
         this.rebuildModules();
         emitEvent(this, WORKSPACE_EVENTS.CONFIG_CHANGE, { config: { ...this._config }, patch });
         return;
       }
     }
+    // 请求的模式在当前模块集中不可用（如 K 线预设请求分时）时回落到可用模式，并一并下发
+    if (this.normalizeMode() || 'mode' in patch) patch = { ...patch, mode: this._config.mode };
     this.applyConfig(patch);
     this.syncAll();
     emitEvent(this, WORKSPACE_EVENTS.CONFIG_CHANGE, { config: { ...this._config }, patch });
+  }
+
+  /**
+   * 主图模式与模块对齐：只启用 price-candle 时只能是 K 线、只启用 price-intraday 时只能是分时；
+   * 两者都启用或都未启用时保留配置值。返回是否发生了校正。
+   */
+  private normalizeMode(): boolean {
+    const want = this._config.mode;
+    const mode = resolveChartMode(this._enabled, want);
+    if (mode === want) return false;
+    this._config = { ...this._config, mode };
+    return true;
   }
 
   /** 当前生效主题名（只读，供外部查询；不暴露内部色板实现）。 */
@@ -265,8 +290,10 @@ export class StockWorkspace extends BaseElement {
     if ('subplotCount' in patch) c.setSubplotCount?.(cfg.subplotCount);
     if ('intradayDays' in patch) c.setIntradayDays?.(cfg.intradayDays);
     if ('macd' in patch && cfg.macd) c.setMACDParams?.(cfg.macd);
-    // 空数组表示「不覆盖」：声明式 <ma-line> 子节点由 chart 自己读取生成默认均线
-    if ('movingAverages' in patch && cfg.movingAverages.length) c.setMovingAverages?.(cfg.movingAverages);
+    // 未显式设置过的空数组 = 用组件默认均线（<ma-line> 声明）；显式设置（含删光）一律下发
+    if ('movingAverages' in patch && (cfg.movingAverages.length || this._maExplicit)) {
+      c.setMovingAverages?.(cfg.movingAverages);
+    }
     if ('depthScenario' in patch) c.setDepthScenario?.(cfg.depthScenario);
     if ('depthUnit' in patch) c.setDepthUnit?.(cfg.depthUnit);
     if ('crosshair' in patch) c.setCrosshair?.(cfg.crosshair);
@@ -291,6 +318,33 @@ export class StockWorkspace extends BaseElement {
       const book = this.querySelector<HTMLElement & { setLevels?: (n: number) => void }>('#book');
       book?.setLevels?.(cfg.depthLevels);
     }
+  }
+
+  /**
+   * 均线单一真源在图表（ChartContext.maConfig）：config.movingAverages 始终镜像图表实际生效的均线，
+   * 因此均线面板能看到默认均线，主题切换刷新的默认色、外部 API 的改动也会回到配置与面板。
+   * 镜像只写配置、不回灌图表，避免回环。
+   */
+  private bindMovingAverages(chart: HTMLElement & Partial<ChartApi>): void {
+    this._maAbort?.abort();
+    this._maAbort = new AbortController();
+    const mirror = (list: MAConfig[] | undefined): void => {
+      if (!list || this._chart !== chart) return;
+      const cur = this._config.movingAverages;
+      const same = cur.length === list.length
+        && cur.every((m, i) => m.period === list[i].period && m.color === list[i].color);
+      if (same) return;
+      const next = list.map((m) => ({ period: m.period, color: m.color }));
+      this._config = { ...this._config, movingAverages: next };
+      this.syncAll();
+      emitEvent(this, WORKSPACE_EVENTS.CONFIG_CHANGE, {
+        config: { ...this._config }, patch: { movingAverages: next },
+      });
+    };
+    chart.addEventListener('ma-config-change', (e: Event) => {
+      mirror((e as CustomEvent<{ list: MAConfig[] }>).detail?.list);
+    }, { signal: this._maAbort.signal });
+    mirror(chart.getMovingAverages?.());
   }
 
   /** 构造内部模块共用的上下文（root / chart / config / data 等只读入口） */
@@ -375,6 +429,7 @@ export class StockWorkspace extends BaseElement {
     queueMicrotask(() => {
       if (!this._connected || this._chart !== chart) return;
       this.applyConfig(this._config);
+      this.bindMovingAverages(chart);
       if (this._data) this.setData(this._data);
       else this.syncAll();
       emitEvent(this, WORKSPACE_EVENTS.READY, { config: { ...this._config } });

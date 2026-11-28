@@ -25,7 +25,8 @@ export type DataKey =
   | 'chips'
   | 'intradayMulti'
   | 'depthFull'
-  | 'depthScenarios';
+  | 'depthScenarios'
+  | 'historicalIntraday';
 
 /**
  * 预设档位：full 全量（默认）、intraday 分时、candle K 线（真按需，不含历史分时）、
@@ -74,6 +75,7 @@ const DATA_DEPENDENCIES: Readonly<Partial<Record<DataKey, readonly DataKey[]>>> 
   depthFull: ['orders', 'depth'],
   depthScenarios: ['depthFull', 'depth'],
   chips: ['bars'],
+  historicalIntraday: ['intradayMulti', 'bars'],
 };
 
 /** 13 个内置功能域模块。 */
@@ -200,11 +202,23 @@ const BUILTIN_MODULES: WorkspaceModuleDef[] = [
   {
     id: 'historical-intraday',
     label: '历史分时（日 K 查看）',
-    requiresData: ['intradayMulti', 'bars'],
+    requiresData: ['intradayMulti', 'bars', 'historicalIntraday'],
     dependencies: ['core', 'detail-cover'],
     presets: ['full', 'candle-full'],
     templateKeys: ['toolbar', 'tapeCard'],
-    cssKeys: ['historicalIntraday'],
+    cssKeys: ['historicalIntraday', 'dateNav'],
+    lifecycle: 'detail',
+  },
+  {
+    id: 'big-order',
+    label: '大单透视',
+    // trades 需带买卖委托号（派生层自动补齐）；historicalIntraday 支持切换历史交易日
+    requiresData: ['trades', 'intraday', 'historicalIntraday'],
+    dependencies: ['core', 'detail-cover'],
+    presets: ['full', 'intraday'],
+    templateKeys: ['toolbar', 'tapeCard'],
+    templateSlices: ['big-order-tools'],
+    cssKeys: ['bigOrder', 'dateNav'],
     lifecycle: 'detail',
   },
 ];
@@ -229,11 +243,11 @@ export const MODULE_PRESETS: Readonly<Record<WorkspacePreset, string[]>> = {
   full: [
     'core', 'price-intraday', 'price-candle', 'auction', 'indicator', 'chip',
     'depth-book', 'trade-tape', 'detail-cover', 'panorama', 'header', 'toolbar',
-    'historical-intraday',
+    'historical-intraday', 'big-order',
   ],
   intraday: [
     'core', 'price-intraday', 'auction', 'indicator', 'depth-book',
-    'trade-tape', 'detail-cover', 'panorama', 'header', 'toolbar',
+    'trade-tape', 'detail-cover', 'panorama', 'header', 'toolbar', 'big-order',
   ],
   candle: ['core', 'price-candle', 'indicator', 'chip', 'header', 'toolbar'],
   'candle-full': [
@@ -332,6 +346,18 @@ export function registerModule(def: WorkspaceModuleDef): void {
 }
 
 /** 给定的已解析启用模块清单中是否包含某模块。 */
+/**
+ * 主图模式与启用模块对齐：只启用 price-candle → 'candle'；只启用 price-intraday → 'intraday'；
+ * 两者都启用或都未启用 → 保留请求值。纯函数，供 <stock-workspace> 与测试共用。
+ */
+export function resolveChartMode<M extends string>(moduleIds: readonly string[], want: M): M | 'intraday' | 'candle' {
+  const intraday = moduleIds.includes('price-intraday');
+  const candle = moduleIds.includes('price-candle');
+  if (intraday && !candle) return 'intraday';
+  if (candle && !intraday) return 'candle';
+  return want;
+}
+
 export function isModuleEnabled(moduleIds: string[], id: string): boolean {
   return moduleIds.includes(id);
 }

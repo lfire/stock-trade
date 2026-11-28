@@ -8,6 +8,8 @@
  * 集合竞价首条（09:25:00）：市面分时口径（腾讯 / 东财）把开盘集合竞价成交并入首个分钟点
  * （09:30），故该笔量额 = 首个常规分钟点的量额，且该分钟不再另拆连续竞价成交（避免重复计数）；
  * 盘后固定价段只记真实发生的成交（零成交分钟不造笔）。由此逐笔总量 === 分时总量。
+ * 15:00 分钟为收盘集合竞价成交：全部记在 15:00:00、同一收盘价、方向 N（phase = 'auction'）；
+ * 连续竞价各笔带 3 秒粒度的秒级时间（HH:MM:SS），按分钟聚合口径不变（time.slice(0, 5)）。
  * 体积按降序排列，使吸收残差的末笔为最小量（acc ≥ A/2），从而 Sterbenz 引理下
  * acc + (A-acc) === A 严格成立，消除 1 ULP 尾差。
  * anchorToIntraday=false 时回退到脚本原始（未修复）口径。
@@ -33,9 +35,9 @@ export function buildTradeSeries(
     side: Side, rawSide: string, phase: TradeTick['phase'],
     tradeCount: number, amount?: number,
   ): void => {
-    const [hh, mm] = time.split(':');
+    const [hh, mm, ss = '00'] = time.split(':');
     trades.push({
-      timestamp: Date.parse(`${isoToDateBase(iso)}T${hh}:${mm}:00+08:00`),
+      timestamp: Date.parse(`${isoToDateBase(iso)}T${hh}:${mm}:${ss}+08:00`),
       time, seq: seq++, price, volume,
       amount: amount ?? r2(price * volume),
       side, rawSide, sideSource: 'mock.public-merged', source: 'mock',
@@ -46,13 +48,29 @@ export function buildTradeSeries(
 
   let prev = intraday[0].price;
   /** 生成一条连续竞价逐笔（价格抖动 / B-S-N 方向 / 合并笔数逐字保留脚本口径）。 */
-  const emitContinuous = (p: IntradayPoint, volume: number, amount?: number): void => {
+  const emitContinuous = (p: IntradayPoint, volume: number, amount?: number, time: string = p.time): void => {
     const price = r2(p.price + (rnd() - 0.5) * 0.8);
     const delta = price - prev;
     const side: Side = delta > 0.01 ? 'B' : delta < -0.01 ? 'S' : 'N';
     const rawSide = side === 'N' ? 'M' : side;      // 腾讯用 M 表示中性
-    push(p.time, price, volume, side, rawSide, 'continuous', 1 + Math.floor(rnd() * 5), amount);
+    push(time, price, volume, side, rawSide, 'continuous', 1 + Math.floor(rnd() * 5), amount);
     prev = price;
+  };
+  /**
+   * 同一分钟内各笔的秒级时间（3 秒合并粒度，升序、互不重复）。独立随机源，不影响价量序列。
+   * 11:30 为上午收市点、14:57 起为收盘集合竞价，均记整分。
+   */
+  const srnd = mulberry32(20261114);
+  const secondsOf = (hm: string, n: number): string[] => {
+    // 11:30 上午收市、14:57 进入收盘集合竞价：该分钟的连续竞价成交记在整分
+    if (hm === '11:30' || hm === '14:57') return Array.from({ length: n }, () => `${hm}:00`);
+    const slots = Array.from({ length: 20 }, (_, k) => k * 3);
+    for (let k = slots.length - 1; k > 0; k -= 1) {
+      const j = Math.floor(srnd() * (k + 1));
+      [slots[k], slots[j]] = [slots[j], slots[k]];
+    }
+    return slots.slice(0, n).sort((x, y) => x - y)
+      .map((sec) => `${hm}:${String(sec).padStart(2, '0')}`);
   };
 
   const regular = intraday.filter((p) => p.session !== 'afterHours');
@@ -85,7 +103,19 @@ export function buildTradeSeries(
         if (i === n - 1) amounts.push(A - acc);
         else { const amt = V > 0 ? r2(A * vols[i] / V) : 0; amounts.push(amt); acc += amt; }
       }
-      for (let i = 0; i < n; i += 1) emitContinuous(p, vols[i], amounts[i]);
+      if (p.time === '15:00') {
+        // 收盘集合竞价（14:57–15:00）：所有成交在 15:00:00 以同一收盘价撮合，无主动方向
+        for (let i = 0; i < n; i += 1) {
+          if (vols[i] > 0) push('15:00:00', p.price, vols[i], 'N', 'N', 'auction', 1, amounts[i]);
+        }
+      } else {
+        const secs = secondsOf(p.time, n);
+        for (let i = 0; i < n; i += 1) {
+          // 零成交分钟（如 14:57–14:59 收盘集合竞价时段）不造零量成交；仍消耗随机数，保持后续序列稳定
+          if (vols[i] > 0) emitContinuous(p, vols[i], amounts[i], secs[i]);
+          else { rnd(); rnd(); }
+        }
+      }
     } else {
       // 逐字：脚本原始 buildTrades 连续竞价分支（未修复口径，价格/量/笔数随机序列保持一致）。
       const minuteVol = Math.max(100, p.volume);
@@ -101,7 +131,7 @@ export function buildTradeSeries(
   }
   for (const p of intraday.filter((x) => x.session === 'afterHours')) {
     if (anchor) {
-      if (p.volume > 0) push(p.time, p.price, p.volume, 'N', 'M', 'afterHours', 1, p.amount);
+      if (p.volume > 0) push(`${p.time}:00`, p.price, p.volume, 'N', 'M', 'afterHours', 1, p.amount);
     } else {
       push(p.time, p.price, Math.max(100, p.volume), 'N', 'M', 'afterHours', 1);   // 旧脚本口径
     }

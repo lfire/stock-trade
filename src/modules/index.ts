@@ -9,7 +9,7 @@
 export const MODULE_IDS: readonly string[] = Object.freeze([
   'core', 'price-intraday', 'price-candle', 'auction', 'indicator', 'chip',
   'depth-book', 'trade-tape', 'detail-cover', 'panorama', 'header', 'toolbar',
-  'historical-intraday',
+  'historical-intraday', 'big-order',
 ]);
 
 /** id 到包名子路径的映射（不含扩展名；types 条件由 ./modules/* 通配提供）。 */
@@ -27,4 +27,5 @@ export const MODULE_PATHS: Readonly<Record<string, string>> = Object.freeze({
   header: 'stock-chart/modules/header',
   toolbar: 'stock-chart/modules/toolbar',
   'historical-intraday': 'stock-chart/modules/historical-intraday',
+  'big-order': 'stock-chart/modules/big-order',
 });

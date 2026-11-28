@@ -63,7 +63,7 @@ export function parseWorkspaceConfig(params: URLSearchParams): Partial<Workspace
     // tapePlacement='detail'（显式 ?tape-side=side 可覆盖）。
     if (out.tapeZoom > 0 && !has('tape-side')) out.tapePlacement = 'detail';
   }
-  if (has('tape-set')) out.tapeSet = oneOf<DetailSet>(get('tape-set'), ['trades', 'orders', 'panorama', 'intraday'], 'trades');
+  if (has('tape-set')) out.tapeSet = oneOf<DetailSet>(get('tape-set'), ['trades', 'orders', 'panorama', 'intraday', 'bigorder'], 'trades');
   if (has('tape-scroll')) out.tapeScroll = Math.max(0, int(get('tape-scroll'), 0));
   // ?historical-intraday=YYYY-MM-DD：选中的历史交易日，独立于 manifest.tradeDate；
   // 仅做格式正则校验，非法值直接忽略（不写入该键，保留组件默认值 null）。
@@ -73,6 +73,10 @@ export function parseWorkspaceConfig(params: URLSearchParams): Partial<Workspace
   }
   if (has('historical-auction')) out.historicalAuctionEnabled = get('historical-auction') !== 'off';
   if (has('historical-tape-expanded')) out.historicalTapeExpanded = get('historical-tape-expanded') === '1';
+  if (has('bo-date')) out.bigOrderDate = get('bo-date') || null;
+  if (has('bo-min')) { const v = Number(get('bo-min')); if (Number.isFinite(v) && v >= 0) out.bigOrderMin = v; }
+  if (has('bo-side')) out.bigOrderSide = oneOf<'all' | 'buy' | 'sell'>(get('bo-side'), ['all', 'buy', 'sell'], 'all');
+  if (has('bo-metric')) out.bigOrderMetric = oneOf<'volume' | 'amount'>(get('bo-metric'), ['volume', 'amount'], 'volume');
   if (has('trade-view')) out.tradeView = oneOf<'list' | 'match'>(get('trade-view'), ['list', 'match'], 'list');
   if (has('big-order')) { const v = Number(get('big-order')); if (Number.isFinite(v) && v > 0) out.bigOrderAmount = v; }
 

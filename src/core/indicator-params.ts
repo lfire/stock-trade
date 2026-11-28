@@ -2,23 +2,29 @@
 // 否则季 / 年 / 2 小时等周期下 MA5/MA20 与 MACD(12,26,9) 会全为 null 或因预热不足失真。
 
 /**
- * MA 周期：数据充足时原样返回用户配置；不足时在 [2, count-1] 内生成
- * 与配置条数相同的递增周期，保证每条均线都能算出至少一个值。
+ * MA 周期：数据充足的均线保持用户配置不变；只有放不下的长周期（需要 period + 5 根以上）
+ * 才压缩到「已保留的最长周期 + 1」到「count - 1」之间依次递增，与原配置下标一一对应。
+ * 例：48 根 5 分钟 K、配置 [5, 20, 60] → [5, 20, 47]（MA5 / MA20 原样保留）。
+ * 根数过少连 2 都放不下时退化为 [min(2, count)]。
  */
 export function adaptiveMAPeriods(periods: Array<number | string>, count: number) {
   const orig = periods.map(Number).filter((p) => Number.isFinite(p) && p > 0);
   if (!orig.length) return [];
-  if (count >= Math.max(...orig) + 5) return orig;
-  const maxP = Math.max(2, count - 1);
-  const n = orig.length;
-  const out = [];
-  for (let i = 0; i < n; i += 1) {
-    // 除以 n 而非 n-1：多条均线均匀落在 [2, maxP]，避免第二条总顶到最大周期只剩 1~2 个点
-    out.push(Math.max(2, n === 1 ? maxP : 2 + Math.round(((maxP - 2) * i) / n)));
-  }
-  for (let i = 1; i < out.length; i += 1) {
-    if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 1;
-  }
+  const fits = (p: number): boolean => count >= p + 5;
+  if (orig.every(fits)) return orig;
+  const hi = Math.max(2, count - 1);
+  const keptMax = Math.max(1, ...orig.filter(fits));
+  const lo = Math.min(hi, keptMax + 1);
+  const over = orig.map((p, i) => (fits(p) ? -1 : i)).filter((i) => i >= 0);
+  // 放不下的按原周期大小排序后，在 [lo, hi] 内均匀铺开（保持长短相对顺序）
+  const rank = [...over].sort((a, b) => orig[a] - orig[b]);
+  const out = orig.slice();
+  let prev = keptMax;
+  rank.forEach((idx, k) => {
+    // 严格递增：不与保留的周期或前一条压缩周期重复
+    prev = Math.max(prev + 1, 2, Math.round(lo + ((hi - lo) * (k + 1)) / rank.length));
+    out[idx] = prev;
+  });
   const valid = out.filter((p) => p <= count);
   return valid.length ? valid : [Math.min(2, Math.max(1, count))];
 }

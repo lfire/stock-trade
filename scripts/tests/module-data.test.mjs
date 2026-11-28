@@ -26,12 +26,12 @@ const OPTIONAL_KEYS = [
   'depthScenarios', 'chips', 'intradayMulti',
 ];
 
-test('模块目录：13 个功能域模块 + 5 个内置预设', () => {
-  assert.equal(Object.keys(MODULE_CATALOG).length, 13);
+test('模块目录：14 个功能域模块 + 5 个内置预设', () => {
+  assert.equal(Object.keys(MODULE_CATALOG).length, 14);
   assert.deepEqual(Object.keys(MODULE_PRESETS).sort(), ['candle', 'candle-full', 'full', 'intraday', 'minimal']);
-  assert.equal(MODULE_PRESETS.full.length, 13);
+  assert.equal(MODULE_PRESETS.full.length, 14);
   assert.ok(MODULE_PRESETS['candle-full']);
-  assert.equal(resolveModules(undefined).length, 13);
+  assert.equal(resolveModules(undefined).length, 14);
   assert.ok(resolveModules({ preset: 'candle' }).includes('chip'));
   assert.ok(!resolveModules({ preset: 'candle' }).includes('auction'));
   assert.deepEqual(resolveModules({ modules: ['core', 'price-candle'] }), ['core', 'price-candle']);
