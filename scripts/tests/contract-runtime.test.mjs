@@ -91,12 +91,12 @@ test('数据可获得性：manifest.provenance 覆盖全部 5 个 L0 输入并�
   assert.ok(!manifest.files.chips && !manifest.files.intradayMulti
     && !manifest.files.depthFull && !manifest.files.depthScenarios,
   '运行时派生数据集仍被登记为落盘输入');
-  // manifest 精简字段：units 5 组 / demoPatterns 4 项 / generatedAt 有效，旧字段不再落盘
+  // manifest 精简字段：units 5 组 / demoPatterns 数组 / generatedAt 有效，旧字段不再落盘
   assert.equal(Object.keys(manifest.units).length, 5);
   assert.equal(manifest.units.bars.turnoverRate, 'percent');
   assert.equal(manifest.units.auction.matchedQty, 'lot');
   assert.equal(manifest.units.depth.volume, 'share');
-  assert.equal(manifest.demoPatterns.length, 4);
+  assert.ok(Array.isArray(manifest.demoPatterns));
   assert.ok(!Number.isNaN(Date.parse(manifest.generatedAt)));
   for (const k of ['market', 'timezone', 'currency', 'interval', 'source', 'afterHours',
     'l2', 'floatSharesSource', 'palette', 'upColor', 'downColor']) {
@@ -136,15 +136,9 @@ test('数据体来源标注：竞价示意点、多日拟真点、派生逐笔�
   assert.equal(chips.estimated, true);
   assert.equal(chips.peakSource, 'vwap');
 
-  // 四态改由 manifest.demoPatterns 驱动，derived.bars 在对应 tradeDate 内存叠加 limitState
-  const states = ['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken'];
-  assert.equal(manifest.demoPatterns.length, 4);
-  assert.ok(states.every((s) => manifest.demoPatterns.filter((p) => p.state === s).length === 1));
-  for (const p of manifest.demoPatterns) {
-    const bar = derived.bars.find((b) => b.tradeDate === p.tradeDate);
-    assert.ok(bar && bar.limitState === p.state, `${p.tradeDate} 未叠加 ${p.state}`);
-  }
-  assert.equal(derived.bars.filter((b) => b.limitState).length, 4);
+  // 涨跌停四态：声明须与价格相符才叠加；示例 manifest 不再声明（原 4 条标在普通涨跌日上），派生 bars 无四态
+  assert.deepEqual(manifest.demoPatterns, []);
+  assert.equal(derived.bars.filter((b) => b.limitState).length, 0);
 });
 
 test('SOURCES.md 覆盖派生的 Level-2 数据集', () => {

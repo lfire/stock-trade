@@ -22,7 +22,7 @@ export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSum
 export {
   elapsedMarketMinutes, intradayBucket,
   r2, r6, roundToTick, mulberry32, clockMinutes, isoWeek,
-  limitRateFor, limitPrices, limitStateOf,
+  limitRateFor, limitPrices, limitStateOf, limitStateMatches,
   pctChg, change, amplitude, pctOf, quoteOf, returnToLatest,
   vwapOf, avgPriceOf, amountOf, turnoverRateOf, toIncremental, avgDailyVolume,
   WARMUP, trim, shortNum, pickUnit, fmtQty, fmtVol, fmtMoney, fmtAmt,

@@ -35,3 +35,25 @@ export function limitStateOf(bar: Bar, rate: number = limitRateFor('')): LimitSt
   if (Math.abs(bar.low - down) <= PRICE_EPS) return 'limitDownBroken';
   return '';
 }
+
+/**
+ * 声明的涨跌停状态是否与该 K 线的价格相符（用于校验外部声明 / 演示形态，避免把「涨停」标到下跌的 K 线上）。
+ * 按相对昨收的百分比判断，tolPct 为容差（百分点）：复权价会使涨跌幅略有偏差，默认放宽 1 个百分点，
+ * 但收盘 −1.3% 被标成涨停这类明显矛盾一定会被拒绝。
+ * - 涨停：收盘涨幅 ≥ 涨停幅度 − 容差，且收盘 = 最高；涨停炸板：最高涨幅达到涨停附近，且收盘 < 最高；
+ * - 跌停 / 跌停炸板对称。
+ */
+export function limitStateMatches(bar: Bar, state: LimitState, rate: number, tolPct = 1): boolean {
+  if (!state) return true;
+  const pre = bar.preClose;
+  if (!(pre > 0)) return false;
+  const pct = (v: number): number => (v / pre - 1) * 100;
+  const lim = rate * 100;
+  switch (state) {
+    case 'limitUp': return pct(bar.close) >= lim - tolPct && bar.close >= bar.high - PRICE_EPS;
+    case 'limitUpBroken': return pct(bar.high) >= lim - tolPct && bar.close < bar.high - PRICE_EPS;
+    case 'limitDown': return pct(bar.close) <= -lim + tolPct && bar.close <= bar.low + PRICE_EPS;
+    case 'limitDownBroken': return pct(bar.low) <= -lim + tolPct && bar.close > bar.low + PRICE_EPS;
+    default: return false;
+  }
+}

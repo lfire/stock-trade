@@ -82,19 +82,14 @@ ok(orders.every((o) => orderKeys.every((k) => o[k] !== undefined)) && Object.key
 ok(bars.every((b) => b.high >= Math.max(b.open, b.close) - 1e-6 && b.low <= Math.min(b.open, b.close) + 1e-6), 'Bar OHLC 不自洽');
 ok(bars.every((b, i) => i === 0 || b.timestamp > bars[i - 1].timestamp), 'Bar 时间非升序');
 ok(bars.at(-1).tradeDate === m.tradeDate, '日 K 末根与 manifest 交易日不一致');
-// 四态演示形态：落盘 bars 恢复东财 push2his 原生（无 limitState / source），
-// 由 deriveDataset() 按 manifest.demoPatterns 在内存副本上叠加 limitState，仅供配色演示。
+// 涨跌停四态：只有与价格相符的声明才叠加（示例为前复权、无可确认涨跌停日，manifest 不声明 → 无四态 K 线）
 const VALID_STATES = ['', 'limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken'];
-const DEMO_STATES = ['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken'];
-ok(Array.isArray(m.demoPatterns) && m.demoPatterns.length === 4, 'manifest.demoPatterns 应有 4 项');
-ok(DEMO_STATES.every((s) => m.demoPatterns.filter((p) => p.state === s).length === 1),
-  'demoPatterns 未恰好覆盖四态各 1 项');
-ok(m.demoPatterns.every((p) => {
-  const bar = dBars.find((b) => b.tradeDate === p.tradeDate);
-  return !!bar && bar.limitState === p.state;
-}), 'derived.bars 未在 demoPatterns 对应 tradeDate 上叠加 limitState');
-ok(dBars.filter((b) => b.limitState).length === 4
-  && dBars.every((b) => VALID_STATES.includes(b.limitState || '')), 'derived.bars 四态叠加数量/取值异常');
+ok(Array.isArray(m.demoPatterns), 'manifest.demoPatterns 应为数组');
+ok(dBars.every((b) => VALID_STATES.includes(b.limitState || '')), 'derived.bars 四态取值异常');
+ok(dBars.filter((b) => b.limitState).every((b) => {
+  const pct = (v) => (v / b.preClose - 1) * 100;
+  return b.limitState.startsWith('limitUp') ? pct(b.high) >= 9 : pct(b.low) <= -9;
+}), 'derived.bars 出现与价格矛盾的涨跌停状态');
 ok(bars.every((b) => b.limitState === undefined && b.source === undefined),
   '落盘 bars 仍残留 limitState / source（应恢复东财原生）');
 ok(bars.every((b, i) => i === 0 || Math.abs(b.preClose - bars[i - 1].close) < 0.02), '日 K preClose 链条断裂');
@@ -625,9 +620,7 @@ ok(Object.keys(m.units).length === 5
   && m.units.bars?.turnoverRate === 'percent'
   && m.units.auction?.matchedQty === 'lot'
   && m.units.depth?.volume === 'share', 'manifest.units 未覆盖 5 组或关键单位标注错误');
-ok(Array.isArray(m.demoPatterns) && m.demoPatterns.length === 4
-  && ['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken']
-    .every((s) => m.demoPatterns.some((p) => p.state === s)), 'manifest.demoPatterns 未覆盖四态 4 项');
+ok(Array.isArray(m.demoPatterns), 'manifest.demoPatterns 应为数组（仅声明与价格相符的涨跌停形态）');
 ok(scSrc.includes('setIntradayDays(') && scSrc.includes("'intraday-days'"),
   '组件缺少分时天数配置入口');
 // 布局计算已抽到 src/architecture/main-canvas-layout.ts（纯数据 Layout）

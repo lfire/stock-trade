@@ -148,14 +148,12 @@ test('P2-5 generatedAt 可复现、floatShares 归档可追溯、manifest 精简
   assert.ok(!Number.isNaN(Date.parse(manifest.generatedAt)), 'manifest.generatedAt 非法');
   // floatSharesSource 已从 manifest 移除；来源标注由归档 instrument.json 承载
   assert.ok(!('floatSharesSource' in manifest));
-  // 输入层精简后新增字段：units 5 组、demoPatterns 4 项
+  // 输入层精简后新增字段：units 5 组、demoPatterns（示例不声明涨跌停形态，见 data-consistency 测试）
   assert.equal(Object.keys(manifest.units).length, 5);
   assert.equal(manifest.units.bars.turnoverRate, 'percent');
   assert.equal(manifest.units.auction.matchedQty, 'lot');
   assert.equal(manifest.units.depth.volume, 'share');
-  assert.equal(manifest.demoPatterns.length, 4);
-  assert.ok(['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken']
-    .every((s) => manifest.demoPatterns.some((p) => p.state === s)));
+  assert.ok(Array.isArray(manifest.demoPatterns));
   // 已删除的旧 manifest 字段不得回归
   for (const k of ['market', 'timezone', 'currency', 'interval', 'source', 'afterHours',
     'l2', 'palette', 'upColor', 'downColor']) {

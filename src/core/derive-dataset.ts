@@ -16,7 +16,7 @@ import type {
   DepthBookSnapshot, AuctionPoint, Manifest, LimitState,
 } from '../types';
 import { r2, r6 } from '../algorithms/rounding';
-import { limitRateFor, limitPrices } from '../algorithms/price-limits';
+import { limitRateFor, limitPrices, limitStateOf, limitStateMatches } from '../algorithms/price-limits';
 import { mulberry32 } from '../algorithms/random';
 import { avgPriceOf } from '../algorithms/vwap';
 import { PRICE_TICK, LOT_SIZE } from '../core/market-constants';
@@ -91,19 +91,24 @@ function hydrateBars(bars: Bar[], manifest: Manifest): Bar[] {
 }
 
 /**
- * 1) bars 演示形态叠加：按 manifest.demoPatterns 的 tradeDate 在内存副本上设置
- * limitState（四态配色由 price-pane 消费），落盘 bars 保持东财原生不变。
+ * 1) bars 涨跌停四态：按 manifest.demoPatterns 的 tradeDate 在内存副本上设置 limitState
+ * （四态配色由 price-pane 消费），但只有与该 K 线价格相符的声明才生效；不复权数据另按价格自动判定。
+ * 落盘 bars 保持东财原生不变。
  */
 function applyDemoPatterns(bars: Bar[], manifest: Manifest): Bar[] {
-  const patterns = manifest.demoPatterns;
-  if (!patterns?.length) return bars;
+  const rate = manifest.limitRate ?? limitRateFor(manifest.symbol, manifest.name);
+  // 不复权数据可直接由价格判定涨跌停；复权价已平移，无法据此还原交易所涨跌停价，不自动判定
+  const auto = manifest.adjust === 'none';
   const byDate = new Map<string, LimitState>();
-  for (const p of patterns) byDate.set(p.tradeDate, p.state);
+  for (const p of manifest.demoPatterns ?? []) byDate.set(p.tradeDate, p.state);
+  if (!byDate.size && !auto) return bars;
   return bars.map((b) => {
-    const state = byDate.get(b.tradeDate);
-    return state !== undefined && b.limitState !== state
-      ? { ...b, limitState: state }
-      : b;
+    const declared = byDate.get(b.tradeDate);
+    // 声明的状态必须与价格相符才叠加：与行情矛盾的声明（如把下跌日标成涨停）一律忽略，
+    // validateDatasetInput 会给出 DEMO_PATTERN_MISMATCH 告警
+    const state = declared !== undefined && limitStateMatches(b, declared, rate) ? declared
+      : (auto && !b.limitState ? limitStateOf(b, rate) : undefined);
+    return state && b.limitState !== state ? { ...b, limitState: state } : b;
   });
 }
 

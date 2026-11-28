@@ -53,7 +53,7 @@ src/                                 TypeScript 源码（strict，0 显式 any�
     pane-base.ts                  pane 基类
   compute/  gl/  frameworks/       指标 / WebGL / React·Vue 薄封装
   data/                            L0 外部输入（见 data/SOURCES.md）
-    manifest.json                  5 个落盘输入（files/provenance 5 键）+ units 5 组 / demoPatterns 4 项
+    manifest.json                  5 个落盘输入（files/provenance 5 键）+ units 5 组 / demoPatterns（示例为空）
     bars_1d.json                   935 根真实公开日 K（前复权，东财原生 11 列，13 字段）
     intraday_20261113.json         267 点真实公开分时（5 字段）
     auction_*.json                 90 点竞价示意（7 字段，9:25/15:00 锚定真实）
@@ -326,12 +326,12 @@ registerSubplotIndicator({
 
 | 状态 | 颜色 | 判定（按代码/名称识别比例，本例沪市主板 10%；涨跌停价四舍五入到分，容差固定 0.001 元） |
 |---|---|---|
-| `limitUp` 涨停 | 深红 `#C62828` | 收盘价 = 涨停价 |
-| `limitDown` 跌停 | 深绿 `#087A55` | 收盘价 = 跌停价 |
-| `limitUpBroken` 涨停炸板 | 橙 `#F08C24` | 最高价触及涨停价，但收盘未封住 |
-| `limitDownBroken` 跌停炸板 | 紫 `#7C5CDB` | 最低价触及跌停价，但收盘未封死 |
+| `limitUp` 涨停 | 深玫红 `#C2185B`（暗色 `#FF4F9A`），实心 + 顶部触板短横 | 收盘价 = 涨停价 |
+| `limitDown` 跌停 | 深青 `#00695C`（暗色 `#1DE9B6`），实心 + 底部触板短横 | 收盘价 = 跌停价 |
+| `limitUpBroken` 涨停炸板 | 深橙 `#E65100`（暗色浅橙 `#FFCC80`），**空心** + 顶部触板短横 | 最高价触及涨停价，但收盘未封住 |
+| `limitDownBroken` 跌停炸板 | 深紫 `#5E35B1`（暗色 `#B388FF`），**空心** + 底部触板短横 | 最低价触及跌停价，但收盘未封死 |
 
-真实 935 根日 K 里涨停仅 1 根、跌停与跌停炸板为 0；四种演示形态改由 `manifest.demoPatterns`（4 项 `tradeDate + state`）记录，`deriveDataset()` 在**内存**为对应交易日叠加 `limitState`，**落盘 `bars_1d.json` 保持东财 push2his 原生 11 列映射（13 字段，无 `limitState` / `source`）**、不再注入改写 OHLC；`verify.mjs` 校验四态与 `demoPatterns` 一致及 `preClose` 链条闭合。四色配色图例已移至图表卡片头部第二行右侧，卡片头部的 hover 明细会追加 `【涨停】` 等状态标签。
+四态只标在价格相符的 K 线上：`manifest.demoPatterns`（`tradeDate + state`）声明的状态须通过 `limitStateMatches`（相对昨收的涨跌幅达到涨跌停幅度附近、收盘是否封住）才由 `deriveDataset()` 在**内存**叠加，矛盾的声明被忽略并由 `validateDatasetInput` 给出 `DEMO_PATTERN_MISMATCH` 告警；不复权（`adjust: 'none'`）数据另按价格自动判定。示例为前复权价，无法还原交易所涨跌停价，按复权差额估算后 935 根中也没有可确认的涨跌停 / 炸板日，故示例不声明（原先 4 条演示声明标在普通涨跌日上，如 2026-08-21 收跌 1.45% 却显示涨停炸板，已移除）。**落盘 `bars_1d.json` 保持东财 push2his 原生 11 列映射（13 字段，无 `limitState` / `source`）**。四色配色图例已移至图表卡片头部第二行右侧，卡片头部的 hover 明细会追加 `【涨停】` 等状态标签。
 
 ### 集合竞价的数据粒度：交易所 3 秒 vs 终端 9 秒
 
@@ -438,6 +438,9 @@ P4：Rust/WASM 接入、多线程压测与降级路径验证。
 | 严格对齐 | `rowFit(viewBase, rowH)` 是「算行数 / 扣余数」单一真源；`fitCoverBar()` 对称分配上下 padding，`fitTapeView(tape)` 用 `--sw-view-extra` 扣 shadow 视口。两套机制因几何约束相反并存 |
 | 当前几何 | 行高 18px、组标题 26px、表头 24px、`.hist-toolbar` 44px、`.hist-tape-foot` 28px、共享 `.cover-bar` 46px；三视图相同位置等高，侧栏 `486 = 27×18`、展开多栏 `432 = 24×18`，均 `gap=0`、无半行 / 无留白 |
 | 联动定位 | 鼠标划过分时图时，mini 侧栏 tape 按 `follow-crosshair` 把对应分钟行滚到视口中央并高亮 |
+| 竞价悬停不联动页头 | 分时（含多日、历史分时）鼠标划过开盘 / 尾盘竞价段时，页头第二行不再切成「虚拟撮合价 / 匹配量 / 未匹配量」和竞价时刻，保持收盘状态（竞价数据由竞价气泡展示）；历史分时行情条随之简化为直接跟随页头事件 | 浏览器：集合竞价 2 处、尾盘竞价 3 处悬停页头均不变，划过曲线正常联动 | `src/elements/price-pane.ts`、`src/workspace/detail.ts` |
+| 涨跌停状态与价格一致 | 截图中 2026-08-21 收跌 1.45%、最高价 = 昨收，却显示为涨停炸板：原 4 条演示声明（06-26 涨停、07-24 跌停、08-21 涨停炸板、09-18 跌停炸板）被直接盖在普通涨跌日上，当日实际涨跌幅分别为 −1.30%、+0.42%、−1.45%、−0.78%。修复：新增 `limitStateMatches`，声明须与价格相符才叠加，矛盾声明忽略并告警；示例 manifest 移除这 4 条错误声明（前复权价无可确认的涨跌停日）；不复权数据按价格自动判定。配色与形状保留，接入真实数据或不复权数据时生效 | 新增测试（含原 4 条声明全部被拒绝、构造涨停 K 线可正常显示） | `src/algorithms/price-limits.ts`、`src/core/derive-dataset.ts`、`src/core/input-contract.ts`、`src/data/manifest.json` |
+| 涨跌停配色区分 | 原涨停深红 `#C62828` 与普通上涨红、暗色下涨停 `#FF6B6B` 与上涨 `#F26A66` 几乎相同，炸板橙 / 紫又与 MA5 橙、MA60 紫撞色。改为「颜色 + 形状」双重区分：涨停深玫红、跌停深青（实心），涨停炸板深橙、跌停炸板深紫（**空心**描边），四态在最高价上方 / 最低价下方加触板短横；暗色主题对应提亮；页头图例炸板改空心方框。新增测试：两套主题下各对颜色（涨停 / 上涨、跌停 / 下跌、涨停 / 炸板、炸板 / 均线）RGB 距离均须 > 60 | 浅 / 暗截图确认 | `src/types.ts`、`src/gl/geometry.ts`、`src/elements/price-pane.ts`、`src/workspace/head.ts` |
 | 覆盖视图页头 | 打开逐笔明细 / 全部挂单 / 全景盘口时，页头第二行沿用分时收盘样式（日期 + 收盘时刻，高 / 低 / 均 / 量 / 额 / 换），标题由「分时」换成对应 tab 名，K 线模式下打开也如此；大单透视与历史分时同样式（日期，开 / 高 / 低 / 收 / 量 / 额 / 换），标题为「大单透视」，日期随大单透视的查看日切换；返回图表恢复主图页头。页头覆盖统一由 `syncCoverHead` 设置；大单透视的查看日判定收口到 `view-state.bigOrderViewDate` | 新增测试；浏览器逐 tab 核对 | `src/workspace/detail.ts`、`src/workspace/historical-summary.ts`、`src/workspace/view-state.ts` |
 | 数据合理性核查 | 全量核对日 K、当日分时、逐笔、盘口、竞价、换手与 5 个历史交易日（49 项）。页头「1435.26 +24.99」正确：涨跌额相对**昨收 1410.27**（不是开盘 1404.00），现悬停报价显示「涨跌相对昨收 x」（周 K 等为「上一根收盘」）。修复：① 4 个历史交易日的逐笔价格越过当日最高 / 最低（逐笔在分钟价上 ±0.4 抖动未限幅）→ `buildTradeSeries` 新增 `priceRange` 限幅；② 前复权日 K 的成交额为原始金额，成交额 / 成交量是未复权均价，除权前 840 根 K 线均落在当日高低之外，筹码峰值被贴到最高价 → 区间外时改用四价均价。核实为数据源特性、不改动：前复权为等差复权（均价偏移在茅台历次除权日阶梯下降），故早期 K 线的复权价涨幅可略超 10%（如 2023-11-01、2024-09-26），涨跌停规则按原始价判定；逐笔比日 K 多 1400 股为腾讯分时返回的 15:01 后盘后点（日 K 量不含） | 新增 `data-consistency.test.mjs` 5 项（筹码用例经回退旧逻辑验证可拦截） | `src/algorithms/trade-series.ts`、`src/algorithms/chip-distribution.ts`、`src/workspace/head.ts` |
 | 历史分时切换日期保留副图 | 历史分时切换交易日（前后切换、日历、工具栏下拉）时，副图的个数与种类沿用当前组合（包括在历史分时里改过的副图指标），不再回到默认；关闭覆盖视图后再打开、或主图副图配置改变后，按主图配置重新开始 | 新增测试；浏览器 3 个 / 5 个副图两种情况下改指标后连续切换 4 次日期均不变 | `src/workspace/detail.ts` |

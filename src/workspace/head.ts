@@ -98,7 +98,7 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
       lg.innerHTML = (d.legend || [])
         .map(
           (x) =>
-            `<span><i style="background:${x.color}"></i>${x.text}</span>`,
+            `<span><i style="${x.hollow ? `border:1.5px solid ${x.color};background:transparent;box-sizing:border-box` : `background:${x.color}`}"></i>${x.text}</span>`,
         )
         .join('');
       lg.dataset.key = lgKey;

@@ -118,28 +118,20 @@ test('涨跌停价四舍五入到分、容差 1 tick 内不会误标接近价', 
   assert.equal(limitStateOf(bar(109.60, 109.60, 100), rate), '', '距涨停 0.40 元不应误标');
   assert.equal(limitStateOf(bar(90.40, 100, 90.40), rate), '', '距跌停 0.40 元不应误标');
   assert.ok(PRICE_EPS < 0.02, '容差应保持在 1 个最小变动单位量级');
-  // 四态演示形态：落盘 bars 恢复东财原生（无 limitState），由 manifest.demoPatterns
-  // 驱动 deriveDataset() 在 derived.bars 对应 tradeDate 上内存叠加；状态识别用构造价独立验证。
-  const states = ['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken'];
-  assert.equal(manifest.demoPatterns.length, 4);
-  assert.ok(states.every((s) => manifest.demoPatterns.filter((p) => p.state === s).length === 1),
-    'demoPatterns 未恰好覆盖四态');
-  for (const p of manifest.demoPatterns) {
-    const barAt = derived.bars.find((b) => b.tradeDate === p.tradeDate);
-    assert.ok(barAt && barAt.limitState === p.state, `${p.tradeDate} 未叠加 ${p.state}`);
-  }
-  assert.equal(derived.bars.filter((b) => b.limitState).length, 4, '四态应只叠加在 4 根上');
+  // 涨跌停四态：示例 manifest 不声明演示形态（前复权价无可确认的涨跌停日），派生 bars 不应带四态
+  assert.deepEqual(manifest.demoPatterns, []);
+  assert.equal(derived.bars.filter((b) => b.limitState).length, 0, '不得把涨跌停状态标在价格不符的 K 线上');
   assert.ok(bars.every((b) => b.limitState === undefined && b.source === undefined),
     '落盘 bars 应恢复东财原生，不残留 limitState / source');
-  // 用 demoPatterns 的 state 驱动涨跌停算法：按 state 构造封板/炸板价，limitStateOf 须还原该 state
+  // 四态各构造封板 / 炸板价，limitStateOf 须还原该 state（不再依赖示例 manifest 的演示声明）
   const probes = {
     limitUp: bar(up, up, 99),
     limitDown: bar(down, 101, down),
     limitUpBroken: bar(99.5, up, 99),
     limitDownBroken: bar(90.5, 101, down),
   };
-  for (const p of manifest.demoPatterns) {
-    assert.equal(limitStateOf(probes[p.state], rate), p.state, `${p.state} 算法识别不一致`);
+  for (const state of Object.keys(probes)) {
+    assert.equal(limitStateOf(probes[state], rate), state, `${state} 算法识别不一致`);
   }
 });
 

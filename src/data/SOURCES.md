@@ -4,7 +4,7 @@
 
 ## 真实公开数据（已尝试并成功采集）
 
-日 K：东方财富 push2his kline（fqt=1 前复权）真实数据 936 根，剔除 2026-11-13 之后未完成的当日 K 线，保留 935 根。日 K 字段严格取自东财原生 11 列（日期/开/收/高/低/量(手)/额(元)/振幅%/涨跌幅%/涨跌额/换手率%）：仅做「量(手) × LOT_SIZE 转股、timestamp 由 tradeDate 生成」两项映射，不含任何注入形态、不含 limitState / source 标记。四种涨跌停/炸板配色改由 manifest.demoPatterns 声明，由 `deriveDataset()` 运行时在内存按此叠加 `limitState`，落盘 bars 保持东财原生。
+日 K：东方财富 push2his kline（fqt=1 前复权）真实数据 936 根，剔除 2026-11-13 之后未完成的当日 K 线，保留 935 根。日 K 字段严格取自东财原生 11 列（日期/开/收/高/低/量(手)/额(元)/振幅%/涨跌幅%/涨跌额/换手率%）：仅做「量(手) × LOT_SIZE 转股、timestamp 由 tradeDate 生成」两项映射，不含任何注入形态、不含 limitState / source 标记。涨跌停四态由 manifest.demoPatterns 声明（须与当日价格相符才叠加，`deriveDataset()` 校验）；示例为前复权价且无可确认的涨跌停日，故不声明，落盘 bars 保持东财原生。
 分时：腾讯 minute/query 在 2026-11-13 的真实完整交易日数据 267 点（上午 121 + 下午 121 + 盘后 25）。腾讯返回累计量额，已差分为每分钟增量；落盘仅保留 time / price / volume / amount / tradeDate，avgPrice / cumulativeVolume / cumulativeAmount / session / timestamp / source 由 src/core/derive-dataset.ts 运行时重算或补齐。
 集合竞价：历史 9 秒级虚拟撮合过程快照需 L2 授权、无法回溯；9:25 结果与参考价属公开即时行情，故 manifest 标为 l1-intraday-only。本数据为锚定真实值 + 按上交所《交易规则》3.5.2 三原则撮合的示意委托簿，虚拟撮合价 / 匹配量 / 未匹配量 / 方向全部由 matchAuction() 按「最大成交量 → 未成交量最小 → 最接近前收」算出。落盘仅保留 time / phase / virtualPrice / matchedQty / unmatchedQty / unmatchedSide / timestamp；source / priceBasis / volume / amount 不再落盘，末点量额由运行时从 intraday 锚定，phase 为 chart-context 强依赖故保留。
 尾盘竞价（收盘集合竞价 14:57–15:00）：上交所 2018-08-20 起对股票实施 3 分钟收盘集合竞价，可申报不可撤单；与开盘竞价一致采用锚定真实 + 三原则撮合的示意委托簿（并列价参考 14:57 末价），按同花顺口径生成 21 个 9 秒节点。

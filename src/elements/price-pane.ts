@@ -3,9 +3,9 @@
 // 鼠标划过时，通过 crosshair 在 head 区显示时间、OHLC/分时价、均价、成交量等数值。
 import { PaneElement, paneBg, axisScaleText } from './pane-base';
 import { CHART_EVENTS } from '../events';
-import { rgba, line, dashedH, polyline, candle, makeScale, hbar } from '../gl/geometry';
+import { rgba, line, dashedH, polyline, candle, hollowCandle, limitMark, makeScale, hbar } from '../gl/geometry';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
-import type { HeadMetric, Bar, IntradayPoint, DepthLevel, AuctionPoint, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
+import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
 import type { ChartContext } from '../core/chart-context';
 import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
 import { returnToLatest } from '../algorithms/returns';
@@ -146,12 +146,20 @@ export class PricePane extends PaneElement {
       (visible as Bar[]).forEach((b: Bar, i: number) => {
         const gi = ctx.viewport.start + i;
         const x = ctx.xForIndex(gi, r);
-        // 涨停 / 跌停 / 炸板各用独立颜色，普通 K 线仍按红涨绿跌
-        const color = b.limitState
-          ? PALETTE[b.limitState]
-          : (b.close >= b.open ? PALETTE.up : PALETTE.down);
-        candle(out, x, y(b.open), y(b.close), y(b.high), y(b.low),
-          b.limitState ? bw * 1.3 : bw, rgba(color));
+        // 普通 K 线红涨绿跌；涨跌停四态各用独立颜色 + 形状：涨停 / 跌停实心，炸板空心，
+        // 并在最高（涨停类）/ 最低（跌停类）外侧加触板短横，颜色相近时也能一眼区分
+        const st = b.limitState;
+        const color = rgba(st ? PALETTE[st] : (b.close >= b.open ? PALETTE.up : PALETTE.down));
+        const w = st ? bw * 1.3 : bw;
+        if (st === 'limitUpBroken' || st === 'limitDownBroken') {
+          hollowCandle(out, x, y(b.open), y(b.close), y(b.high), y(b.low), w, color);
+        } else {
+          candle(out, x, y(b.open), y(b.close), y(b.high), y(b.low), w, color);
+        }
+        if (st) {
+          const upSide = st === 'limitUp' || st === 'limitUpBroken';
+          limitMark(out, x, upSide ? y(b.high) : y(b.low), w, upSide, color);
+        }
       });
       for (const s of maSeries) {
         const pts: number[][] = [];
@@ -200,12 +208,9 @@ export class PricePane extends PaneElement {
     const item = idx != null ? ctx!.getSeries()[idx] as Bar & IntradayPoint & { label?: string } : null;
     const last = ctx!.getSeries()[ctx!.viewport.end - 1] as Bar & IntradayPoint & { label?: string };
     const shown = item || last;
-    const ap0 = ctx!.auctionHover != null ? ctx!.openAuction?.[ctx!.auctionHover] : null;
-    const cp0 = ctx!.closingHover != null ? ctx!.closeAuction?.[ctx!.closingHover] : null;
-    const seg = ap0 || cp0;
+    // 竞价段（集合竞价 / 尾盘竞价）悬停时页头不联动：竞价数据已由竞价气泡展示，页头保持收盘状态
     const shownDate = shown?.tradeDate || m.tradeDate;   // 多日分时用光标所在交易日
-    const date = seg ? `${shownDate} ${seg.time}`
-      : (shown ? (ctx!.mode === 'candle' ? (shown.label || shown.tradeDate) : `${shownDate} ${shown.time}`) : m.tradeDate);
+    const date = shown ? (ctx!.mode === 'candle' ? (shown.label || shown.tradeDate) : `${shownDate} ${shown.time}`) : m.tradeDate;
 
     // 结构化字段：日期时间只在标题行出现一次；指标拆成固定槽位 + 等宽数字，
     // hover 时只更新数值、不重建结构，避免整段文本重排造成跳动。
@@ -229,15 +234,7 @@ export class PricePane extends PaneElement {
     // 头部行情的展示口径（万级 1 位小数、千分位分组、单位后缀）收口在 algorithms/format，与历史分时页头共用
     let metrics: HeadMetric[] = [], note = '';
     let since: { pct: number; periods: number } | null = null;
-    if (ap0 || cp0) {
-      const p: AuctionPoint = ap0! || cp0!;
-      note = ap0 ? '集合竞价' : '尾盘竞价';
-      metrics = [
-        { label: '虚拟撮合价', value: p.virtualPrice.toFixed(2) },
-        { label: '匹配量', value: `${p.matchedQty}手` },
-        { label: '未匹配量', value: `${p.unmatchedQty}手` },
-      ];
-    } else if (ctx!.mode === 'candle') {
+    if (ctx!.mode === 'candle') {
       // K 线七项明细：开 / 高 / 低 / 量比 / 换手 / 成交量 / 成交额
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
@@ -297,12 +294,12 @@ export class PricePane extends PaneElement {
     const legend = ctx!.mode === 'candle' && ctx!.period === '1d' ? [
       { text: '涨停', color: PALETTE.limitUp },
       { text: '跌停', color: PALETTE.limitDown },
-      { text: '涨停炸板', color: PALETTE.limitUpBroken },
-      { text: '跌停炸板', color: PALETTE.limitDownBroken },
+      { text: '涨停炸板', color: PALETTE.limitUpBroken, hollow: true },
+      { text: '跌停炸板', color: PALETTE.limitDownBroken, hollow: true },
     ] : [];
     ctx!.emit(CHART_EVENTS.HEAD_CHANGE, {
       name: m.name, symbol: m.symbol, modeLabel, datetime: date,
-      maValues, legend, metrics, quote, note, active: !!(item || seg), since,
+      maValues, legend, metrics, quote, note, active: !!item, since,
     });
     const width = ctx!.plotWidth(r);   // 分时模式避开右端尾盘竞价段
     if (ctx!.mode === 'candle') {

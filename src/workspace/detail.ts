@@ -750,13 +750,9 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const isolate = (e: Event): void => { e.stopPropagation(); };
   for (const name of Object.values(CHART_EVENTS)) mini.addEventListener(name, isolate);
   // 迷你图自身的 head-change（与主图页头同源数据）驱动工具栏行情条；须在 setDataset 前绑定
-  // 竞价段（集合竞价 / 尾盘竞价）悬停不联动：行情条保持收盘汇总，不随竞价时点 / 虚拟价变化
-  let idleHead: HeadChange | undefined;
+  // 竞价段悬停时迷你图的页头事件本身就不联动（保持收盘状态），行情条直接跟随即可
   mini.addEventListener(CHART_EVENTS.HEAD_CHANGE, (e: Event) => {
-    const d = (e as CustomEvent<HeadChange>).detail;
-    if (!d.active) idleHead = d;
-    const auction = d.note === '集合竞价' || d.note === '尾盘竞价';
-    renderHistQuote(quote, auction ? idleHead : d);
+    renderHistQuote(quote, (e as CustomEvent<HeadChange>).detail);
   }, { signal: s.coverAbort?.signal });
   const price = doc.createElement('price-pane');
   price.setAttribute('height', '50');

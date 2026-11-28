@@ -55,6 +55,28 @@ export function candle(out: number[], x: number, yOpen: number, yClose: number, 
   else rect(out, x - half, Math.min(yOpen, yClose), x + half, Math.max(yOpen, yClose), c);
 }
 
+/**
+ * 空心蜡烛：实体只描边（线宽 stroke），上下影线画到实体边缘为止。用于炸板等需要用形状区分的 K 线。
+ */
+export function hollowCandle(out: number[], x: number, yOpen: number, yClose: number, yHigh: number, yLow: number, barWidth: number, c: readonly number[], stroke = 1.5) {
+  const half = Math.max(1.5, barWidth * 0.35);
+  const top = Math.min(yOpen, yClose), bot = Math.max(yOpen, yClose);
+  if (bot - top < 2 * stroke) { candle(out, x, yOpen, yClose, yHigh, yLow, barWidth, c); return; }
+  line(out, x, yHigh, x, top, 1, c);
+  line(out, x, bot, x, yLow, 1, c);
+  rect(out, x - half, top, x + half, top + stroke, c);
+  rect(out, x - half, bot - stroke, x + half, bot, c);
+  rect(out, x - half, top, x - half + stroke, bot, c);
+  rect(out, x + half - stroke, top, x + half, bot, c);
+}
+
+/** 触板标记：最高价上方（up）/ 最低价下方（down）一条短横，表示该 K 线触及涨停 / 跌停价 */
+export function limitMark(out: number[], x: number, yEdge: number, barWidth: number, up: boolean, c: readonly number[]) {
+  const half = Math.max(2, barWidth * 0.5);
+  const y = up ? yEdge - 4 : yEdge + 4;
+  rect(out, x - half, y - 1, x + half, y + 1, c);
+}
+
 /** 横向柱（筹码峰用） */
 export function hbar(out: number[], x0: number, y: number, width: number, height: number, c: readonly number[]) {
   rect(out, x0, y - height / 2, x0 + width, y + height / 2, c);

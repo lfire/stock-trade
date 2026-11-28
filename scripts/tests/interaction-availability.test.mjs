@@ -173,7 +173,9 @@ test('历史分时：页头切换为所选交易日开 / 高 / 低 / 收，离�
   assert.ok(det.includes("modeLabel: '历史分时'"));
   assert.ok(det.includes('setHeadOverride(ctx, date && series ? historicalDayHead(ctx, date) : null);'));
   assert.ok((det.match(/setHeadOverride\(ctx, null\)/g) || []).length >= 2, '切离 tab 与关闭覆盖视图都须恢复');
-  assert.ok(det.includes("d.note === '集合竞价' || d.note === '尾盘竞价'") && det.includes('auction ? idleHead : d'));
+  const pp = src('src/elements/price-pane.ts');
+  assert.ok(!pp.includes('虚拟撮合价') && pp.includes('active: !!item, since'),
+    '竞价段悬停不联动页头（主图与历史分时迷你图同一来源）');
 });
 
 test('拟真历史分时锚定日 K：09:30 = 开、15:00 = 收、盘中触及最高 / 最低，量合计 = 日量', async () => {
@@ -253,4 +255,19 @@ test('覆盖视图页头：逐笔 / 挂单 / 全景沿用分时收盘页头并�
   const hs = src('src/workspace/historical-summary.ts');
   for (const k of ["label: '高'", "label: '低'", "label: '均'", "label: '换'"]) assert.ok(hs.includes(k), `分时样式缺 ${k}`);
   assert.ok(hs.includes('datetime: `${m.tradeDate} ${last.time.slice(0, 5)}`'), '分时样式带收盘时刻');
+});
+
+test('涨跌停四态：颜色与普通涨跌 / 均线拉开距离，炸板空心、四态带触板标记，图例空心对应', async () => {
+  const { THEMES } = await import('../../dist/types.js');
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const dist = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  for (const [name, p] of Object.entries(THEMES)) {
+    const pairs = [['limitUp', 'up'], ['limitDown', 'down'], ['limitUp', 'limitUpBroken'], ['limitDown', 'limitDownBroken'],
+      ['limitUpBroken', 'avg'], ['limitDownBroken', 'chipLoss']];
+    for (const [a, b] of pairs) assert.ok(dist(p[a], p[b]) > 60, `${name}: ${a} ${p[a]} 与 ${b} ${p[b]} 太接近`);
+  }
+  const pp = src('src/elements/price-pane.ts');
+  assert.ok(pp.includes("if (st === 'limitUpBroken' || st === 'limitDownBroken') {") && pp.includes('hollowCandle(') && pp.includes('limitMark('));
+  assert.equal((pp.match(/hollow: true/g) || []).length, 2, '两种炸板图例为空心');
+  assert.ok(src('src/workspace/head.ts').includes('x.hollow ? `border:1.5px solid'));
 });

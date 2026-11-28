@@ -233,7 +233,8 @@ export interface HeadChange {
   /** base = 涨跌的基准价（昨收 / 上一根收盘），页头悬停时说明「较昨收 x」 */
   quote: { price: string; change: number; pct: number; up: boolean; base?: string };
   maValues: Array<{ label: string; value: string; color: string }>;
-  legend: Array<{ text: string; color: string }>;
+  /** hollow = 空心图例（与空心 K 线对应，如炸板） */
+  legend: Array<{ text: string; color: string; hollow?: boolean }>;
   metrics: HeadMetric[];
   note: string; active: boolean;
   /** K 线划过时的「至今」涨跌幅（%）与周期（K 线根数）；未划过或非 K 线为 null / 缺省 */
@@ -451,10 +452,12 @@ const DEFAULT_PALETTE = Object.freeze({
   textMuted: '#6B7280',
   up: '#E24B4A',
   down: '#1D9E75',
-  limitUp: '#C62828',
-  limitDown: '#087A55',
-  limitUpBroken: '#F08C24',
-  limitDownBroken: '#7C5CDB',
+  // 涨跌停四态：涨停 / 跌停为实心且与普通红绿明显不同的深玫红 / 深青；炸板为空心描边（形状区分），
+  // 四者顶 / 底都带「触板」短横标记。颜色避开 MA5 橙、MA60 紫，不与均线混淆。
+  limitUp: '#C2185B',
+  limitDown: '#00695C',
+  limitUpBroken: '#E65100',
+  limitDownBroken: '#5E35B1',
   avg: '#F0A020',
   crosshair: '#8A94A6',
   chipProfit: '#F5A623',
@@ -482,8 +485,8 @@ export const THEMES: Readonly<Record<string, Readonly<Palette>>> = Object.freeze
     background: '#14181E', panel: '#1C222B', band: '#191F27', grid: '#2A323D',
     text: '#E6EAF0', textMuted: '#95A0B0',
     up: '#F26A66', down: '#35BE93',
-    limitUp: '#FF6B6B', limitDown: '#1FAE7C',
-    limitUpBroken: '#F5A94A', limitDownBroken: '#9C86EC',
+    limitUp: '#FF4F9A', limitDown: '#1DE9B6',
+    limitUpBroken: '#FFCC80', limitDownBroken: '#B388FF',
     crosshair: '#7C8798', neutral: '#8A94A3', link: '#7FB0FF',
     // 暗色专属：均价线 / 筹码盈 / 筹码亏，不再继承 light 的浅色值
     avg: '#F0B429', chipProfit: '#F5B942', chipLoss: '#6BA6E8',

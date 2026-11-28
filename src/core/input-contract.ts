@@ -11,6 +11,8 @@
  */
 import { requiredDataFor, resolveModules } from '../workspace/module-catalog';
 import type { DataKey, ResolveModulesOptions } from '../workspace/module-catalog';
+import { limitStateMatches } from '../algorithms/price-limits';
+import type { Bar, LimitState } from '../types';
 
 /** 接入方需要提供的落盘输入键（manifest 另行必填） */
 export type InputKey = 'bars' | 'intraday' | 'auction' | 'depth' | 'orders';
@@ -354,6 +356,22 @@ export function validateDatasetInput(data: unknown, options?: ResolveModulesOpti
       const hi = Math.round(m.preClose * (1 + m.limitRate) * 100) / 100;
       const i5 = orders.findIndex((o) => (o.price as number) < lo - 1e-9 || (o.price as number) > hi + 1e-9);
       if (i5 >= 0) err('orders', 'limit', `orders[${i5}] 价格 ${orders[i5].price} 超出涨跌停区间 [${lo}, ${hi}]`, i5);
+    }
+  }
+
+  // 涨跌停演示形态：声明的状态须与该日 K 线价格相符，否则运行时不会叠加
+  const demo = (ds.manifest as Row | undefined)?.demoPatterns;
+  const dBars = Array.isArray(ds.bars) ? (ds.bars as Row[]) : [];
+  if (Array.isArray(demo) && dBars.length) {
+    const mf = ds.manifest as Row;
+    const rate = num(mf.limitRate) ? (mf.limitRate as number) : 0.1;
+    for (const p of demo as Row[]) {
+      const bar = dBars.find((b) => b.tradeDate === p.tradeDate);
+      if (!bar) { warn('manifest', 'DEMO_PATTERN_MISSING', `demoPatterns ${p.tradeDate} 在 bars 中不存在`); continue; }
+      if (!limitStateMatches(bar as unknown as Bar, p.state as LimitState, rate)) {
+        warn('manifest', 'DEMO_PATTERN_MISMATCH',
+          `demoPatterns ${p.tradeDate} 声明为 ${p.state}，但当日收 ${bar.close} / 高 ${bar.high} / 低 ${bar.low}（昨收 ${bar.preClose}）不符，已忽略`);
+      }
     }
   }
 
