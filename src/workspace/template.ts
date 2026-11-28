@@ -204,7 +204,7 @@ const CSS_SOURCE: string = `
       /* 强调报价：当前价 / 涨跌额 / 涨跌幅，固定槽位 + 等宽数字避免 hover 跳动 */
       .quote {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 10px;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
@@ -217,12 +217,41 @@ const CSS_SOURCE: string = `
         width: 84px;
         text-align: right;
       }
-      .quote span {
-        font-size: 13px;
-        font-weight: 500;
-        width: 62px;
-        text-align: right;
+      /* 涨跌额 / 涨跌幅：小号字上下两行，紧贴当前价 */
+      .quote .q-stack {
+        display: inline-flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1px;
+        min-width: 56px;
+        font: 500 11px/13px system-ui, -apple-system, sans-serif;
+        text-align: left;
       }
+      /* 至今 / 周期：K 线划过时出现在当前价之后，标签灰、数值按涨跌着色；隐藏时保留占位，工具栏不跳动 */
+      .quote .q-since {
+        display: inline-flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1px;
+        padding: 1px 0 1px 10px;
+        border-left: 1px solid var(--sw-line, #ECEEF1);
+        font: 11px/13px system-ui, -apple-system, sans-serif;
+        visibility: hidden;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+      }
+      .quote .q-since.show { visibility: visible; opacity: 1; }
+      .quote .q-since[hidden] { display: none; }
+      .quote .q-row { display: inline-flex; align-items: baseline; gap: 6px; }
+      .quote .q-row i { font-style: normal; color: var(--sw-muted, #6B7280); }
+      .quote .q-row em {
+        font-style: normal;
+        font-weight: 500;
+        min-width: 7ch;
+        color: var(--sw-text, #1F2329);
+      }
+      .quote .q-row em.up { color: var(--sw-up, #E24B4A); }
+      .quote .q-row em.down { color: var(--sw-down, #1D9E75); }
       .quote.up {
         color: var(--sw-up, #E24B4A);
       }
@@ -1894,8 +1923,12 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 ><span id="head-symbol">600519.SH</span>
               </div>
               <div class="quote up" id="head-quote">
-                <b id="q-price">—</b><span id="q-change">—</span
-                ><span id="q-pct">—</span>
+                <b id="q-price">—</b>
+                <span class="q-stack"><span id="q-change">—</span><span id="q-pct">—</span></span>
+                <span class="q-since" id="q-since" aria-hidden="true">
+                  <span class="q-row"><i>至今</i><em id="q-since-pct">—</em></span>
+                  <span class="q-row"><i>周期</i><em id="q-since-n">—</em></span>
+                </span>
               </div>
             </div>
 `, owners: ['header'] },

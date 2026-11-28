@@ -33,3 +33,16 @@ export function isCoverOpen(ctx: WorkspaceContext): boolean {
   if (cfg.tapeSet === 'intraday' && cfg.historicalIntradayDate) return false;
   return cfg.tapePlacement === 'detail';
 }
+
+/** 大单透视可查看的交易日：当日 + 历史分时索引（升序、去重） */
+export function bigOrderDates(ctx: WorkspaceContext): string[] {
+  const ds = ctx.data();
+  if (!ds) return [];
+  return [...new Set([...historicalDates(ctx), ds.manifest.tradeDate])].sort();
+}
+
+/** 大单透视当前查看的交易日：配置日期在可选范围内则用之，否则回退当日 */
+export function bigOrderViewDate(ctx: WorkspaceContext): string {
+  const want = ctx.config().bigOrderDate;
+  return want && bigOrderDates(ctx).includes(want) ? want : (ctx.data()?.manifest.tradeDate ?? '');
+}

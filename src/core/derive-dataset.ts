@@ -499,7 +499,10 @@ export function deriveDataset(base: ChartDataset, options?: DeriveOptions): Char
     : undefined;
 
   // 4) 逐笔明细：按分钟量额严格锚定分时，不读落盘 trades
-  const trades = has('trades') ? buildTradeSeries(intraday, ctx.iso) : undefined;
+  const dayBar = bars.find((b) => b.tradeDate === manifest.tradeDate);
+  const trades = has('trades')
+    ? buildTradeSeries(intraday, ctx.iso, dayBar ? { priceRange: { low: dayBar.low, high: dayBar.high } } : {})
+    : undefined;
 
   // 5) 委托流 / 十档 / 全景盘口：三者共享同一份事件流，按需要一次性回放
   const rawDepth = firstDepth(base.depth) ?? ({ bids: [], asks: [] } as DepthBookSnapshot);

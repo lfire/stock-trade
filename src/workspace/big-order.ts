@@ -18,7 +18,7 @@ import {
 import type { BigOrder, BigOrderSummary } from '../algorithms/big-orders';
 import { assignTradeOrderNos } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
-import { historicalDates, isCoverOpen } from './view-state';
+import { isCoverOpen, bigOrderDates, bigOrderViewDate } from './view-state';
 import { fmtWanCompact, fmtLots } from '../algorithms/format';
 import type { DateNav } from './date-nav';
 
@@ -87,20 +87,6 @@ const PAD_L = 50;
 const PAD_R = 54;
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** 可查看的交易日：当日 + 历史分时索引（升序、去重） */
-function bigOrderDates(ctx: WorkspaceContext): string[] {
-  const ds = ctx.data();
-  if (!ds) return [];
-  return [...new Set([...historicalDates(ctx), ds.manifest.tradeDate])].sort();
-}
-
-/** 当前查看日期：配置日期在可选范围内则用之，否则回退当日 */
-function bigOrderDate(ctx: WorkspaceContext): string {
-  const ds = ctx.data();
-  const want = ctx.config().bigOrderDate;
-  return want && bigOrderDates(ctx).includes(want) ? want : (ds?.manifest.tradeDate ?? '');
-}
 
 function loadDay(ctx: WorkspaceContext, date: string): DayData | null {
   const ds = ctx.data();
@@ -189,7 +175,7 @@ export function renderBigOrder(ctx: WorkspaceContext, host: HTMLElement, count: 
   s.count = count;
   if (!ds) { host.replaceChildren(); return; }
   if (s.host !== host || s.shellOf !== ds || !host.querySelector('.bo-root')) buildShell(ctx, host);
-  const date = bigOrderDate(ctx);
+  const date = bigOrderViewDate(ctx);
   const key = `${date}|${ds.manifest.tradeDate}`;
   if (s.dayKey !== key || !s.day) {
     s.day = loadDay(ctx, date);
@@ -253,7 +239,7 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
 
   s.nav = createDateNav(doc, {
     dates: () => bigOrderDates(ctx),
-    current: () => bigOrderDate(ctx),
+    current: () => bigOrderViewDate(ctx),
     pick: (d) => ctx.patchConfig({ bigOrderDate: d === ctx.data()?.manifest.tradeDate ? null : d }),
     idPrefix: 'bo',
   }, signal);

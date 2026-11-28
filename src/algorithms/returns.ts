@@ -30,16 +30,20 @@ export function quoteOf(price: number, preClose: number): { change: number; pct:
 }
 
 /**
- * 至今涨跌幅：以第 index 根的收盘价为基准，到序列最后一根收盘价的涨跌幅（%），
- * periods = 期间经过的 K 线根数（日 K 即交易日数，周 K 即周数；index 为最后一根时为 0）。
- * 越界或基准无效时返回 null。
+ * 至今涨跌幅（与主流行情软件一致）：以第 index 根 K 线的**前一根收盘价**（即该根的昨收）为基准，
+ * 到序列最后一根收盘价的涨跌幅（%）。基准优先取该根的 preClose，其次取上一根 close，
+ * 都没有（序列首根且无 preClose）时退回该根开盘价。
+ * periods = 从第 index 根到最后一根（含两端）的 K 线根数（日 K 即交易日数，周 K 即周数）；
+ * index 为最后一根时为 1，此时涨跌幅即该根自身的涨跌幅（与页头报价一致）。越界或基准无效时返回 null。
  */
 export function returnToLatest(
-  closes: readonly number[], index: number,
+  bars: ReadonlyArray<{ open: number; close: number; preClose?: number }>, index: number,
 ): { pct: number; periods: number } | null {
-  const last = closes.length - 1;
+  const last = bars.length - 1;
   if (index < 0 || index > last) return null;
-  const base = closes[index];
-  if (!(base > 0) || !Number.isFinite(closes[last])) return null;
-  return { pct: pctChg(closes[last], base), periods: last - index };
+  const cur = bars[index];
+  const base = cur.preClose ?? (index > 0 ? bars[index - 1].close : cur.open);
+  const end = bars[last].close;
+  if (!(base > 0) || !Number.isFinite(end)) return null;
+  return { pct: pctChg(end, base), periods: last - index + 1 };
 }

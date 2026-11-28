@@ -227,7 +227,8 @@ export class PricePane extends PaneElement {
         };
       }) : [];
     // 头部行情的展示口径（万级 1 位小数、千分位分组、单位后缀）收口在 algorithms/format，与历史分时页头共用
-    let metrics: Array<{ label: string; value: string }> = [], note = '';
+    let metrics: HeadMetric[] = [], note = '';
+    let since: { pct: number; periods: number } | null = null;
     if (ap0 || cp0) {
       const p: AuctionPoint = ap0! || cp0!;
       note = ap0 ? '集合竞价' : '尾盘竞价';
@@ -241,19 +242,9 @@ export class PricePane extends PaneElement {
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
       const vr = (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
-      // 至今：光标所在 K 线收盘 → 最新一根收盘的涨跌幅，以及期间经过的 K 线根数（日 K 即交易日数）；
-      // 未划过图表时显示「—」
-      const sinceMetrics = (): HeadMetric[] => {
-        const r = idx != null ? returnToLatest(maBars.map((x) => x.close), idx) : null;
-        // 周期槽宽：最多 n-1 根的位数 + 「个」
-        const periodW = String(Math.max(0, maBars.length - 1)).length + 2;
-        if (!r) return [{ label: '至今', value: '—', width: 8 }, { label: '周期', value: '—', width: periodW }];
-        const tone = r.pct > 1e-9 ? 'up' : r.pct < -1e-9 ? 'down' : 'flat';
-        return [
-          { label: '至今', value: `${r.pct > 0 ? '+' : ''}${r.pct.toFixed(2)}%`, tone, width: 8 },
-          { label: '周期', value: `${r.periods}个`, width: periodW },
-        ];
-      };
+      // 至今：光标所在 K 线的昨收（前一根收盘）→ 最新一根收盘的涨跌幅，周期为含两端的 K 线根数；
+      // 只在划过 K 线时给出，显示在页头当前价之后（未划过隐藏）
+      since = idx != null ? returnToLatest(maBars, idx) : null;
       // 槽宽按本序列可能的最长内容定（价格位数取全序列最高价），同一数据集内固定，划过不跳动
       const priceW = Math.max(...maBars.map((x) => x.high)).toFixed(2).length;
       metrics = [
@@ -264,7 +255,6 @@ export class PricePane extends PaneElement {
         { label: '换', value: `${turnoverRateOf(b.volume, m.floatShares).toFixed(2)}%`, width: 6.5 },
         { label: '量', value: fmtHeadQty(b.volume) },
         { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
-        ...sinceMetrics(),
       ];
       note = !item ? '最新 · 划过图表查看明细' : (b.limitState ? LIMIT_LABEL[b.limitState] : '');
     } else {
@@ -293,14 +283,15 @@ export class PricePane extends PaneElement {
     const quote = ctx!.mode === 'candle'
       ? (() => {
         const chg = qBase.change ?? 0;
-        return { price: qBase.close.toFixed(2), change: chg, pct: qBase.pctChg ?? 0, up: chg >= 0 };
+        const pre = qBase.preClose ?? qBase.close - chg;
+        return { price: qBase.close.toFixed(2), change: chg, pct: qBase.pctChg ?? 0, up: chg >= 0, base: pre.toFixed(2) };
       })()
       : (() => {
         // 多日：按光标 / 末点所属交易日逐日取昨收（末日 2026-11-13 → +1.772%，与单日一致）；
         // 单日点无 tradeDate 时回退 m.tradeDate，等价原 intradayBasePrice 口径。
         const base = baseForDate(qBase.tradeDate || m.tradeDate);
         const px = qBase.price ?? m.close, chg = px - base;
-        return { price: px.toFixed(2), change: chg, pct: chg / base * 100, up: chg >= 0 };
+        return { price: px.toFixed(2), change: chg, pct: chg / base * 100, up: chg >= 0, base: base.toFixed(2) };
       })();
     // 四色涨跌停图例改由头部 DOM 渲染，不再画在主图左上角
     const legend = ctx!.mode === 'candle' && ctx!.period === '1d' ? [
@@ -311,7 +302,7 @@ export class PricePane extends PaneElement {
     ] : [];
     ctx!.emit(CHART_EVENTS.HEAD_CHANGE, {
       name: m.name, symbol: m.symbol, modeLabel, datetime: date,
-      maValues, legend, metrics, quote, note, active: !!(item || seg),
+      maValues, legend, metrics, quote, note, active: !!(item || seg), since,
     });
     const width = ctx!.plotWidth(r);   // 分时模式避开右端尾盘竞价段
     if (ctx!.mode === 'candle') {

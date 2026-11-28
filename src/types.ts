@@ -230,11 +230,14 @@ export interface HeadMetric {
 }
 export interface HeadChange {
   name: string; symbol: string; modeLabel: string; datetime: string;
-  quote: { price: string; change: number; pct: number; up: boolean };
+  /** base = 涨跌的基准价（昨收 / 上一根收盘），页头悬停时说明「较昨收 x」 */
+  quote: { price: string; change: number; pct: number; up: boolean; base?: string };
   maValues: Array<{ label: string; value: string; color: string }>;
   legend: Array<{ text: string; color: string }>;
   metrics: HeadMetric[];
   note: string; active: boolean;
+  /** K 线划过时的「至今」涨跌幅（%）与周期（K 线根数）；未划过或非 K 线为 null / 缺省 */
+  since?: { pct: number; periods: number } | null;
 }
 export interface OverlayTextItem {
   x: number; y: number; text: string;

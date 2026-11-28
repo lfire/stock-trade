@@ -44,10 +44,10 @@ import { withTradeTrend } from '../algorithms/trade-series';
 import { assignTradeOrderNos, buildOrderRuns } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
 import { el, moduleOn } from './context-utils';
-import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen } from './view-state';
+import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen, bigOrderViewDate } from './view-state';
 import { notifyNoHistoricalData, clearNotice } from './notice';
 import { setHeadOverride } from './head';
-import { historicalDayHead, renderHistQuote } from './historical-summary';
+import { historicalDayHead, renderHistQuote, intradayCloseHead, dayHeadAs } from './historical-summary';
 import { renderBigOrder, disposeBigOrder, mountBigOrderEntry } from './big-order';
 import type { DateNav } from './date-nav';
 
@@ -1005,7 +1005,6 @@ function applyDetailMode(ctx: WorkspaceContext): void {
     // coverAbort.signal，此处只清 DOM 节点，避免隐藏视图残留）
     coverRegion(ctx, 'cover-intraday')?.replaceChildren();
     disposeIntradayMini(ctx);
-    setHeadOverride(ctx, null);
     if (set !== 'bigorder') disposeBigOrder(ctx);
     if (set === 'panorama') renderPanorama(ctx);
     else if (set === 'bigorder') renderBigOrderView(ctx);
@@ -1255,6 +1254,30 @@ export function syncDetail(ctx: WorkspaceContext): void {
 
   // 覆盖视图刚创建、数据已就绪时立即应用 tape-scroll（对应原 1884-1889）
   applyPendingScroll(ctx);
+  syncCoverHead(ctx);
+}
+
+/** 覆盖视图各 tab 的页头标题 */
+const COVER_HEAD_LABEL: Readonly<Record<string, string>> = {
+  trades: '逐笔明细', orders: '全部挂单', panorama: '全景盘口',
+};
+
+/**
+ * 覆盖视图打开期间的页头（单一入口，每次 syncDetail 末尾调用）：
+ * - 逐笔明细 / 全部挂单 / 全景盘口：属当日分时数据，沿用分时收盘页头，标题换为对应 tab 名；
+ * - 历史分时：所选交易日的开 / 高 / 低 / 收；大单透视：与历史分时同样式，日期取大单透视当前查看日，
+ *   标题为「大单透视」；
+ * - 覆盖视图关闭：恢复主图实时页头。
+ */
+function syncCoverHead(ctx: WorkspaceContext): void {
+  const s = getState(ctx);
+  if (!s.detailCover) { setHeadOverride(ctx, null); return; }
+  const set = s.detailSet;
+  const date = ctx.config().historicalIntradayDate;
+  const head = set === 'intraday' ? (date ? historicalDayHead(ctx, date) : null)
+    : set === 'bigorder' ? dayHeadAs(ctx, bigOrderViewDate(ctx), '大单透视')
+      : intradayCloseHead(ctx, COVER_HEAD_LABEL[set] ?? '分时');
+  setHeadOverride(ctx, head);
 }
 
 /** 绑定持久事件（chart / tape-card / book），返回清理函数（解绑 + 断 RO） */

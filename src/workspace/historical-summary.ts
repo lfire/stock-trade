@@ -6,6 +6,7 @@ import type { WorkspaceContext } from './types';
 import type { HeadChange } from '../types';
 import { historicalMap } from './view-state';
 import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
+import { turnoverRateOf } from '../algorithms/vwap';
 
 /**
  * 历史分时行情条：时间 / 价格 / 涨跌 / 涨跌幅 / 均价 / 量 / 额。每项定宽（数值 ch 宽 + 等宽数字），
@@ -55,7 +56,7 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
   return {
     name: ds.manifest.name, symbol: ds.manifest.symbol,
     modeLabel: '历史分时', datetime: date,
-    quote: { price: close.toFixed(2), change: chg, pct: pre ? (chg / pre) * 100 : 0, up: chg >= 0 },
+    quote: { price: close.toFixed(2), change: chg, pct: pre ? (chg / pre) * 100 : 0, up: chg >= 0, base: pre.toFixed(2) },
     maValues: [], legend: [],
     metrics: [
       { label: '开', value: open.toFixed(2) },
@@ -68,4 +69,42 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
     ],
     note: '', active: true,
   };
+}
+
+/**
+ * 当日分时样式的页头（逐笔明细 / 全部挂单 / 全景盘口用）：与分时主图收盘时的页头同一组字段——
+ * 日期 + 收盘时刻，高 / 低（当日日 K）、均（收盘均价）、量 / 额（收盘这一分钟）、换（全日累计换手），
+ * 报价为收盘价相对昨收。标题由调用方给出（替换「分时」）。
+ */
+export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadChange | null {
+  const ds = ctx.data();
+  const pts = (ds?.intraday ?? []).filter((p) => p.time.slice(0, 5) <= '15:00');
+  if (!ds || !pts.length) return null;
+  const m = ds.manifest;
+  const last = pts[pts.length - 1];
+  const bar = (ds.bars ?? []).find((b) => b.tradeDate === m.tradeDate);
+  const pre = m.preCloseByDate?.[m.tradeDate] ?? m.preClose;
+  const close = last.price;
+  const chg = close - pre;
+  return {
+    name: m.name, symbol: m.symbol, modeLabel: label,
+    datetime: `${m.tradeDate} ${last.time.slice(0, 5)}`,
+    quote: { price: close.toFixed(2), change: chg, pct: pre ? (chg / pre) * 100 : 0, up: chg >= 0, base: pre.toFixed(2) },
+    maValues: [], legend: [],
+    metrics: [
+      { label: '高', value: (bar?.high ?? Math.max(...pts.map((p) => p.price))).toFixed(2) },
+      { label: '低', value: (bar?.low ?? Math.min(...pts.map((p) => p.price))).toFixed(2) },
+      { label: '均', value: (last.avgPrice ?? close).toFixed(2) },
+      { label: '量', value: fmtHeadQty(last.volume ?? 0) },
+      { label: '额', value: fmtHeadMoney(last.amount ?? 0) },
+      { label: '换', value: `${turnoverRateOf(last.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+    ],
+    note: '', active: true,
+  };
+}
+
+/** 历史交易日样式的页头，标题替换为 label（大单透视用；日期可为当日） */
+export function dayHeadAs(ctx: WorkspaceContext, date: string, label: string): HeadChange | null {
+  const h = historicalDayHead(ctx, date);
+  return h ? { ...h, modeLabel: label } : null;
 }

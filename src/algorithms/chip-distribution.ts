@@ -63,7 +63,11 @@ export function buildChipDistribution(
     for (let i = 0; i < BINS; i += 1) stock[i] *= (1 - turn);   // 存量筹码按换手率×衰减系数折损
     // 三角分布峰值取当日成交均价（成交额/成交量，一字板回退四价均价）；vwapOf 同口径。
     // peak 的 [low, high] clamp 由调用方（此处）处理。
-    const vwap = vwapOf(b.amount, b.volume, b);
+    // 复权日 K 的价格已复权、成交额仍是原始金额，成交额 / 成交量是未复权均价，除权日之前的 K 线
+    // 会落在当日高低之外（示例数据 2026-06-26 前的 840 根全部如此）。此时贴到边界会让筹码系统性偏向
+    // 最高价，改用四价均价；均价在区间内（未复权、或除权后的 K 线）时仍以成交均价为峰值。
+    const raw = vwapOf(b.amount, b.volume, b);
+    const vwap = raw >= b.low && raw <= b.high ? raw : (b.open + b.close + b.high + b.low) / 4;
     const peak = Math.max(b.low, Math.min(b.high, vwap));
     const w = new Float64Array(BINS);
     let sum = 0;

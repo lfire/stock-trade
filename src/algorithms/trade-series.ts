@@ -21,6 +21,8 @@ import { isoToDateBase } from './market-time';
 
 export interface TradeSeriesOptions {
   anchorToIntraday?: boolean;
+  /** 当日最高 / 最低价：逐笔价格抖动后限制在此区间内（成交价不可能越过当日高低）；缺省不限制 */
+  priceRange?: { low: number; high: number };
 }
 
 export function buildTradeSeries(
@@ -49,7 +51,9 @@ export function buildTradeSeries(
   let prev = intraday[0].price;
   /** 生成一条连续竞价逐笔（价格抖动 / B-S-N 方向 / 合并笔数逐字保留脚本口径）。 */
   const emitContinuous = (p: IntradayPoint, volume: number, amount?: number, time: string = p.time): void => {
-    const price = r2(p.price + (rnd() - 0.5) * 0.8);
+    const jittered = r2(p.price + (rnd() - 0.5) * 0.8);
+    const range = opts.priceRange;
+    const price = range ? Math.min(range.high, Math.max(range.low, jittered)) : jittered;
     const delta = price - prev;
     const side: Side = delta > 0.01 ? 'B' : delta < -0.01 ? 'S' : 'N';
     const rawSide = side === 'N' ? 'M' : side;      // 腾讯用 M 表示中性

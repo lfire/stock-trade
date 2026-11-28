@@ -197,24 +197,40 @@ test('拟真历史分时锚定日 K：09:30 = 开、15:00 = 收、盘中触及�
   }
 });
 
-test('K 线至今涨跌幅：returnToLatest 以光标收盘为基准、周期 = 到最新一根的 K 线数；页头着色且按字段定宽', async () => {
+test('K 线至今涨跌幅：以光标所在根的前一根收盘为基准到最新收盘；周期含两端（最新一根记 1）；显示在当前价之后、未划过隐藏', async () => {
   const { returnToLatest } = await import('../../dist/pure.js');
-  const closes = [10, 11, 12, 9.9, 13.2];
-  assert.deepEqual(returnToLatest(closes, 4), { pct: 0, periods: 0 });
-  const r = returnToLatest(closes, 0);
-  assert.equal(r.periods, 4);
-  assert.ok(Math.abs(r.pct - 32) < 1e-9, '10 → 13.2 = +32%');
-  assert.ok(returnToLatest(closes, 3).pct > 0 && returnToLatest([10, 8], 0).pct < 0);
-  assert.equal(returnToLatest(closes, 5), null);
-  assert.equal(returnToLatest(closes, -1), null);
-  assert.equal(returnToLatest([0, 1], 0), null, '基准无效');
+  const bars = [
+    { open: 10, close: 11, preClose: 9.6 }, { open: 11, close: 12 }, { open: 12.5, close: 9.9 }, { open: 10, close: 13.2 },
+  ];
+  const latest = returnToLatest(bars, 3);
+  assert.equal(latest.periods, 1, '最新一根：周期记 1');
+  assert.ok(Math.abs(latest.pct - (13.2 / 9.9 - 1) * 100) < 1e-9, '最新一根：前一根收 9.9 → 13.2，即当日涨跌幅');
+  const r = returnToLatest(bars, 1);
+  assert.equal(r.periods, 3, '含两端共 3 根');
+  assert.ok(Math.abs(r.pct - 20) < 1e-9, '基准取前一根收盘 11，而不是本根开盘 11 / 收盘 12');
+  assert.ok(Math.abs(returnToLatest(bars, 0).pct - (13.2 / 9.6 - 1) * 100) < 1e-9, '首根用其 preClose');
+  assert.ok(Math.abs(returnToLatest([{ open: 10, close: 11 }], 0).pct - 10) < 1e-9, '无昨收时退回开盘');
+  assert.equal(returnToLatest(bars, 4), null);
+  assert.equal(returnToLatest(bars, -1), null);
+  // 示例数据：停在最新日 K 时与页头涨跌幅（相对昨收）一致
+  const { deriveDataset } = await import('../../dist/core/derive-dataset.js');
+  const rd = (f) => JSON.parse(src(`src/data/${f}`));
+  const manifest = rd('manifest.json');
+  const raw = { manifest };
+  for (const [k, f] of Object.entries(manifest.files)) raw[k] = rd(f);
+  const d = deriveDataset(raw, { preset: 'full' });
+  assert.ok(Math.abs(returnToLatest(d.bars, d.bars.length - 1).pct - d.bars.at(-1).pctChg) < 0.01, '最新一根 = 页头 +1.77%');
   const pp = src('src/elements/price-pane.ts');
-  assert.ok(pp.includes("returnToLatest(maBars.map((x) => x.close), idx)") && pp.includes("label: '至今'") && pp.includes("label: '周期'"),
-    '须以当前周期序列与光标下标计算');
-  assert.ok(pp.includes("[{ label: '至今', value: '—', width: 8 }"), '未划过时显示「—」且占位不变');
+  assert.ok(pp.includes('since = idx != null ? returnToLatest(maBars, idx) : null;') && !pp.includes("label: '至今'"),
+    '须以当前周期序列与光标下标计算，并放在页头报价区而不是指标列表');
   const head = src('src/workspace/head.ts');
-  assert.ok(head.includes("vals[i].className = m.tone ?? '';") && head.includes('vals[i].style.width = m.width ?'));
-  assert.ok(src('src/workspace/template.ts').includes('.metrics .metric b.up { color: var(--sw-up'));
+  assert.ok(head.includes("sinceBox.classList.toggle('show', !!sc);") && head.includes("sinceBox.hidden = !d.modeLabel.startsWith('K线');"),
+    '未划过时隐藏；非 K 线不占位');
+  const tpl = src('src/workspace/template.ts');
+  assert.ok(tpl.includes('<b id="q-price">—</b>\n                <span class="q-stack">') && tpl.includes('id="q-since"'),
+    '涨跌额 / 涨跌幅上下两行紧跟当前价，其后是至今 / 周期');
+  assert.ok(/\.quote \.q-since \{[^}]*visibility: hidden;/.test(tpl) && tpl.includes('.quote .q-since.show { visibility: visible;'),
+    '隐藏时保留占位，工具栏不跳动');
 });
 
 test('历史分时切换交易日：副图个数与种类沿用当前组合，关闭覆盖视图后才回到主图配置', () => {
@@ -226,4 +242,15 @@ test('历史分时切换交易日：副图个数与种类沿用当前组合，�
   assert.ok(body.includes("const kept = s.histSubplots?.base === subBase ? s.histSubplots.indicators : null;")
     && body.includes('const subCount = kept ? kept.length'), '重建时沿用记下的个数与种类');
   assert.ok(det.includes('getState(ctx).histSubplots = null;'), '关闭覆盖视图后重置');
+});
+
+test('覆盖视图页头：逐笔 / 挂单 / 全景沿用分时收盘页头并换标题；大单透视同历史分时样式；单一入口', () => {
+  const det = detailSrc();
+  assert.ok(det.includes("trades: '逐笔明细', orders: '全部挂单', panorama: '全景盘口'"));
+  assert.ok(det.includes("intradayCloseHead(ctx, COVER_HEAD_LABEL[set] ?? '分时')")
+    && det.includes("dayHeadAs(ctx, bigOrderViewDate(ctx), '大单透视')"), '大单透视按其当前查看日');
+  assert.equal((src('src/workspace/detail.ts').match(/setHeadOverride\(ctx, head\)/g) || []).length, 1, '页头覆盖只在 syncCoverHead 设置');
+  const hs = src('src/workspace/historical-summary.ts');
+  for (const k of ["label: '高'", "label: '低'", "label: '均'", "label: '换'"]) assert.ok(hs.includes(k), `分时样式缺 ${k}`);
+  assert.ok(hs.includes('datetime: `${m.tradeDate} ${last.time.slice(0, 5)}`'), '分时样式带收盘时刻');
 });

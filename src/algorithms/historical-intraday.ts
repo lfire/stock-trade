@@ -117,7 +117,8 @@ export function deriveHistoricalDayView(
     dayBars,
     auction: series.auction ?? buildAuctionSeries(dayBars, points, date),
     // 买卖委托号：授权注入的逐笔已带号则原样保留，否则补示意号（买单 / 卖单视图使用）
-    trades: assignTradeOrderNos(series.trades ?? buildTradeSeries(points, date)),
+    trades: assignTradeOrderNos(series.trades ?? buildTradeSeries(points, date,
+      dayBar ? { priceRange: { low: dayBar.low, high: dayBar.high } } : {})),
     manifest: {
       ...manifest,
       preClose: series.preClose,

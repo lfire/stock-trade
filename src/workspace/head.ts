@@ -43,11 +43,28 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
     if (qEl) {
       qEl.classList.toggle('up', q.up);
       qEl.classList.toggle('down', !q.up);
+      // 涨跌额 / 涨跌幅相对昨收（K 线为上一根收盘），不是相对开盘价：悬停给出基准，避免误读
+      qEl.title = q.base ? `涨跌相对${d.modeLabel.startsWith('K线') && !d.modeLabel.includes('日 K') ? '上一根收盘' : '昨收'} ${q.base}` : '';
     }
     const sign = q.up ? '+' : '';
     set('q-price', q.price);
     set('q-change', `${sign}${q.change.toFixed(2)}`);
     set('q-pct', `${sign}${q.pct.toFixed(2)}%`);
+  }
+  // 至今 / 周期：只在划过 K 线时显示（visibility 切换，保留占位不挤动工具栏）
+  const sinceBox = el(ctx, 'q-since');
+  if (sinceBox) {
+    const sc = d.since;
+    // 只有 K 线才有至今 / 周期：分时等模式不占位；K 线内划过 / 移出只切可见性，工具栏不跳动
+    sinceBox.hidden = !d.modeLabel.startsWith('K线');
+    sinceBox.classList.toggle('show', !!sc);
+    sinceBox.setAttribute('aria-hidden', String(!sc));
+    const pctEl = el(ctx, 'q-since-pct');
+    if (pctEl) {
+      pctEl.textContent = sc ? `${sc.pct > 0 ? '+' : ''}${sc.pct.toFixed(2)}%` : '—';
+      pctEl.className = !sc || Math.abs(sc.pct) < 1e-9 ? '' : sc.pct > 0 ? 'up' : 'down';
+    }
+    set('q-since-n', sc ? `${sc.periods}个` : '—');
   }
   set('head-mode', d.modeLabel);
   const dt = el(ctx, 'head-datetime');
