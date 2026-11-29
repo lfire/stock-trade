@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import {
   DRAWING_TOOLS, DRAWING_TOOL_MAP, toolsForMode, FIB_RATIOS, drawingGeometry,
-  snapPrice, anchorKey, DrawingHistory,
+  snapPrice, anchorKey, DrawingHistory, findSupportResistance,
+  DRAWING_COLORS, DEFAULT_DRAWING_WIDTH,
 } from '../../dist/pure.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -14,21 +15,30 @@ const src = (f) => readFileSync(join(root, f), 'utf8');
 const rect = { x: 10, y: 20, w: 400, h: 200 };
 const p = (x, y) => ({ x, y });
 
-test('工具清单：本轮 9 项、仅分时可用，K 线延后由 supportedModes 预留', () => {
-  assert.equal(DRAWING_TOOLS.length, 9);
-  assert.deepEqual(DRAWING_TOOLS.map((t) => t.id), [
+test('工具清单：9 项分时 / K 线共用，智能撑压仅 K 线，由 supportedModes 过滤', () => {
+  assert.equal(DRAWING_TOOLS.length, 12);
+  assert.deepEqual(DRAWING_TOOLS.slice(0, 9).map((t) => t.id), [
     'line', 'ray', 'segment', 'arrow', 'hline', 'vline', 'parallel', 'channel', 'fib',
   ]);
-  assert.ok(DRAWING_TOOLS.every((t) => t.supportedModes.includes('intraday')));
-  assert.deepEqual(toolsForMode('candle'), [], 'K 线整体延后，暂不开放任何工具');
-  assert.equal(toolsForMode('intraday').length, 9);
+  assert.ok(DRAWING_TOOLS.slice(0, 9).every(
+    (t) => t.supportedModes.includes('intraday') && t.supportedModes.includes('candle'),
+  ), '9 种基础工具两种模式共用同一实现');
+  assert.equal(toolsForMode('intraday').length, 11);
+  assert.equal(toolsForMode('candle').length, 12);
+  assert.deepEqual(DRAWING_TOOL_MAP.support.supportedModes, ['candle'], '智能撑压只在 K 线');
+  assert.equal(DRAWING_TOOL_MAP.support.points, 1);
+  assert.ok(!toolsForMode('intraday').some((t) => t.id === 'support'));
   assert.deepEqual(DRAWING_TOOL_MAP.line.points, 2);
   assert.equal(DRAWING_TOOL_MAP.hline.points, 1);
   assert.equal(DRAWING_TOOL_MAP.vline.points, 1);
   assert.equal(DRAWING_TOOL_MAP.parallel.points, 3);
   assert.equal(DRAWING_TOOL_MAP.channel.points, 3);
   assert.equal(DRAWING_TOOL_MAP.fib.group, 'smart');
-  assert.ok(!DRAWING_TOOLS.some((t) => /circle|rect|ellipse|triangle|support/i.test(t.id)), '几何 / 智能撑压不做');
+  assert.deepEqual(DRAWING_TOOLS.filter((t) => t.group === 'other').map((t) => t.id), ['rect', 'circle'],
+    '【其他】分组只含矩形 / 圆形');
+  assert.ok(DRAWING_TOOLS.filter((t) => t.group === 'other').every(
+    (t) => t.supportedModes.includes('intraday') && t.supportedModes.includes('candle'),
+  ), '两种几何图形分时 / K 线都可用');
 });
 
 test('几何：直线贯穿、线段不延长、射线从起点出发、箭头带头部', () => {
@@ -70,6 +80,10 @@ test('几何：水平线 / 垂直线贯穿并带价格标签；平行线两条�
   assert.ok(fib.labels[3].text.includes('0.500'), '标签含比例');
   assert.equal(fib.segments[0].a.y, 50, '0% 线在上方');
   assert.equal(fib.segments.at(-1).a.y, 170, '100% 线在下方');
+  assert.equal(fib.segments[0].kind, 'solid', '最上边界实线');
+  assert.equal(fib.segments.at(-1).kind, 'solid', '最下边界实线');
+  assert.ok(fib.segments.slice(1, -1).every((seg) => seg.kind === 'dashed'), '中间 5 条比例线全部虚线');
+  assert.ok(fib.labels.slice(1, -1).every((l) => l.muted), '中间标签淡色');
 });
 
 test('吸附：取容差内最近候选，超容差返回原值；锚点稳定键', () => {
@@ -97,10 +111,11 @@ test('撤销重做：提交前快照、undo/redo 边界与 clear', () => {
   assert.equal(h.canRedo, false);
 });
 
-test('接入契约：仅分时单日启用、历史分时关闭、数据内存态、面板与事件齐备', () => {
+test('接入契约：分时单日 / K 线全周期启用、历史分时关闭、数据内存态、面板与事件齐备', () => {
   const layer = src('src/elements/drawing-layer.ts');
-  assert.ok(layer.includes("ctx.mode === 'intraday' && ctx.intradayDays === 1"), '仅分时单日');
-  assert.ok(layer.includes("this.host.getAttribute('drawing') !== 'off'"), '可由属性关闭');
+  assert.ok(layer.includes("ctx.mode === 'candle' || (ctx.mode === 'intraday' && ctx.intradayDays === 1)"),
+    'K 线全周期 + 分时单日');
+  assert.ok(layer.includes("getAttribute('drawing') === 'off'"), '可由属性关闭');
   assert.ok(layer.includes('CHART_EVENTS.DRAWING_CHANGE') && layer.includes('CHART_EVENTS.DRAWING_TOOL_CHANGE'));
   assert.ok(!layer.includes('localStorage') && !layer.includes('sessionStorage'), '不落盘，仅内存');
   assert.ok(src('src/workspace/detail.ts').includes("mini.setAttribute('drawing', 'off')"), '历史分时 mini 关闭画线');
@@ -109,9 +124,9 @@ test('接入契约：仅分时单日启用、历史分时关闭、数据内存�
     assert.ok(chart.includes(api), `缺少公开 API ${api}`);
   }
   const ctl = src('src/workspace/controls.ts');
-  assert.ok(ctl.includes("show('btn-drawing', config.mode === 'intraday' && config.intradayDays === 1 && !cover)"));
+  assert.ok(ctl.includes("show('btn-drawing', (config.mode === 'candle'") && ctl.includes('renderDrawTools(ctx, config.mode)'));
   const tpl = src('src/workspace/template.ts');
-  for (const id of ['draw-recent', 'draw-smart', 'draw-trend', 'draw-continuous', 'draw-clear', 'draw-snap', 'draw-hidden', 'draw-help', 'draw-done', 'draw-undo', 'draw-redo', 'draw-del', 'draw-lock']) {
+  for (const id of ['draw-recent', 'draw-smart', 'draw-trend', 'draw-other', 'draw-continuous', 'draw-clear', 'draw-snap', 'draw-hidden', 'draw-help', 'draw-done', 'draw-undo', 'draw-redo', 'draw-del', 'draw-lock']) {
     assert.ok(tpl.includes(`id="${id}"`), `面板缺少 ${id}`);
   }
   assert.ok(src('src/types.ts').includes('export interface DrawingState'));
@@ -140,7 +155,7 @@ test('单线属性与完成后只读：颜色 / 线型 / 线宽 / 锁定作用�
   assert.ok(layer.includes('if (!preview && this.editable) parts.push'), '非编辑态不渲染命中区');
   assert.ok(layer.includes('if (!this.editable) return;') && layer.includes('if (id && !this.editable) return;'));
   assert.ok(layer.includes("d.dash === 'dashed'") && layer.includes("d.dash === 'dotted'"));
-  assert.ok(layer.includes('lineWidth: 1.8'), '默认线宽须对齐属性按钮档位');
+  assert.ok(layer.includes('lineWidth: DEFAULT_DRAWING_WIDTH'), '默认线宽用单一常量');
   assert.ok(layer.includes('刚完成的线保持选中'), '完成后立即可改属性');
   const ctl = src('src/workspace/controls.ts');
   assert.ok(ctl.includes('function setDrawUi(') && ctl.includes('setDrawingEditable?.(open)'));
@@ -148,8 +163,140 @@ test('单线属性与完成后只读：颜色 / 线型 / 线宽 / 锁定作用�
     && ctl.includes("setGroup('[data-dash]'") && ctl.includes("setGroup('[data-width]'"));
   assert.equal((ctl.match(/setDrawUi\(ctx,/g) || []).length, 3, '打开 / 关闭 / 配置失效三条路径');
   const tpl = src('src/workspace/template.ts');
-  for (const q of ['data-color="#1B5FBF"', 'data-dash="solid"', 'data-width="1.8"', 'id="draw-current"']) {
+  for (const q of ['data-dash="solid"', 'data-width="1.2"', 'id="draw-current"', 'id="draw-colors"', 'id="draw-other"']) {
     assert.ok(tpl.includes(q), `浮动条缺少 ${q}`);
   }
+  assert.ok(!tpl.includes('data-color="#1B5FBF"'), '色块须由 controls 动态渲染，不在模板写死');
   assert.ok(src('src/types.ts').includes('export type DrawingDash') && src('src/types.ts').includes('selected: Drawing | null'));
+});
+
+test('智能撑压：局部极值聚类出压力位 / 支撑位，几何生成带标注的水平线', () => {
+  const bars = Array.from({ length: 40 }, (_, i) => {
+    const wave = Math.sin(i / 3) * 4;
+    return { high: 20 + wave, low: 10 + wave };
+  });
+  const r = findSupportResistance(bars, { lookback: 40, maxLevels: 2 });
+  assert.ok(r.resistance.length > 0 && r.support.length > 0, '须识别出压力位与支撑位');
+  // 默认一次只给一组：1 个压力位 + 1 个支撑位
+  const one = findSupportResistance(bars, { lookback: 40 });
+  assert.equal(one.resistance.length, 1);
+  assert.equal(one.support.length, 1);
+  assert.ok(one.resistance[0] > one.support[0], '压力位须高于支撑位');
+  // 按当前价分侧：压力位在上方、支撑位在下方
+  const mid = (one.resistance[0] + one.support[0]) / 2;
+  const sided = findSupportResistance(bars, { lookback: 40, price: mid });
+  assert.ok(sided.resistance.every((v) => v > mid), '压力位须在当前价上方');
+  assert.ok(sided.support.every((v) => v < mid), '支撑位须在当前价下方');
+  assert.ok(r.resistance.every((v) => Number.isFinite(v)) && r.support.every((v) => Number.isFinite(v)));
+  assert.deepEqual(findSupportResistance(bars.slice(0, 3)), { resistance: [], support: [] }, '样本不足返回空');
+  const geo = drawingGeometry('support', [{ x: 0, y: 30 }, { x: 0, y: 150 }], rect, undefined, ['压力位', '支撑位']);
+  assert.equal(geo.segments.length, 2, '每个价位一条水平线');
+  assert.equal(geo.labels.length, 2);
+  assert.ok(geo.labels[0].text.includes('压力位') && geo.labels[1].text.includes('支撑位'));
+  assert.equal(geo.segments.length, 2, '一组 = 1 压力 + 1 支撑，共 2 条水平线');
+  assert.equal(geo.handles.length, 2, '两个价位都可拖动手柄');
+});
+
+test('K 线复用：同一浮层按模式切价格轴 / 吸附 / 锚点映射，面板按 supportedModes 过滤', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(layer.includes("const pad = ctx.mode === 'candle' ? 0.08 : 0"), 'K 线价格轴与 price-pane 同 pad');
+  assert.ok(layer.includes('b.tradeDate === a.tradeDate'), 'K 线锚点按交易日映射');
+  assert.ok(layer.includes('if (pts.some((p) => !p)) continue'), '切周期映射失败时隐藏而不错位');
+  assert.ok(layer.includes("bar.high, label: '最高'") && layer.includes("label: '涨停'"), '吸附 OHLC / 涨跌停');
+  assert.ok(layer.includes('findSupportResistance(seg') && layer.includes("label: '压力位'"));
+  assert.ok(layer.includes('maxLevels: 1') && layer.includes('price: bars[at]?.close'),
+    '一次只生成一组，并按当前价分侧');
+  assert.ok(layer.includes('mode: this.mode'), '状态带当前模式');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(ctl.includes('function renderDrawTools(') && ctl.includes('toolsForMode(mode)'),
+    '面板按模式过滤工具，复用同一份 DOM');
+  assert.ok(src('src/types.ts').includes('mode: ChartMode'));
+  assert.ok(!src('src/elements/stock-chart.ts').includes('drawingLayerCandle'), '不新增第二套 K 线浮层');
+  const tpl = src('src/workspace/template.ts');
+  assert.ok(tpl.includes("id: 'drawing-tools'") && tpl.includes('id="drawing-only"'),
+    '画线按钮须独立于 #intraday-only，否则 K 线模式下会被整组隐藏');
+});
+
+test('默认样式：细线 + 线与触点光晕 + 8 色单一真源', () => {
+  assert.equal(DEFAULT_DRAWING_WIDTH, 1.2, '新建线默认细线');
+  assert.equal(DRAWING_COLORS.length, 8, '可选颜色扩到 8 个');
+  assert.equal(new Set(DRAWING_COLORS.map((c) => c.value)).size, 8, '颜色不重复');
+  const layer = src('src/elements/drawing-layer.ts');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(layer.includes('lineWidth: DEFAULT_DRAWING_WIDTH'), '默认线宽引用常量');
+  assert.ok(layer.includes('feGaussianBlur') && layer.includes('filter="url(#${this.glowId})"'),
+    '光晕用 SVG 滤镜（CSS blur 对 SVG 子元素不稳）');
+  assert.ok(layer.includes('if (sel) parts.push(`<path class="halo"') && layer.includes('circle class="halo"'),
+    '光晕只在选中态渲染，覆盖线段与操作触点');
+  assert.ok(layer.includes('let layerSeq = 0'), '每个浮层实例一个滤镜 id，避免多实例冲突');
+  assert.ok(ctl.includes('DRAWING_COLORS.map((c)'), '色块与默认循环色共用同一份清单');
+  assert.ok(src('src/algorithms/drawing.ts').includes('export const DRAWING_COLORS'));
+});
+
+test('选中态光晕：只作用于当前编辑中的画线，取消 / 完成后恢复，覆盖所有工具', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(!layer.includes('if (!preview) parts.push'), '不得给所有线默认光晕');
+  assert.ok(layer.includes('if (sel) parts.push'), '只有当前选中线才画光晕');
+  assert.ok(layer.includes('filterUnits="userSpaceOnUse"'),
+    '水平 / 垂直 / 黄金分割线包围盒宽或高为 0，滤镜须用用户坐标固定区域，否则光晕被裁空');
+  assert.ok(layer.includes('if (sel && this.editable && !d.locked)'), '手柄光晕同属选中态');
+  assert.ok(layer.includes('const sel = !preview && this.editable && this.selected?.id === d.id'),
+    '选中判定与工具类型无关，所有画线类型共用');
+  assert.ok(layer.includes('if (!this.tool && this.editable) this.select(null)'),
+    '点在绘图区外也取消选中，光晕随之消失');
+  assert.ok(src('src/workspace/controls.ts').includes('setDrawingTool?.(null)')
+    && src('src/elements/drawing-layer.ts').includes('if (!next) { this.selectedId = null;'),
+    '完成画线（编辑态关闭）清空选中');
+});
+
+test('黄金分割与水平 / 垂直线：选中光晕可见、边界实线中间虚线', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  const algo = src('src/algorithms/drawing.ts');
+  assert.ok(layer.includes('width="${(m.rect.w + 40).toFixed(1)}"'), '滤镜区域覆盖整个绘图区');
+  assert.ok(!layer.includes('x="-50%"'), '不再使用按包围盒计算的滤镜区域');
+  assert.ok(algo.includes('FIB_BOUNDARY.has(ratio)') && algo.includes('new Set([0, 1])'),
+    '只有 0% / 100% 两条边界为实线');
+  assert.ok(!algo.includes('FIB_STRONG'), '旧的 0.382/0.618 实线规则已移除');
+  const h = drawingGeometry('hline', [{ x: 0, y: 50 }], rect);
+  const v = drawingGeometry('vline', [{ x: 50, y: 0 }], rect);
+  assert.equal(h.segments.length, 1);
+  assert.equal(v.segments.length, 1);
+  // 零高度 / 零宽度几何同样能生成光晕层（渲染层由 userSpaceOnUse 保证不被裁掉）
+  assert.equal(h.segments[0].a.y, h.segments[0].b.y);
+  assert.equal(v.segments[0].a.x, v.segments[0].b.x);
+});
+
+test('画线按分时 / K 线分别关联：数据与撤销栈独立，切换模式互不出现', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(layer.includes('private readonly store: Record<ChartMode, Drawing[]> = { intraday: [], candle: [] }'));
+  assert.ok(layer.includes('private readonly histories: Record<ChartMode, DrawingHistory>'));
+  assert.ok(layer.includes('private get drawings(): Drawing[] { return this.store[this.mode]; }'));
+  assert.ok(layer.includes('private set drawings(list: Drawing[]) { this.store[this.mode] = list; }'));
+  assert.ok(layer.includes('private get history(): DrawingHistory { return this.histories[this.mode]; }'));
+  assert.ok(layer.includes('if (mode !== this.lastMode)') && layer.includes('this.selectedId = null'),
+    '切模式须清理未完成的落点 / 选中 / 拖动');
+  assert.ok(src('src/types.ts').includes('mode: ChartMode'), '状态须带当前模式');
+  assert.ok(layer.includes('hiddenByMode'), '隐藏开关也按模式独立，切模式不会让另一模式的线看起来消失');
+});
+
+test('矩形 / 圆形（【其他】分组）：两点定外接框，复用线段渲染', () => {
+  assert.equal(DRAWING_TOOL_MAP.rect.group, 'other');
+  assert.equal(DRAWING_TOOL_MAP.circle.group, 'other');
+  assert.equal(DRAWING_TOOL_MAP.rect.points, 2);
+  assert.equal(DRAWING_TOOL_MAP.circle.points, 2);
+  const pts = [{ x: 10, y: 20 }, { x: 80, y: 90 }];
+  const box = drawingGeometry('rect', pts, rect);
+  assert.equal(box.segments.length, 4, '矩形 4 条边');
+  assert.equal(box.segments[0].a.x, 10);
+  assert.equal(box.segments[3].b.y, box.segments[0].a.y, '首尾闭合');
+  assert.deepEqual(box.handles, pts, '两个锚点都可拖动');
+  const circle = drawingGeometry('circle', pts, rect);
+  assert.equal(circle.segments.length, 36, '圆形用 36 段折线近似闭合曲线');
+  const first = circle.segments[0].a, last = circle.segments.at(-1).b;
+  assert.ok(Math.abs(first.x - last.x) < 1 && Math.abs(first.y - last.y) < 1, '首尾闭合');
+  assert.deepEqual(circle.handles, pts);
+  assert.equal(drawingGeometry('rect', [pts[0]], rect).segments.length, 0, '点数不足不出图');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(ctl.includes("t.group === 'other'") && ctl.includes("el(ctx, 'draw-other')"),
+    '面板按分组渲染【其他】');
 });

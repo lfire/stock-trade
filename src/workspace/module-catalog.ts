@@ -197,7 +197,7 @@ const BUILTIN_MODULES: WorkspaceModuleDef[] = [
     presets: ['full', 'intraday', 'candle'],
     lifecycle: 'controls',
     templateKeys: ['toolbar'],
-    cssKeys: ['toolbar'],
+    cssKeys: ['toolbar', 'drawingUi'],
   },
   {
     id: 'historical-intraday',

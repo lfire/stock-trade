@@ -14,7 +14,7 @@
 
 ## 目录
 
-[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [分时画线](#分时画线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
+[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [画线（分时 / K 线）](#画线分时--k-线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
 
 ---
 
@@ -362,20 +362,24 @@ const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 
 ---
 
-## 分时画线
+## 画线（分时 / K 线）
 
-**仅当日分时**（`mode: 'intraday'` 且 `intradayDays: 1`）可用；K 线、5 日多日、历史分时覆盖视图不启用画线。点工具栏「画线」打开右侧面板，选工具后按提示点击 1–3 个点完成一条线，`Esc` 取消当前绘制或退出工具。
+**适用范围**：当日单日分时（`mode: 'intraday'` 且 `intradayDays: 1`）与 **K 线全部 11 个周期**；5 日多日、历史分时覆盖视图不启用。**分时与 K 线的画线分别关联**：各自保存自己的线与撤销栈，在分时画的线切到 K 线不会出现，反之亦然；切回原模式时各自的线仍在。**分时与 K 线的画线分别关联**：各自保存自己的线与撤销栈，在分时画的线切到 K 线不会出现，反之亦然；切回原模式时各自的线仍在。点工具栏「画线」打开右侧面板，面板按当前模式过滤工具，选工具后按提示点击 1–3 个点完成一条线，`Esc` 取消当前绘制或退出工具。
 
-| 分区 | 工具 | 点数 |
-|---|---|---|
-| 趋势线 | 直线（两端延长）、射线（向一端延长）、线段、箭头、水平线、垂直线、平行线、通道线 | 1–3 |
-| 智能画线 | 黄金分割（两点定波段，0 / 0.236 / 0.382 / 0.5 / 0.618 / 0.786 / 1 比例线 + 价格标注） | 2 |
+| 分区 | 工具 | 适用 | 点数 |
+|---|---|---|---|
+| 趋势线 | 直线（两端延长）、射线（向一端延长）、线段、箭头、水平线、垂直线、平行线、通道线 | 分时 + K 线 | 1–3 |
+| 智能画线 | 黄金分割（两点定波段，最上 / 最下边界为实线、中间 5 条为虚线，各带比例与价格标注） | 分时 + K 线 | 2 |
+| 智能画线 | 智能撑压（按当前价分侧，自动识别最显著的 1 个压力位 + 1 个支撑位，一次生成一组可拖动水平线） | **仅 K 线** | 1 |
+| 其他 | 矩形、圆形（两点定外接框；圆形为外接框内的闭合曲线） | 分时 + K 线 | 2 |
 
-**当前编辑中的画线**：画完一条线会自动选中，底部浮动条里的**颜色（6 色）、线型（实线 / 虚线 / 点线）、线宽（细 / 中 / 粗）、锁定、删除**都只作用于这一条线；`撤销 / 重做`（`Ctrl+Z` / `Ctrl+Y`）按操作顺序回退，撤销后仍保持该线选中。锁定后的线不能再拖动、改属性或删除，需先解锁。未选工具时可点击线条选中，拖动圆点手柄改锚点、拖动线条整体平移，`Delete` 删除选中。吸附会把落点对齐到该分钟价格、均价、昨收或当日最高 / 最低价。其他管理项：最近使用、连续画线、全部删除、吸附开关、隐藏 / 显示、画线说明、完成画线。
+**两种模式共用同一套实现**：数据模型、几何算法、SVG 浮层、工具面板、属性浮动条、撤销栈与公开 API 都是同一份。差异只在坐标层——分时价格轴以昨收为中心（`pad=0`），K 线用带 8% 留白的价格轴（`pad=0.08`）；分时吸附分钟价 / 均价 / 昨收 / 当日高低，K 线吸附开 / 高 / 低 / 收、昨收与涨跌停价。锚点以 `tradeDate + time + price` 为稳定键：分时 `time` 是分钟，K 线 `time` 存聚合 `label`（分钟 K 同一交易日的多根由此区分）；切周期后按日期映射，映射不到的线**隐藏而不是错位**，切回原周期自动恢复。
+
+**当前编辑中的画线**：新建线默认**细线（1.2px）**。画完一条线会自动选中，**只有当前选中的那条线**及其所有操作触点会显示同色柔和光晕，用来区分别的线（适用于全部画线类型，含多段的箭头 / 通道 / 黄金分割 / 智能撑压 / 矩形 / 圆形）；点击空白处取消选中、点「完成」或关闭面板后，光晕即消失、恢复普通样式。底部浮动条里的**颜色（8 色）、线型（实线 / 虚线 / 点线）、线宽（细 / 中 / 粗）、锁定、删除**都只作用于这一条线；`撤销 / 重做`（`Ctrl+Z` / `Ctrl+Y`）按操作顺序回退，撤销后仍保持该线选中。锁定后的线不能再拖动、改属性或删除，需先解锁。未选工具时可点击线条选中，拖动圆点手柄改锚点、拖动线条整体平移，`Delete` 删除选中。吸附会把落点对齐到该分钟价格、均价、昨收或当日最高 / 最低价。其他管理项：最近使用、连续画线、全部删除、吸附开关、隐藏 / 显示、画线说明、完成画线。
 
 **完成后只读**：点「完成」或面板 `×` 关闭画线面板后，编辑态结束——已画好的线不再有命中区与手柄，不能选中、拖动或改属性，十字线 / 平移 / 缩放照常；重新点工具栏「画线」才再次进入编辑态，可继续选中并修改已有线。
 
-数据**只保存在内存**（刷新即清空，不写 localStorage），通过公开 API 与事件交给接入方自行持久化：
+数据默认**只保存在内存**（刷新即清空，不写 localStorage、不发请求）。`getDrawings() / setDrawings()` 与 `drawing-change` 是手动持久化通道；另有可插拔的自动持久化扩展点，见下节（当前未启用）：
 
 ```js
 const chart = document.querySelector('#chart');
@@ -389,7 +393,57 @@ chart.setDrawingTool(null);                  // 完成画线
 
 其他 API：`getDrawings()`、`clearDrawings()`、`deleteDrawing()`、`undoDrawing()`、`redoDrawing()`、`toggleDrawings()`、`toggleDrawSnap()`、`toggleDrawLock()`（作用于当前选中线）、`toggleDrawContinuous()`、`getDrawingState()`、`setDrawingEditable(on)`、`updateSelectedDrawing({ color, dash, lineWidth, locked })`；工具清单由 `DRAWING_TOOLS` / `toolsForMode(mode)` 提供（纯函数，`@lfire/stock-chart/pure`）。
 
-> 扩展点：每个工具的元数据带 `supportedModes`，锚点以 `tradeDate + time + price` 为稳定键，后续加 K 线只需放开模式并提供 OHLC 吸附入口，数据模型不用改。
+### 持久化扩展（当前未启用）
+
+组件只依赖 `DrawingStorage` 接口，默认使用 `createMemoryDrawingStorage()`：仅当前实例内存，不产生任何外部存储副作用。已为以下场景预留适配器骨架，**由接入方显式注入并打开开关才会生效**：
+
+| 场景 | 适配器 | 行为 |
+|---|---|---|
+| 当前进程共享 | `createProcessDrawingStorage(map?)` | 进程内 `Map`；多个图表实例注入同一 map 即可共享，读写都深拷贝 |
+| 本地缓存 | `createLocalCacheDrawingStorage(store, prefix?)` | `StorageLike` 由调用方注入（`localStorage` / `sessionStorage` / 自实现），JSON 序列化、坏数据返回 null；模块本身不触碰全局对象，SSR 安全 |
+| 接口逻辑持久化 | `createRemoteDrawingStorage(io)` | 委托调用方 `load / save / remove`，同步或 `Promise` 均可 |
+
+分区键 `drawingStoreKey({ symbol, mode, scope })` 按标的 + 分时/K 线 + 可选作用域隔离（如账户、工作区、周期）。
+
+```js
+import { createLocalCacheDrawingStorage } from '@lfire/stock-chart/pure';
+
+chart.setDrawingStorage(createLocalCacheDrawingStorage(window.localStorage), {
+  autoSave: true,   // 数据变更自动写入，默认 false
+  autoLoad: true,   // 切换模式 / 标的时按分区自动加载，默认 false
+  scope: 'account-a',
+});
+chart.getDrawingStorage();   // 'memory' | 'process' | 'local' | 'remote' …
+```
+
+打开后：每次画线变更自动保存；切换图表模式或标的时按分区加载，异步结果会校验分区键，过期则丢弃；存储失败静默降级，不影响画线主流程。也可以不注入适配器，继续用 `getDrawings() / setDrawings()` 自行持久化。**当前版本不注入任何适配器，也不会写任何外部存储。**
+
+### 持久化扩展（当前未启用）
+
+组件只依赖 `DrawingStorage` 接口，默认使用 `createMemoryDrawingStorage()`：仅当前实例内存，不产生任何外部存储副作用。已为以下场景预留适配器骨架，**由接入方显式注入并打开开关才会生效**：
+
+| 场景 | 适配器 | 行为 |
+|---|---|---|
+| 当前进程共享 | `createProcessDrawingStorage(map?)` | 进程内 `Map`；多个图表实例注入同一 map 即可共享，读写都深拷贝 |
+| 本地缓存 | `createLocalCacheDrawingStorage(store, prefix?)` | `StorageLike` 由调用方注入（`localStorage` / `sessionStorage` / 自实现），JSON 序列化、坏数据返回 null；模块本身不触碰全局对象，SSR 安全 |
+| 接口逻辑持久化 | `createRemoteDrawingStorage(io)` | 委托调用方 `load / save / remove`，同步或 `Promise` 均可 |
+
+分区键 `drawingStoreKey({ symbol, mode, scope })` 按标的 + 分时/K 线 + 可选作用域隔离（如账户、工作区、周期）。
+
+```js
+import { createLocalCacheDrawingStorage } from '@lfire/stock-chart/pure';
+
+chart.setDrawingStorage(createLocalCacheDrawingStorage(window.localStorage), {
+  autoSave: true,   // 数据变更自动写入，默认 false
+  autoLoad: true,   // 切换模式 / 标的时按分区自动加载，默认 false
+  scope: 'account-a',
+});
+chart.getDrawingStorage();   // 'memory' | 'process' | 'local' | 'remote' …
+```
+
+打开后：每次画线变更自动保存；切换图表模式或标的时按分区加载，异步结果会校验分区键，过期则丢弃；存储失败静默降级，不影响画线主流程。也可以不注入适配器，继续用 `getDrawings() / setDrawings()` 自行持久化。**当前版本不注入任何适配器，也不会写任何外部存储。**
+
+> 复用设计：工具元数据带 `supportedModes`，面板用 `toolsForMode(mode)` 过滤；K 线复用分时的数据模型与浮层，只增加坐标 / 吸附的模式分支与 K 线专属的 `findSupportResistance` 算法。
 
 ---
 

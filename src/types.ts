@@ -251,7 +251,8 @@ export interface RangeSelectionDetail {
 }
 
 /** 画线工具（本轮仅分时；supportedModes 为后续 K 线预留） */
-export type DrawingTool = 'line' | 'hline' | 'segment' | 'ray' | 'arrow' | 'vline' | 'parallel' | 'channel' | 'fib';
+export type DrawingTool = 'line' | 'hline' | 'segment' | 'ray' | 'arrow' | 'vline' | 'parallel'
+  | 'channel' | 'fib' | 'support' | 'rect' | 'circle';
 
 /** 画线锚点：tradeDate + time 为稳定键，index 为当前序列的绘制缓存 */
 export interface DrawingAnchor {
@@ -259,6 +260,8 @@ export interface DrawingAnchor {
   time: string;
   index: number;
   price: number;
+  /** 智能撑压的水平线标注（压力位 / 支撑位） */
+  label?: string;
 }
 
 /** 线型：实线 / 虚线 / 点线（作用于单条画线） */
@@ -298,8 +301,12 @@ export interface DrawingState {
   selected: Drawing | null;
   canUndo: boolean;
   canRedo: boolean;
-  /** 当前视图是否允许画线（分时单日、未关闭） */
+  /** 当前视图是否允许画线（分时单日 / K 线，未关闭） */
   enabled: boolean;
+  /** 当前图表模式，面板据此过滤可用工具 */
+  mode: ChartMode;
+  /** 当前注入的存储适配器标识（默认 memory，仅内存） */
+  storageKind: string;
 }
 
 export interface HeadMetric {

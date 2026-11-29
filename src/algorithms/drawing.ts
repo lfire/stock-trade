@@ -37,7 +37,7 @@ export interface DrawGeometry {
 export interface DrawingToolMeta {
   id: DrawingTool;
   label: string;
-  group: 'trend' | 'smart';
+  group: 'trend' | 'smart' | 'other';
   /** 完成一条线需要的点击次数 */
   points: number;
   supportedModes: readonly ChartMode[];
@@ -45,21 +45,43 @@ export interface DrawingToolMeta {
 }
 
 /** 工具清单（顺序 = 面板展示顺序）。几何类 / 智能撑压 / 数字标注本轮不做。 */
+const BOTH: readonly ChartMode[] = Object.freeze(['intraday', 'candle']);
 export const DRAWING_TOOLS: readonly DrawingToolMeta[] = Object.freeze([
-  { id: 'line', label: '直线', group: 'trend', points: 2, supportedModes: ['intraday'], hint: '两点确定直线，向两端延长' },
-  { id: 'ray', label: '射线', group: 'trend', points: 2, supportedModes: ['intraday'], hint: '两点确定方向，从起点向右延长' },
-  { id: 'segment', label: '线段', group: 'trend', points: 2, supportedModes: ['intraday'], hint: '两点之间的线段，不延长' },
-  { id: 'arrow', label: '箭头', group: 'trend', points: 2, supportedModes: ['intraday'], hint: '两点方向 + 箭头' },
-  { id: 'hline', label: '水平线', group: 'trend', points: 1, supportedModes: ['intraday'], hint: '一点画贯穿水平线，可吸附昨收 / 均价 / 当日高低' },
-  { id: 'vline', label: '垂直线', group: 'trend', points: 1, supportedModes: ['intraday'], hint: '一点画贯穿垂直线，吸附分钟时间' },
-  { id: 'parallel', label: '平行线', group: 'trend', points: 3, supportedModes: ['intraday'], hint: '两点定基准，第三点定平行位置' },
-  { id: 'channel', label: '通道线', group: 'trend', points: 3, supportedModes: ['intraday'], hint: '两点定基准，第三点定通道另一边界' },
-  { id: 'fib', label: '黄金分割', group: 'smart', points: 2, supportedModes: ['intraday'], hint: '两点定当日波段，画 7 条比例线' },
+  { id: 'line', label: '直线', group: 'trend', points: 2, supportedModes: BOTH, hint: '两点确定直线，向两端延长' },
+  { id: 'ray', label: '射线', group: 'trend', points: 2, supportedModes: BOTH, hint: '两点确定方向，从起点向右延长' },
+  { id: 'segment', label: '线段', group: 'trend', points: 2, supportedModes: BOTH, hint: '两点之间的线段，不延长' },
+  { id: 'arrow', label: '箭头', group: 'trend', points: 2, supportedModes: BOTH, hint: '两点方向 + 箭头' },
+  { id: 'hline', label: '水平线', group: 'trend', points: 1, supportedModes: BOTH, hint: '一点画贯穿水平线，吸附昨收 / 当日高低（K 线吸附 OHLC）' },
+  { id: 'vline', label: '垂直线', group: 'trend', points: 1, supportedModes: BOTH, hint: '一点画贯穿垂直线' },
+  { id: 'parallel', label: '平行线', group: 'trend', points: 3, supportedModes: BOTH, hint: '两点定基准，第三点定平行位置' },
+  { id: 'channel', label: '通道线', group: 'trend', points: 3, supportedModes: BOTH, hint: '两点定基准，第三点定通道另一边界' },
+  { id: 'fib', label: '黄金分割', group: 'smart', points: 2, supportedModes: BOTH, hint: '两点定波段，画 7 条比例线' },
+  // 智能撑压只在 K 线：点击后自动识别近期压力位 / 支撑位，生成可拖动的水平线
+  { id: 'support', label: '智能撑压', group: 'smart', points: 1, supportedModes: ['candle'], hint: '自动识别近期压力位 / 支撑位，生成可拖动水平线' },
+  // 其他：两点定外接框的几何图形，分时 / K 线共用
+  { id: 'rect', label: '矩形', group: 'other', points: 2, supportedModes: BOTH, hint: '两点定外接矩形' },
+  { id: 'circle', label: '圆形', group: 'other', points: 2, supportedModes: BOTH, hint: '两点定外接框画圆 / 椭圆' },
 ]);
 
 export const DRAWING_TOOL_MAP: Readonly<Record<DrawingTool, DrawingToolMeta>> = Object.freeze(
   Object.fromEntries(DRAWING_TOOLS.map((t) => [t.id, t])) as Record<DrawingTool, DrawingToolMeta>,
 );
+
+/** 可选线条颜色：面板色块、新建线默认循环色共用这一份（8 色） */
+export interface DrawingColor { value: string; label: string }
+export const DRAWING_COLORS: readonly DrawingColor[] = Object.freeze([
+  { value: '#1B5FBF', label: '蓝色' },
+  { value: '#E24B4A', label: '红色' },
+  { value: '#1D9E75', label: '绿色' },
+  { value: '#F0A020', label: '橙色' },
+  { value: '#7C5CDB', label: '紫色' },
+  { value: '#1F2329', label: '深色' },
+  { value: '#00A8C6', label: '青色' },
+  { value: '#D24B8F', label: '玫红' },
+]);
+
+/** 新建画线的默认线宽：细线（与属性浮动条「细」档一致） */
+export const DEFAULT_DRAWING_WIDTH = 1.2;
 
 /** 当前模式可用的工具（面板按模式过滤，后续 K 线只需放开 supportedModes） */
 export function toolsForMode(mode: ChartMode): readonly DrawingToolMeta[] {
@@ -68,7 +90,8 @@ export function toolsForMode(mode: ChartMode): readonly DrawingToolMeta[] {
 
 /** 黄金分割比例（含起止 0 / 1） */
 export const FIB_RATIOS: readonly number[] = Object.freeze([0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]);
-const FIB_STRONG = new Set([0, 0.382, 0.618, 1]);
+/** 黄金分割：只有最上（0）与最下（1）两条边界为实线，中间比例线全部虚线 */
+const FIB_BOUNDARY = new Set([0, 1]);
 
 const EPS = 1e-6;
 
@@ -143,6 +166,7 @@ export function drawingGeometry(
   pts: readonly DrawPoint[],
   rect: DrawRect,
   priceAtY?: (y: number) => number,
+  levelLabels?: readonly (string | undefined)[],
 ): DrawGeometry {
   const empty: DrawGeometry = { segments: [], labels: [], handles: [...pts] };
   if (!pts.length) return empty;
@@ -192,15 +216,46 @@ export function drawingGeometry(
       }
       break;
     }
+    case 'rect': {
+      const x1 = Math.min(p0.x, pts[1].x), x2 = Math.max(p0.x, pts[1].x);
+      const y1 = Math.min(p0.y, pts[1].y), y2 = Math.max(p0.y, pts[1].y);
+      const corners: DrawPoint[] = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
+      for (let i = 0; i < 4; i += 1) segs.push({ a: corners[i], b: corners[(i + 1) % 4] });
+      break;
+    }
+    case 'circle': {
+      // 用折线近似闭合椭圆：复用线段渲染，线型 / 光晕 / 命中区 / 手柄全部自动生效
+      const cx = (p0.x + pts[1].x) / 2, cy = (p0.y + pts[1].y) / 2;
+      const rx = Math.abs(pts[1].x - p0.x) / 2, ry = Math.abs(pts[1].y - p0.y) / 2;
+      if (rx < EPS || ry < EPS) break;
+      const N = 36;
+      const ring: DrawPoint[] = Array.from({ length: N }, (_, i) => ({
+        x: cx + rx * Math.cos((2 * Math.PI * i) / N),
+        y: cy + ry * Math.sin((2 * Math.PI * i) / N),
+      }));
+      for (let i = 0; i < N; i += 1) segs.push({ a: ring[i], b: ring[(i + 1) % N] });
+      break;
+    }
+    case 'support': {
+      // 每个锚点一条水平线；标签来自锚点的「压力位 / 支撑位」标记
+      pts.forEach((q, i) => {
+        segs.push({ a: { x: rect.x, y: q.y }, b: { x: rect.x + rect.w, y: q.y } });
+        const price = priceAtY ? fmt(priceAtY(q.y)) : '';
+        const prefix = levelLabels?.[i] ?? '';
+        labels.push({ x: rect.x + 4, y: q.y - 4, text: prefix ? `${prefix} ${price}` : price });
+      });
+      break;
+    }
     case 'fib': {
       const hiY = Math.min(p0.y, pts[1].y);
       const loY = Math.max(p0.y, pts[1].y);
       for (const ratio of FIB_RATIOS) {
         const y = hiY + (loY - hiY) * ratio;
-        segs.push({ a: { x: rect.x, y }, b: { x: rect.x + rect.w, y }, kind: FIB_STRONG.has(ratio) ? 'solid' : 'dashed' });
+        const boundary = FIB_BOUNDARY.has(ratio);
+        segs.push({ a: { x: rect.x, y }, b: { x: rect.x + rect.w, y }, kind: boundary ? 'solid' : 'dashed' });
         if (priceAtY) labels.push({
           x: rect.x + rect.w - 4, y: y - 3, text: `${ratio.toFixed(3)} · ${fmt(priceAtY(y))}`,
-          muted: !FIB_STRONG.has(ratio),
+          muted: !boundary,
         });
       }
       break;

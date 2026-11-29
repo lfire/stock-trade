@@ -58,7 +58,7 @@ const defaultMA = (palette = PALETTE) => [
 ];
 
 /** 竞价段 overlay：标题 / 时间轴 / 成交量纵轴刻度 / hover 浮层与时间高亮 */
-function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig) {
+function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string {
   const { r, pts, title, ticks, hover, hoverTitle, basePrice, pctLabel, phaseOf, floatLeft,
     compact } = cfg;
   // 竞价段不再显示「集合竞价」标题条；窄段（尾盘竞价）同样不显示，避免与右坐标栏挤压
@@ -67,7 +67,8 @@ function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: S
   ticks.forEach((t: Tick) => parts.push(span(t.x, r.y + r.h - 16, t.text, PALETTE.textMuted)));   // 与主图时间轴同一基线
 
   // 竞价量柱与第一个成交量副图共用全局左坐标栏刻度，这里不再单独标数字刻度
-  if (hover == null || !pts[hover]) return;
+  if (hover == null || !pts[hover]) return '';
+  const popup: string[] = [];
   const p = pts[hover];
   const pct = ((p.virtualPrice - basePrice) / basePrice) * 100;
   // 固定宽度 + 分区卡片：标题/状态胶囊、主价格区、两列对齐的指标区；色点代替「（红）」文字
@@ -80,7 +81,7 @@ function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: S
   const bx = Math.round(floatLeft ? r.x - 236 : r.x + r.w + 8), by = Math.round(r.y + 34);
   const pctColor = pct >= 0 ? 'var(--sw-up,#E24B4A)' : 'var(--sw-down,#1D9E75)';
   const num = 'font-variant-numeric:tabular-nums';
-  parts.push(`<div style="position:absolute;left:${bx}px;top:${by}px;width:232px;box-sizing:border-box;background:var(--sw-bg,#fff);border:1px solid var(--sw-line,#DDE2E8);border-radius:8px;padding:10px 12px;pointer-events:none;box-shadow:0 6px 18px rgba(31,35,41,.10);font:11px/1.5 system-ui,-apple-system,sans-serif;color:var(--sw-text,#1F2329)">`
+  popup.push(`<div style="position:absolute;left:${bx}px;top:${by}px;width:232px;box-sizing:border-box;background:var(--sw-bg,#fff);border:1px solid var(--sw-line,#DDE2E8);border-radius:8px;padding:10px 12px;pointer-events:none;box-shadow:0 6px 18px rgba(31,35,41,.10);font:11px/1.5 system-ui,-apple-system,sans-serif;color:var(--sw-text,#1F2329)">`
     + `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:12px;font-weight:500">${hoverTitle} <span style="color:var(--sw-muted,#6B7280);font-weight:400;${num}">${p.time}</span></span>`
     + `<span style="flex:0 0 auto;font-size:10px;padding:1px 6px;border-radius:4px;background:${phaseBg};color:${phaseColor}">${phaseText}</span></div>`
     + `<div style="font-size:10px;color:var(--sw-muted,#9AA3AF);margin-top:2px">示意撮合 · 9:15–9:24 虚拟量历史不留存</div>`
@@ -92,7 +93,8 @@ function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: S
     + `<span style="color:var(--sw-muted,#6B7280)">未匹配量</span><b style="text-align:right;font-weight:500;${num}">${p.unmatchedQty.toLocaleString('zh-CN')} 手</b>`
     + `<span style="color:var(--sw-muted,#6B7280)">挂单方向</span><span style="text-align:right"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${side.color};margin-right:5px"></i>${side.text}</span></div></div>`);
   const hx = r.x + ((hover + 0.5) / pts.length) * r.w;
-  parts.push(`<span style="position:absolute;left:${Math.round(hx - 23)}px;top:${Math.round(r.y + r.h - 14)}px;background:var(--sw-text,#1F2329);color:var(--sw-bg,#fff);padding:1px 4px;border-radius:3px;font:10px/1.3 system-ui,-apple-system,sans-serif;pointer-events:none">${p.time}</span>`);
+  popup.push(`<span style="position:absolute;left:${Math.round(hx - 23)}px;top:${Math.round(r.y + r.h - 14)}px;background:var(--sw-text,#1F2329);color:var(--sw-bg,#fff);padding:1px 4px;border-radius:3px;font:10px/1.3 system-ui,-apple-system,sans-serif;pointer-events:none">${p.time}</span>`);
+  return popup.join('');
 }
 
 export class ChartContext {
@@ -747,6 +749,7 @@ export class ChartContext {
     const span: SpanFn = (x, y, text, color, bar, align) =>
       `<span style="position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;color:${color};font:11px/1.4 system-ui,-apple-system,sans-serif;white-space:nowrap;pointer-events:none;${align === 'right' ? 'transform:translateX(-100%);' : ''}${bar ? 'background:var(--sw-panel,#FAFBFC);border-bottom:1px solid var(--sw-line,#ECEEF1);padding:1px 6px;border-radius:2px;' : ''}">${text}</span>`;
     const parts: string[] = [];
+    const popups: string[] = [];
     for (const p of panes) {
       if (typeof p.overlayText !== 'function') continue;
       for (const t of p.overlayText!(this) || []) parts.push(span(t.x, t.y, t.text, t.color, t.bg, t.align));
@@ -754,7 +757,7 @@ export class ChartContext {
 
     if (this.auctionPriceRect && this.auctionVolumeRect && this.openAuction.length) {
       const r = this.auctionPriceRect, v = this.auctionVolumeRect;
-      segmentOverlay(this, parts, span, {
+      popups.push(segmentOverlay(this, parts, span, {
         r, v, pts: this.openAuction, title: '',   // 竞价段顶部不再显示「集合竞价」标题
         // 9:25 去掉：与主图 9:30 起点标签相邻会重叠，时间轴在 9:30 处接续
         ticks: [
@@ -763,18 +766,18 @@ export class ChartContext {
         hover: this.auctionHover, hoverTitle: '竞价', floatLeft: false,
         basePrice: this.dataset!.manifest.preClose, pctLabel: '较昨收',
         phaseOf: (p: AuctionPoint) => (Number(p.time.slice(3, 5)) <= 19 ? '可撤单时段' : '不可撤单时段'),
-      });
+      }));
     }
     if (this.closingPriceRect && this.closingVolumeRect && this.closeAuction.length) {
       const r = this.closingPriceRect, v = this.closingVolumeRect;
-      segmentOverlay(this, parts, span, {
+      popups.push(segmentOverlay(this, parts, span, {
         r, v, pts: this.closeAuction, title: '尾盘竞价',
         compact: true,   // 窄段不显示标题 / 数字刻度，避免与坐标栏挤压
         ticks: [],   // 收盘 15:00 由主图时间轴右端统一标注，避免与右侧百分比刻度挤压
         hover: this.closingHover, hoverTitle: '尾盘竞价', floatLeft: true,
         basePrice: this.closeAuction[0].virtualPrice, pctLabel: '较14:57',
         phaseOf: () => '不可撤单时段',
-      });
+      }));
     }
     // ---- 十字光标坐标轴定位标签：以鼠标精确位置为中心，主图与副图都覆盖 ----
     const pt = this.pointer;
@@ -821,6 +824,9 @@ export class ChartContext {
       }
     }
     this.overlay.innerHTML = parts.join('');
+    // 竞价 hover 卡片单独写入顶层容器，层级高于画线层与画线面板，不会被画线穿过
+    const top = this.host.hoverTop;
+    if (top) top.innerHTML = popups.join('');
   }
 
   destroy() {

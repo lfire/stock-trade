@@ -20,6 +20,7 @@ import { shortNum } from '../algorithms/format';
 import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
 import { DrawingLayer, DRAWING_CSS } from './drawing-layer';
 import type { Drawing, DrawingPatch, DrawingState, DrawingTool } from '../types';
+import type { DrawingStorage, DrawingStorageOptions } from '../algorithms/drawing-storage';
 import type { RangeSelectionDetail } from './range-selection';
 
 interface DefaultMAItem { idx: number; key: string; explicit: boolean; }
@@ -73,6 +74,7 @@ export class StockChart extends BaseElement {
   declare ctx: ChartContext | null;
   declare canvas: HTMLCanvasElement | null;
   declare overlay: HTMLDivElement | null;
+  declare hoverTop: HTMLDivElement | null;
   declare ro: ResizeObserver | null;
   declare _abort: AbortController | null;
   declare _sideMo: MutationObserver | null;
@@ -107,6 +109,7 @@ export class StockChart extends BaseElement {
     this.ctx = null;
     this.canvas = null;
     this.overlay = null;
+    this.hoverTop = null;
     this.ro = null;
     this._abort = null;          // 每次连接一组 AbortController，断开时统一撤销所有监听
     this._sideMo = null;         // 侧栏底部条 hidden 变化时重算 4 条行均分
@@ -137,10 +140,15 @@ export class StockChart extends BaseElement {
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;cursor:crosshair;z-index:1';
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2';
+    // 竞价 hover 弹层专用顶层容器：必须高于画线层（6）与画线面板（8），否则弹层会被画线穿过
+    const hoverTop = document.createElement('div');
+    hoverTop.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:12';
     this.canvas = canvas;
     this.overlay = overlay;
+    this.hoverTop = hoverTop;
     this.prepend(overlay);
     this.prepend(canvas);
+    this.appendChild(hoverTop);
 
     // 右侧 DOM 侧栏：内含模板提供的 <depth-book> 与挂入的明细卡片，重连时复用不销毁
     if (!this.sideSlot) {
@@ -272,12 +280,13 @@ export class StockChart extends BaseElement {
     this.ctx = null;
     // 只移除每次连接都会重建的节点；sideSlot / statsEl / tradeHost / depthEl 保留，
     // 因为其中含模板提供的 <depth-book> 与挂入的明细卡片，销毁会丢内容。
-    for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars]) el?.remove();
+    for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars, this.hoverTop]) el?.remove();
     this.rangeLayer?.destroy();
     this.rangeLayer = null;
     this.drawingLayer?.destroy();
     this.drawingLayer = null;
     this.canvas = this.overlay = this.barsStyle = this.paneBars = null;
+    this.hoverTop = null;
   }
 
   attributeChangedCallback(name: string, oldV: string | null, newV: string | null) {
@@ -819,6 +828,14 @@ export class StockChart extends BaseElement {
   setDrawingEditable(on: boolean) { this.drawingLayer?.setEditable(on); }
   /** 改当前编辑中画线的颜色 / 线型 / 线宽 / 锁定（进入撤销栈） */
   updateSelectedDrawing(patch: DrawingPatch) { this.drawingLayer?.updateSelected(patch); }
+  /**
+   * 持久化扩展点：注入存储适配器（进程内 / 本地缓存 / 接口逻辑）。
+   * 默认不注入，autoSave / autoLoad 默认 false —— 当前只使用内存态、不写任何外部存储。
+   */
+  setDrawingStorage(storage: DrawingStorage | null, opts?: DrawingStorageOptions) {
+    this.drawingLayer?.setStorage(storage, opts);
+  }
+  getDrawingStorage(): string { return this.drawingLayer?.getStorageKind() ?? 'memory'; }
   /** 画线层完整状态（工具 / 最近使用 / 各开关 / 撤销可用性 / 当前视图是否可用） */
   getDrawingState(): DrawingState | null { return this.drawingLayer?.getState() ?? null; }
   getComputeMode() { return this.ctx?.compute.mode || 'none'; }

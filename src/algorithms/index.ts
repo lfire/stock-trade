@@ -35,6 +35,8 @@ export * from './big-orders';
 export * from './big-trade-flow';
 export * from './range-stats';
 export * from './drawing';
+export * from './drawing-support';
+export * from './drawing-storage';
 export * from './depth-snapshot';
 export * from './order-book';
 export * from './depth-scenarios';
@@ -150,6 +152,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   'drawing': {
     id: 'drawing', concept: '画线（工具元数据 / 几何生成 / 价格吸附 / 撤销重做）',
     inputs: '锚点像素坐标、绘图区矩形、价格↔像素映射、吸附候选', outputs: 'DrawGeometry / 吸附结果 / 历史栈',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'drawing-support': {
+    id: 'drawing-support', concept: '智能撑压（K 线局部极值聚类 / 压力位与支撑位识别）',
+    inputs: '近期 K 线高低点', outputs: 'SupportResistance',
     sharedBy: ['runtime'], pure: true,
   },
   'range-stats': {

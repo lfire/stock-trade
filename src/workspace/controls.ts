@@ -22,7 +22,7 @@ import { resolveWorkspaceTheme } from './theme';
 import { PALETTE, type ChartMode, type DepthUnit, type MAConfig } from '../types';
 import { PERIODS } from '../core/bar-aggregator';
 import { CHART_EVENTS } from '../events';
-import { DRAWING_TOOLS, DRAWING_TOOL_MAP } from '../algorithms/drawing';
+import { DRAWING_TOOL_MAP, toolsForMode, DRAWING_COLORS } from '../algorithms/drawing';
 import type { DrawingDash, DrawingPatch, DrawingState, DrawingTool } from '../types';
 import { el, moduleOn } from './context-utils';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
@@ -173,7 +173,8 @@ export function syncControls(ctx: WorkspaceContext): void {
   if (selDepthUnit) selDepthUnit.value = config.depthUnit === 'amount' ? 'amount' : 'volume';
 
   // 分时画线：仅当日单日、覆盖视图关闭时可用；模式 / 天数 / 覆盖变化自动收起面板并退出工具
-  const drawOk = intraday && !cover && config.intradayDays === 1;
+  const drawOk = !cover && (config.mode === 'candle' || (intraday && config.intradayDays === 1));
+  renderDrawTools(ctx, config.mode);
   if (!drawOk) setDrawUi(ctx, false);
   syncDrawButton(ctx);
 
@@ -218,7 +219,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('btn-chips', moduleOn(ctx, 'chip') && !cover);
   show('btn-ma', !cover);
   show('btn-range', !cover);
-  show('btn-drawing', config.mode === 'intraday' && config.intradayDays === 1 && !cover);
+  show('btn-drawing', (config.mode === 'candle' || (config.mode === 'intraday' && config.intradayDays === 1)) && !cover);
   show('lbl-historical-intraday', !!el(ctx, 'sel-historical-intraday'));
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
@@ -625,6 +626,24 @@ function syncDrawButton(ctx: WorkspaceContext): void {
   if (btn) btn.classList.toggle('active', !!ui && !ui.hidden);
 }
 
+/** 工具按钮 HTML：分时 / K 线共用同一面板，只按 supportedModes 过滤 */
+const drawToolButton = (tool: DrawingTool): string =>
+  `<button type="button" data-tool="${tool}" title="${DRAWING_TOOL_MAP[tool].hint}">${DRAWING_TOOL_MAP[tool].label}</button>`;
+const drawToolsMode = new WeakMap<HTMLElement, string>();
+
+function renderDrawTools(ctx: WorkspaceContext, mode: 'candle' | 'intraday'): void {
+  if (drawToolsMode.get(ctx.root) === mode) return;
+  drawToolsMode.set(ctx.root, mode);
+  const tools = toolsForMode(mode);
+  const trend = el(ctx, 'draw-trend');
+  const smart = el(ctx, 'draw-smart');
+  if (trend) trend.innerHTML = tools.filter((t) => t.group === 'trend').map((t) => drawToolButton(t.id)).join('');
+  if (smart) smart.innerHTML = tools.filter((t) => t.group === 'smart').map((t) => drawToolButton(t.id)).join('');
+  const other = el(ctx, 'draw-other');
+  if (other) other.innerHTML = tools.filter((t) => t.group === 'other').map((t) => drawToolButton(t.id)).join('');
+  if (other) other.innerHTML = tools.filter((t) => t.group === 'other').map((t) => drawToolButton(t.id)).join('');
+}
+
 /** 画线面板开关：同时切换编辑态（关闭后已画好的线只读）与工具栏按钮态 */
 function setDrawUi(ctx: WorkspaceContext, open: boolean): void {
   const ui = el(ctx, 'draw-ui');
@@ -671,13 +690,12 @@ function bindDrawingTools(ctx: WorkspaceContext, signal: AbortSignal): void {
   };
   position();
   ctx.chart.addEventListener(CHART_EVENTS.LAYOUT_CHANGE, position, { signal });
-  const button = (t: DrawingTool): string =>
-    `<button type="button" data-tool="${t}" title="${DRAWING_TOOL_MAP[t].hint}">${DRAWING_TOOL_MAP[t].label}</button>`;
-  const trend = el(ctx, 'draw-trend');
-  const smart = el(ctx, 'draw-smart');
   const recent = el(ctx, 'draw-recent');
-  if (trend) trend.innerHTML = DRAWING_TOOLS.filter((t) => t.group === 'trend').map((t) => button(t.id)).join('');
-  if (smart) smart.innerHTML = DRAWING_TOOLS.filter((t) => t.group === 'smart').map((t) => button(t.id)).join('');
+  renderDrawTools(ctx, ctx.config().mode);
+  // 色块与新建线默认颜色共用 DRAWING_COLORS，避免两处清单不同步
+  const colors = el(ctx, 'draw-colors');
+  if (colors) colors.innerHTML = DRAWING_COLORS.map((c) =>
+    `<button type="button" data-color="${c.value}" style="--c:${c.value}" title="${c.label}"></button>`).join('');
 
   const bind = (id: string, fn: () => void): void => {
     const node = el<HTMLButtonElement>(ctx, id);
@@ -729,7 +747,10 @@ function bindDrawingTools(ctx: WorkspaceContext, signal: AbortSignal): void {
     ui.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tool === st.tool);
     });
-    if (recent) recent.innerHTML = st.recent.map(button).join('');
+    renderDrawTools(ctx, st.mode);
+    if (recent) recent.innerHTML = st.recent
+      .filter((t) => DRAWING_TOOL_MAP[t]?.supportedModes.includes(st.mode))
+      .map(drawToolButton).join('');
     const flag = (id: string, on: boolean): void => {
       const b = el(ctx, id);
       if (b) b.classList.toggle('active', on);

@@ -19,7 +19,11 @@ export type { HistoricalIntradaySeries } from './types';
 export type { DepthSideRatio } from './algorithms/depth-ratio';
 export type { OrderRun, MatchedTrade, OrderNoSide } from './algorithms/trade-order-runs';
 export type { RangeStats, RangeStatsOptions } from './algorithms/range-stats';
-export type { DrawPoint, DrawRect, DrawSegment, DrawLabel, DrawGeometry, DrawingToolMeta } from './algorithms/drawing';
+export type { DrawPoint, DrawRect, DrawSegment, DrawLabel, DrawGeometry, DrawingToolMeta,
+  DrawingColor } from './algorithms/drawing';
+export type { SupportResistance, SupportResistanceOptions } from './algorithms/drawing-support';
+export type { DrawingStoreKey, DrawingStorage, DrawingStorageOptions, StorageLike,
+  DrawingRemoteIO, MaybePromise } from './algorithms/drawing-storage';
 export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSummary } from './algorithms/big-orders';
 export {
   elapsedMarketMinutes, intradayBucket,
@@ -38,6 +42,9 @@ export {
   aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
   computeRangeStats,
   DRAWING_TOOLS, DRAWING_TOOL_MAP, toolsForMode, FIB_RATIOS, drawingGeometry, snapPrice, anchorKey, DrawingHistory,
+  findSupportResistance, DRAWING_COLORS, DEFAULT_DRAWING_WIDTH,
+  drawingStoreKey, createMemoryDrawingStorage, createProcessDrawingStorage,
+  createLocalCacheDrawingStorage, createRemoteDrawingStorage,
   BIG_TRADE_AMOUNT, bigTradeContribution, pendingVolumeByMinute, deriveHistoricalOrderFlow, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from './algorithms/index';
 

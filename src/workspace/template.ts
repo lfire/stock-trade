@@ -1821,8 +1821,8 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .bo-handle em:empty { display: none; }
 
-/* @module:base */
-      /* 分时画线：右侧工具面板 + 竖排快捷栏 + 底部浮动条；容器不拦截指针，仅子控件可点 */
+/* @module:drawingUi */
+      /* 分时 / K 线画线：右侧工具面板 + 竖排快捷栏 + 底部浮动条；容器不拦截指针，仅子控件可点 */
       .draw-ui { position:absolute; inset:0; pointer-events:none; z-index:8; }
       .draw-ui[hidden] { display:none; }
       .draw-ui > * { pointer-events:auto; }
@@ -2012,10 +2012,14 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                     竞价：开
                   </button></span
                 >
-                <span class="sep"></span>
-                <button id="btn-drawing" title="分时画线：直线 / 水平线 / 线段 / 射线 / 箭头 / 垂直线 / 平行线 / 通道线 / 黄金分割">画线</button>
               </span>
 `, owners: ['price-intraday'] },
+  // 画线按钮独立成组：分时与 K 线都要可见，不能被 #intraday-only 连带隐藏
+  { id: 'drawing-tools', text: `              <span class="tool-group" id="drawing-only">
+                <span class="sep"></span>
+                <button id="btn-drawing" title="画线：直线 / 水平线 / 线段 / 射线 / 箭头 / 垂直线 / 平行线 / 通道线 / 黄金分割（K 线另有智能撑压）">画线</button>
+              </span>
+`, owners: ['toolbar'] },
   { id: 'candle-tools', text: `              <!-- K 线专属：周期 / 筹码峰 / 均线设置 -->
               <span class="tool-group" id="candle-only" hidden>
                 <label id="lbl-period" style="color: var(--sw-muted, #6B7280)">周期</label>
@@ -2140,6 +2144,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           <div class="draw-group"><h4>最近使用</h4><div class="draw-items" id="draw-recent"></div></div>
           <div class="draw-group"><h4>智能画线</h4><div class="draw-items" id="draw-smart"></div></div>
           <div class="draw-group"><h4>趋势线</h4><div class="draw-items" id="draw-trend"></div></div>
+          <div class="draw-group"><h4>其他</h4><div class="draw-items" id="draw-other"></div></div>
+          <div class="draw-group"><h4>其他</h4><div class="draw-items" id="draw-other"></div></div>
         </div>
         <div class="draw-side">
           <button type="button" id="draw-continuous" title="连续画线：画完一条后保持工具">连续</button>
@@ -2155,14 +2161,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           <button type="button" id="draw-undo" title="撤销（Ctrl+Z）">撤销</button>
           <button type="button" id="draw-redo" title="重做（Ctrl+Y）">重做</button>
           <span class="draw-dock-sep"></span>
-          <span class="draw-colors" id="draw-colors">
-            <button type="button" data-color="#1B5FBF" style="--c:#1B5FBF" title="蓝色"></button>
-            <button type="button" data-color="#E24B4A" style="--c:#E24B4A" title="红色"></button>
-            <button type="button" data-color="#1D9E75" style="--c:#1D9E75" title="绿色"></button>
-            <button type="button" data-color="#F0A020" style="--c:#F0A020" title="橙色"></button>
-            <button type="button" data-color="#7C5CDB" style="--c:#7C5CDB" title="紫色"></button>
-            <button type="button" data-color="#1F2329" style="--c:#1F2329" title="深色"></button>
-          </span>
+          <!-- 色块由 controls 按 DRAWING_COLORS 单一真源动态渲染 -->
+          <span class="draw-colors" id="draw-colors"></span>
           <span class="draw-styles">
             <button type="button" data-dash="solid" title="实线">实线</button>
             <button type="button" data-dash="dashed" title="虚线">虚线</button>
