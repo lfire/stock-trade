@@ -117,6 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           V=$(node -p "require('./package.json').version")
+          PKG=$(node -p "require('./package.json').name")
 
           if [ "$DRY_RUN" = "true" ]; then
             echo "::notice::dry-run：仅校验打包，不发布"
@@ -124,10 +125,22 @@ jobs:
             exit 0
           fi
 
-          if npm view "@lfire/stock-chart@${V}" version >/dev/null 2>&1; then
-            echo "::error::@lfire/stock-chart@${V} 已存在于 npmjs.org，请先升级 package.json 版本"
+          # 稳健前置检查：只有 npm 明确返回「版本不存在（E404）」才允许发布。
+          # 网络 / 认证 / registry 其它错误一律终止，避免把查询失败误判成「可发布」而重复 PUT。
+          # 版本已存在时直接跳过并成功退出，使重复触发工作流保持幂等。
+          set +e
+          VIEW=$(npm view "${PKG}@${V}" version 2>&1)
+          RC=$?
+          set -e
+          if [ "$RC" -eq 0 ]; then
+            echo "::notice::${PKG}@${V} 已发布于 npmjs.org（${VIEW}），本次跳过，无需重复发布"
+            exit 0
+          fi
+          if ! grep -qiE 'E404|404 Not Found|not in this registry|Not found' <<< "$VIEW"; then
+            echo "::error::查询 npm 版本失败，无法确认是否可发布：${VIEW}"
             exit 1
           fi
+          echo "::notice::${PKG}@${V} 尚未发布，继续"
 
           if [ "$MODE" = "token" ]; then
             if [ -z "$NODE_AUTH_TOKEN" ]; then
@@ -141,5 +154,5 @@ jobs:
           fi
 
           npm publish --access public --provenance
-          npm view "@lfire/stock-chart@${V}" version
-          echo "::notice::@lfire/stock-chart@${V} 发布完成"
+          npm view "${PKG}@${V}" version
+          echo "::notice::${PKG}@${V} 发布完成"
