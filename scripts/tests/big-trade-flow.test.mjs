@@ -74,7 +74,8 @@ test('注册式副图 BIGNET：分时 zero-line、K 线 net-bar；核心文件�
   assert.equal(parseWorkspaceConfig(new URLSearchParams('panes=9')).subplotCount, 5, '上限 5');
   const tpl = src('src/workspace/template.ts');
   assert.ok(tpl.includes('id="pane-fourth" indicator="BIGNET" height="12" hidden') && tpl.includes('<option value="3" selected>3 个</option>'));
-  assert.ok(src('src/workspace/detail.ts').includes("cfg.subplotIndicators ?? ['VOL', 'AMOUNT', 'MACD', 'BIGNET', 'BUYSELL']"), '历史分时同样带大单净额副图');
+  assert.ok(src('src/workspace/detail.ts').includes('cfg.subplotIndicators ?? DEFAULT_WORKSPACE_CONFIG.subplotIndicators'),
+    '历史分时与主图共用同一份默认副图列表（含大单净额）');
 });
 
 test('总买总卖：每分钟盘口挂单快照（非成交量）；穿价挂单视为已成交离簿；收盘事件不计入；历史日各不相同', () => {

@@ -177,6 +177,11 @@ function bigNetSeries(ctx: ChartContext): SubplotSeries {
   return out;
 }
 
+/** 当前序列每个点的大单净额（K 线为每根净额、分时为当日累计；无逐笔数据处为 null），供区间统计等复用 */
+export function bigNetPerBar(ctx: ChartContext): Array<number | null> {
+  return bigNetSeries(ctx).values.map((v) => v.value);
+}
+
 /**
  * 大单净额：分时 / 历史分时为当日累计曲线（0 轴居中），K 线为每根的净额柱（正红向上、负绿向下）。
  * 大单 = 单笔成交额 ≥ 30 万元；净额 = 主动买入大单额 − 主动卖出大单额（见 algorithms/big-trade-flow）。

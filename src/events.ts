@@ -31,6 +31,7 @@ export const CHART_EVENTS = Object.freeze({
   VIEW_PANORAMA: 'view-panorama',
   TAPE_SCROLL: 'tape-scroll',
   HISTORICAL_INTRADAY_REQUEST: 'historical-intraday-request',
+  RANGE_CHANGE: 'range-change',
   WEBGL_CONTEXT_LOST: 'webglcontext-lost',
   WEBGL_CONTEXT_RESTORED: 'webglcontext-restored',
 });

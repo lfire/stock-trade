@@ -17,6 +17,8 @@ import { chipSnapshotAt } from './chip-pane';
 import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
 import { shortNum } from '../algorithms/format';
+import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
+import type { RangeSelectionDetail } from './range-selection';
 
 interface DefaultMAItem { idx: number; key: string; explicit: boolean; }
 interface DepthSlotElement extends HTMLElement {
@@ -33,7 +35,7 @@ interface IndicatorResult { values: IndicatorPoint[]; }
 
 const PANE_SELECTOR = 'price-pane, indicator-pane, chip-pane, auction-pane';
 /** 声明式 <ma-line> 未给 color 时依次取色板中的这三项，换主题时按同一组键刷新 */
-const MA_DEFAULT_KEYS = ['avg', 'chipLoss', 'limitDownBroken'];
+const MA_DEFAULT_KEYS = ['avg', 'chipLoss', 'maLong'];
 // shortNum 收口到 algorithms/format（与算法单元单一实现一致，签名/口径完全相同，直接替换）。
 // 副图信息栏样式随组件自带，脱离示例页也能正确渲染（选择器限定在 #pane-bars 内）
 const PANE_BARS_CSS = `
@@ -83,6 +85,7 @@ export class StockChart extends BaseElement {
   /** 当前盘口场景的全景盘口：与 dataset.depthFull（原始 L1 派生全景）分离，场景切换不污染原始数据 */
   declare scenarioPano: DepthBookSnapshot | null;
   declare paneBars: HTMLElement | null;
+  declare rangeLayer: RangeSelectionLayer | null;
   declare theme: string | null;
   /** 选中的历史分时交易日：仅作轻量状态记录，覆盖视图用独立实例承载，主图数据源不切换 */
   declare historicalIntradayDate: string | null;
@@ -115,6 +118,7 @@ export class StockChart extends BaseElement {
     this.detailData = null;
     this.scenarioPano = null;
     this.paneBars = null;
+    this.rangeLayer = null;
     this.theme = null;           // 当前主题名：'light' | 'dark' | 'custom'
     this.historicalIntradayDate = null;
   }
@@ -164,13 +168,15 @@ export class StockChart extends BaseElement {
     this._sideMo.observe(this.sideTradeEl!, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
     // 副图信息栏：组件内部创建并自渲染，页面不再持有或注入该 DOM
     const barsStyle = document.createElement('style');
-    barsStyle.textContent = PANE_BARS_CSS;
+    barsStyle.textContent = PANE_BARS_CSS + RANGE_CSS;
     this.appendChild(barsStyle);
     this.barsStyle = barsStyle;
     const paneBars = document.createElement('div');
     paneBars.id = 'pane-bars';
     this.appendChild(paneBars);
     this.paneBars = paneBars;
+    // K 线区间统计选区浮层（手柄 / 起止日期 / 关闭），选区变化派发 range-change
+    this.rangeLayer = new RangeSelectionLayer(this, () => this.ctx, this._abort!.signal);
     // 五档/十档切换后重新分配右列高度：五档时盘口按内容收缩，明细上移填补留白
     this.addEventListener(CHART_EVENTS.DEPTH_LEVELS_CHANGE, () => this.updateSide(this.ctx?.sideRect as SideRect | null), sig);
     // K 线光标跨日时同步刷新筹码统计面板（直方图由 render() 重绘时自行取快照）
@@ -262,6 +268,8 @@ export class StockChart extends BaseElement {
     // 只移除每次连接都会重建的节点；sideSlot / statsEl / tradeHost / depthEl 保留，
     // 因为其中含模板提供的 <depth-book> 与挂入的明细卡片，销毁会丢内容。
     for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars]) el?.remove();
+    this.rangeLayer?.destroy();
+    this.rangeLayer = null;
     this.canvas = this.overlay = this.barsStyle = this.paneBars = null;
   }
 
@@ -479,7 +487,7 @@ export class StockChart extends BaseElement {
   /** 主题：预设名（light / dark）、自定义色板对象，或 null 恢复默认 */
   setTheme(theme: string | Record<string, string> | null) {
     // 与 workspace 主题共用同一归一口径：自定义对象经 createPalette 过滤非法键/非字符串值，
-    // 保证 WebGL 实例色板与 --sw-* CSS 变量同源；light/dark/null 仍是完整 18 键色板。
+    // 保证 WebGL 实例色板与 --sw-* CSS 变量同源；light/dark/null 仍是完整 19 键色板。
     const resolved = resolveWorkspaceTheme(theme);
     this.theme = typeof theme === 'string' ? (theme || 'light') : 'custom';
     // 实例级色板：不再就地覆盖全局 PALETTE，渲染帧内由 withPalette 临时生效
@@ -775,6 +783,16 @@ export class StockChart extends BaseElement {
   updateMovingAverage(period: NumericInput, patch: Partial<MAConfig>) { return this.ctx!.updateMA(period, patch); }
   /** 视口写入转调 ChartContext 的受控 setter（钳制 / emit / 重绘都在 core 内完成） */
   setViewport({ start, end }: Viewport) { this.ctx!.setViewport({ start, end }); }
+  /**
+   * K 线区间统计：设置选区（K 线下标，含两端）；传 null 退出。不传参数时以可视区最后 20 根为默认选区。
+   * 选区变化派发 range-change，detail.range 含起止标签与区间统计（null 表示退出）。
+   */
+  setRangeSelection(range?: { start: number; end: number } | null) {
+    if (range === undefined) this.rangeLayer?.startDefault();
+    else this.rangeLayer?.set(range);
+  }
+  /** 当前区间统计（未选时为 null） */
+  getRangeSelection(): RangeSelectionDetail | null { return this.rangeLayer?.get() ?? null; }
   getComputeMode() { return this.ctx?.compute.mode || 'none'; }
   /**
    * @deprecated 仅返回只读门面，不暴露可变的 ChartContext；需要改状态请用公开方法。

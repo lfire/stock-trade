@@ -31,6 +31,7 @@
  *   仅分时模式（mode === 'intraday'）允许展开侧栏与打开覆盖视图；K 线一律收起。
  */
 import type { WorkspaceContext, DetailSet } from './types';
+import { DEFAULT_WORKSPACE_CONFIG } from './types';
 import type {
   ChartMode, DepthUnit, OrderRecord, TradeTick, TradeTapeViewConfig, HeadChange,
   Bar, IntradayPoint, AuctionPoint, Manifest,
@@ -662,8 +663,6 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const date = ctx.config().historicalIntradayDate;
   const map = historicalMap(ctx);
   const series = date ? map?.[date] ?? null : null;
-  // 页头切换为所选交易日的开 / 高 / 低 / 收（无数据时恢复主图实时头部）
-  setHeadOverride(ctx, date && series ? historicalDayHead(ctx, date) : null);
 
   // 同一交易日且 mini 已渲染：只同步竞价开关 / 展开态，避免反复创建销毁 WebGL context
   if (s.intradayMini && s.renderedIntradayDate === date && series) {
@@ -761,7 +760,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const cfg = ctx.config();
   const kept = s.histSubplots?.base === subBase ? s.histSubplots.indicators : null;
   const subCount = kept ? kept.length : Math.max(1, Math.min(5, cfg.subplotCount ?? 3));
-  const indicators = kept ?? cfg.subplotIndicators ?? ['VOL', 'AMOUNT', 'MACD', 'BIGNET', 'BUYSELL'];
+  const indicators = kept ?? cfg.subplotIndicators ?? DEFAULT_WORKSPACE_CONFIG.subplotIndicators;
   for (let i = 0; i < subCount; i += 1) {
     const pane = doc.createElement('indicator-pane');
     pane.setAttribute('indicator', indicators[i] ?? 'VOL');

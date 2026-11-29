@@ -493,7 +493,8 @@ ok(tapeSrc.includes('this._eventHost'), 'trade-tape 仍向 document 注册 cross
 ok(!htmlRaw.includes("document.addEventListener('dataset-ready'"), '页面仍用 document 监听业务事件');
 // 硬编码收口：布局数值与示例页颜色不得再写死
 const ctxSrc = readFileSync(path.join(root, 'src/core/chart-context.ts'), 'utf8');
-ok(ctxSrc.includes('const SUBPLOT_INFO_H = LAYOUT.rowH'), '副图信息栏高度未引用 LAYOUT');
+ok(readFileSync(path.join(root, 'src/architecture/main-canvas-layout.ts'), 'utf8').includes('const SUBPLOT_INFO_H = LAYOUT.rowH'),
+  '副图信息栏高度未引用 LAYOUT（布局计算在 main-canvas-layout）');
 ok(!htmlRaw.includes('<ma-line period="5" color='), '示例页均线仍写死 color');
 ok(html.includes('var(--sw-row-h, 18px)') && html.includes('height: var(--sw-row-h, 18px)'),
   '页面仍有未引用 LAYOUT 的 18px 行高');

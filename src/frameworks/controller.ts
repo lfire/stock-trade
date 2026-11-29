@@ -55,6 +55,8 @@ export interface WorkspaceProps {
   onDataLoaded?: WorkspaceEventHandler<'data-loaded'>;
   onDepthScenarioChange?: WorkspaceEventHandler<'depth-scenario-change'>;
   onDepthUnitChange?: WorkspaceEventHandler<'depth-unit-change'>;
+  /** K 线区间统计选区变化（detail.range 为 null 表示退出） */
+  onRangeChange?: WorkspaceEventHandler<'range-change'>;
   /** 其余驼峰回调（运行时按 camelToEventName 转换），参数按 CustomEvent<unknown> 处理 */
   [key: string]: unknown;
 }

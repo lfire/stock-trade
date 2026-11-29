@@ -221,6 +221,35 @@ export interface DetailData {
   historicalIntraday?: HistoricalIntradayMap | null;
   manifest?: Manifest;
 }
+/** K 线区间统计结果（algorithms/range-stats 的 computeRangeStats 输出） */
+export interface RangeStats {
+  start: number;
+  end: number;
+  /** K 线根数（含两端） */
+  periods: number;
+  /** 起点基准价（起点 K 线的昨收） */
+  base: number;
+  close: number;
+  change: number;
+  pct: number;
+  high: number;
+  low: number;
+  amplitude: number;
+  volume: number;
+  amount: number;
+  turnover: number | null;
+  bigNet: number | null;
+}
+
+/** 区间统计选区：起止下标与标签 + 统计结果（range-change 事件 detail.range） */
+export interface RangeSelectionDetail {
+  start: number;
+  end: number;
+  startLabel: string;
+  endLabel: string;
+  stats: RangeStats;
+}
+
 export interface HeadMetric {
   label: string; value: string;
   /** 数值着色：up 涨（红）/ down 跌（绿）/ flat 平；缺省为常规文字色 */
@@ -230,8 +259,8 @@ export interface HeadMetric {
 }
 export interface HeadChange {
   name: string; symbol: string; modeLabel: string; datetime: string;
-  /** base = 涨跌的基准价（昨收 / 上一根收盘），页头悬停时说明「较昨收 x」 */
-  quote: { price: string; change: number; pct: number; up: boolean; base?: string };
+  /** base = 涨跌的基准价（昨收 / 上一根收盘），页头悬停时说明「较昨收 x」；baseLabel 覆盖默认的基准说明 */
+  quote: { price: string; change: number; pct: number; up: boolean; base?: string; baseLabel?: string };
   maValues: Array<{ label: string; value: string; color: string }>;
   /** hollow = 空心图例（与空心 K 线对应，如炸板） */
   legend: Array<{ text: string; color: string; hollow?: boolean }>;
@@ -239,6 +268,8 @@ export interface HeadChange {
   note: string; active: boolean;
   /** K 线划过时的「至今」涨跌幅（%）与周期（K 线根数）；未划过或非 K 线为 null / 缺省 */
   since?: { pct: number; periods: number } | null;
+  /** 日期 / 时间槽放宽（区间统计显示「起 ~ 止」时用；该文本不随悬停变化，不会跳动） */
+  wideDatetime?: boolean;
 }
 export interface OverlayTextItem {
   x: number; y: number; text: string;
@@ -395,6 +426,8 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   'depth-levels-change': CustomEvent<{ levels: number }>;
   'view-panorama': CustomEvent<Record<string, never> | null>;
   'tape-scroll': CustomEvent<{ top: number }>;
+  /** K 线区间统计选区变化；range 为 null 表示退出（详见 elements/range-selection） */
+  'range-change': CustomEvent<{ range: RangeSelectionDetail | null }>;
   /** renderer.ts 经 emitEvent 派发的是 CustomEvent（detail 为空对象），与原生 Event 不同 */
   'webglcontext-lost': CustomEvent<Record<string, never>>;
   'webglcontext-restored': CustomEvent<Record<string, never>>;
@@ -453,12 +486,14 @@ const DEFAULT_PALETTE = Object.freeze({
   up: '#E24B4A',
   down: '#1D9E75',
   // 涨跌停四态：涨停 / 跌停为实心且与普通红绿明显不同的深玫红 / 深青；炸板为空心描边（形状区分），
-  // 四者顶 / 底都带「触板」短横标记。颜色避开 MA5 橙、MA60 紫，不与均线混淆。
+  // 四者顶 / 底都带「触板」短横标记。颜色避开 MA5 橙、MA20 蓝、MA60 棕（maLong），不与均线混淆。
   limitUp: '#C2185B',
   limitDown: '#00695C',
   limitUpBroken: '#E65100',
   limitDownBroken: '#5E35B1',
   avg: '#F0A020',
+  /** 第三条默认均线（MA60）专用色：与跌停炸板等语义色分开，避免撞色 */
+  maLong: '#8D6E63',
   crosshair: '#8A94A6',
   chipProfit: '#F5A623',
   chipLoss: '#4A90D9',
@@ -477,7 +512,7 @@ const isPaletteKey = (key: string): key is PaletteKey => key in DEFAULT_PALETTE;
  */
 export const PALETTE: Palette = { ...DEFAULT_PALETTE };
 
-/** 内置主题预设；light / dark 均为完整 18 键色板 */
+/** 内置主题预设；light / dark 均为完整 19 键色板 */
 export const THEMES: Readonly<Record<string, Readonly<Palette>>> = Object.freeze({
   light: DEFAULT_PALETTE,
   dark: Object.freeze({
@@ -489,7 +524,7 @@ export const THEMES: Readonly<Record<string, Readonly<Palette>>> = Object.freeze
     limitUpBroken: '#FFCC80', limitDownBroken: '#B388FF',
     crosshair: '#7C8798', neutral: '#8A94A3', link: '#7FB0FF',
     // 暗色专属：均价线 / 筹码盈 / 筹码亏，不再继承 light 的浅色值
-    avg: '#F0B429', chipProfit: '#F5B942', chipLoss: '#6BA6E8',
+    avg: '#F0B429', chipProfit: '#F5B942', chipLoss: '#6BA6E8', maLong: '#BCAAA4',
   }),
 });
 

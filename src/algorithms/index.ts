@@ -33,6 +33,7 @@ export * from './trade-series';
 export * from './trade-order-runs';
 export * from './big-orders';
 export * from './big-trade-flow';
+export * from './range-stats';
 export * from './depth-snapshot';
 export * from './order-book';
 export * from './depth-scenarios';
@@ -143,6 +144,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   'big-orders': {
     id: 'big-orders', concept: '大单透视（委托单聚合 / 主动被动 / 门槛筛选 / 区间统计）',
     inputs: '带买卖委托号的逐笔明细、金额门槛、方向、起止分钟', outputs: 'BigOrder[]、BigOrderSummary',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'range-stats': {
+    id: 'range-stats', concept: '区间统计（区间涨跌 / 最高最低 / 振幅 / 换手 / 量额 / 大单净额）',
+    inputs: 'K 线序列、起止下标、流通股本、每根大单净额', outputs: 'RangeStats',
     sharedBy: ['runtime'], pure: true,
   },
   'big-trade-flow': {

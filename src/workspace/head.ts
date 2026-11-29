@@ -10,21 +10,72 @@ import type { WorkspaceContext } from './types';
 import { CHART_EVENTS } from '../events';
 import { el } from './context-utils';
 import type { HeadChange } from '../types';
+import type { RangeSelectionDetail } from '../elements/range-selection';
+import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
 
 /** 每个 root 缓存最近一次 head-change detail，供 syncHead 在无新事件时兜底重绘 */
 const lastHead = new WeakMap<HTMLElement, HeadChange>();
-/** 覆盖头部：查看历史分时时显示所选交易日（开 / 高 / 低 / 收等），优先于主图事件 */
-const overrideHead = new WeakMap<HTMLElement, HeadChange>();
 
 /**
- * 设置 / 清除头部覆盖。历史分时视图打开时由 detail 写入该日汇总，离开时传 null 恢复主图实时头部。
- * 主图在覆盖期间仍可能派发 head-change（数据 / 配置变化），只缓存不渲染。
+ * 覆盖头部（分层，优先级 cover > range）：
+ * - cover：覆盖视图（逐笔 / 挂单 / 全景 / 历史分时 / 大单透视）的页头，由 detail 设置；
+ * - range：K 线区间统计，选区存在期间显示区间汇总。
+ * 覆盖期间主图仍可能派发 head-change，只缓存不渲染。
  */
-export function setHeadOverride(ctx: WorkspaceContext, d: HeadChange | null): void {
-  const had = overrideHead.has(ctx.root);
-  if (d) overrideHead.set(ctx.root, d); else overrideHead.delete(ctx.root);
+export type HeadLayer = 'cover' | 'range';
+const LAYERS: readonly HeadLayer[] = ['cover', 'range'];
+const overrideHead = new WeakMap<HTMLElement, Partial<Record<HeadLayer, HeadChange>>>();
+const topOverride = (ctx: WorkspaceContext): HeadChange | undefined => {
+  const o = overrideHead.get(ctx.root);
+  for (const k of LAYERS) if (o?.[k]) return o[k];
+  return undefined;
+};
+
+/** 设置 / 清除某一层头部覆盖；清除后回落到下一层或主图实时头部 */
+export function setHeadOverride(ctx: WorkspaceContext, d: HeadChange | null, layer: HeadLayer = 'cover'): void {
+  const o = overrideHead.get(ctx.root) ?? {};
+  const had = !!o[layer];
+  if (d) o[layer] = d; else delete o[layer];
+  overrideHead.set(ctx.root, o);
   if (!d && !had) return;
   syncHead(ctx);
+}
+
+/**
+ * 区间统计页头：报价 = 区间末收盘 + 区间涨跌额 / 涨跌幅（相对起点昨收），
+ * 第二行「区间统计 · 起 ~ 止」+ 周期 / 最高 / 最低 / 振幅 / 换手 / 成交量 / 成交额 / 大单净额。
+ */
+export function rangeHead(ctx: WorkspaceContext, r: RangeSelectionDetail): HeadChange {
+  const m = ctx.data()?.manifest;
+  const s = r.stats;
+  const tone = (v: number): 'up' | 'down' | 'flat' => (v > 1e-9 ? 'up' : v < -1e-9 ? 'down' : 'flat');
+  const net = s.bigNet;
+  return {
+    name: m?.name ?? '', symbol: m?.symbol ?? '',
+    modeLabel: '区间统计', datetime: `${r.startLabel} ~ ${r.endLabel}`, wideDatetime: true,
+    quote: {
+      price: s.close.toFixed(2), change: s.change, pct: s.pct, up: s.change >= 0,
+      base: s.base.toFixed(2), baseLabel: `区间涨跌相对起点（${r.startLabel}）昨收`,
+    },
+    maValues: [], legend: [],
+    // 数值槽宽按内容定（区间页头不随悬停变化，按实际文本留余量即可），避免默认 58px 截断「9031.9万股」
+    metrics: [
+      { label: '周期', value: `${s.periods}个`, width: String(s.periods).length + 2.5 },
+      { label: '最高', value: s.high.toFixed(2), width: s.high.toFixed(2).length + 0.5 },
+      { label: '最低', value: s.low.toFixed(2), width: s.low.toFixed(2).length + 0.5 },
+      { label: '振幅', value: `${s.amplitude.toFixed(2)}%`, width: 7 },
+      { label: '换手', value: s.turnover == null ? '—' : `${s.turnover.toFixed(2)}%`, width: 7.5 },
+      { label: '成交量', value: fmtHeadQty(s.volume), width: 10.5 },
+      { label: '成交额', value: fmtHeadMoney(s.amount), width: 9 },
+      {
+        width: 9,
+        label: '大单净额',
+        value: net == null ? '—' : `${net > 0 ? '+' : net < 0 ? '-' : ''}${fmtHeadMoney(Math.abs(net))}`,
+        tone: net == null ? undefined : tone(net),
+      },
+    ],
+    note: '', active: true,
+  };
 }
 
 
@@ -44,7 +95,9 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
       qEl.classList.toggle('up', q.up);
       qEl.classList.toggle('down', !q.up);
       // 涨跌额 / 涨跌幅相对昨收（K 线为上一根收盘），不是相对开盘价：悬停给出基准，避免误读
-      qEl.title = q.base ? `涨跌相对${d.modeLabel.startsWith('K线') && !d.modeLabel.includes('日 K') ? '上一根收盘' : '昨收'} ${q.base}` : '';
+      const baseLabel = q.baseLabel
+        ?? `涨跌相对${d.modeLabel.startsWith('K线') && !d.modeLabel.includes('日 K') ? '上一根收盘' : '昨收'}`;
+      qEl.title = q.base ? `${baseLabel} ${q.base}` : '';
     }
     const sign = q.up ? '+' : '';
     set('q-price', q.price);
@@ -69,6 +122,7 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
   set('head-mode', d.modeLabel);
   const dt = el(ctx, 'head-datetime');
   if (dt) {
+    dt.classList.toggle('wide', !!d.wideDatetime);
     dt.textContent = d.datetime || '';
     dt.title = d.datetime || ''; // 固定槽位省略时 hover 可看完整时间
   }
@@ -140,7 +194,16 @@ export function mountHead(ctx: WorkspaceContext): () => void {
     (event: Event) => {
       const d = (event as CustomEvent<HeadChange>).detail;
       lastHead.set(ctx.root, d);
-      renderHead(ctx, overrideHead.get(ctx.root) ?? d);
+      renderHead(ctx, topOverride(ctx) ?? d);
+    },
+    { signal: controller.signal },
+  );
+  // K 线区间统计：选区存在期间页头显示区间汇总，退出后恢复
+  ctx.chart.addEventListener(
+    CHART_EVENTS.RANGE_CHANGE,
+    (event: Event) => {
+      const r = (event as CustomEvent<{ range: RangeSelectionDetail | null }>).detail?.range;
+      setHeadOverride(ctx, r ? rangeHead(ctx, r) : null, 'range');
     },
     { signal: controller.signal },
   );
@@ -149,7 +212,7 @@ export function mountHead(ctx: WorkspaceContext): () => void {
 
 /** data / config 变化后的兜底重渲染：无新事件时复用最近一次 detail，否则尝试 chart.getState?.() */
 export function syncHead(ctx: WorkspaceContext): void {
-  const over = overrideHead.get(ctx.root);
+  const over = topOverride(ctx);
   if (over) { renderHead(ctx, over); return; }
   const cached = lastHead.get(ctx.root);
   if (cached) {

@@ -18,6 +18,7 @@ export type { AlgorithmMeta } from './algorithms/index';
 export type { HistoricalIntradaySeries } from './types';
 export type { DepthSideRatio } from './algorithms/depth-ratio';
 export type { OrderRun, MatchedTrade, OrderNoSide } from './algorithms/trade-order-runs';
+export type { RangeStats, RangeStatsOptions } from './algorithms/range-stats';
 export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSummary } from './algorithms/big-orders';
 export {
   elapsedMarketMinutes, intradayBucket,
@@ -34,6 +35,7 @@ export {
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,
   assignTradeOrderNos, buildOrderRuns, isBigOrder, BIG_ORDER_AMOUNT,
   aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
+  computeRangeStats,
   BIG_TRADE_AMOUNT, bigTradeContribution, pendingVolumeByMinute, deriveHistoricalOrderFlow, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from './algorithms/index';
 

@@ -210,6 +210,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('sel-period', !cover);
   show('btn-chips', moduleOn(ctx, 'chip') && !cover);
   show('btn-ma', !cover);
+  show('btn-range', !cover);
   show('lbl-historical-intraday', !!el(ctx, 'sel-historical-intraday'));
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
@@ -280,6 +281,7 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   bindDepthSelects(ctx, signal);
   bindMAPanel(ctx, signal);
   bindThemeToggle(ctx, signal);
+  bindRangeToggle(ctx, signal);
   syncControls(ctx);
   return () => controller.abort();
 }
@@ -472,7 +474,7 @@ function bindMAPanel(ctx: WorkspaceContext, signal: AbortSignal): void {
   const maPanel = el(ctx, 'ma-panel');
   const maList = el(ctx, 'ma-list');
   const maColor = el<HTMLInputElement>(ctx, 'ma-color');
-  if (maColor) maColor.value = PALETTE.limitDownBroken; // index.html:1211
+  if (maColor) maColor.value = PALETTE.maLong; // 新增均线默认色与第三条默认均线一致（不借用涨跌停语义色）
 
   // ma-config-change：图表均线配置变化时重建面板（既有事件，不 new CustomEvent）
   ctx.chart.addEventListener(
@@ -518,7 +520,7 @@ function bindMAPanel(ctx: WorkspaceContext, signal: AbortSignal): void {
           ...currentMA(ctx),
           {
             period: Number(periodInput?.value ?? '') || 60,
-            color: colorInput?.value ?? PALETTE.limitDownBroken,
+            color: colorInput?.value ?? PALETTE.maLong,
           },
         ]);
         ctx.patchConfig({ movingAverages: next });
@@ -586,4 +588,20 @@ function bindThemeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
   }
 
   // 初始渲染（对应原 selPeriod.value / syncDaysSeg / syncToggles 的启动时同步）
+}
+
+/** K 线区间统计：按钮开 / 关选区（默认可视区最后 20 根），选区变化时同步按钮态（关闭按钮 / Esc / 切周期都会退出） */
+function bindRangeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
+  const btn = el<HTMLButtonElement>(ctx, 'btn-range');
+  if (!btn) return;
+  const chart = ctx.chart as unknown as {
+    setRangeSelection?(r?: { start: number; end: number } | null): void;
+    getRangeSelection?(): unknown;
+  };
+  btn.addEventListener('click', () => {
+    chart.setRangeSelection?.(chart.getRangeSelection?.() ? null : undefined);
+  }, { signal });
+  ctx.chart.addEventListener(CHART_EVENTS.RANGE_CHANGE, (e: Event) => {
+    btn.classList.toggle('active', !!(e as CustomEvent<{ range: unknown }>).detail?.range);
+  }, { signal });
 }

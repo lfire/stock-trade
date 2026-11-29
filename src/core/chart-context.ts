@@ -4,8 +4,7 @@
 //   中列 = 上主图（连续竞价 9:30–15:00 或 K 线）+ 右端尾盘竞价 14:57–15:00 放大列 + 下多个副图
 //   右列 = 上筹码峰横条（K 线且开启）+ 下筹码统计；分时模式右列给十档盘口
 import { BUILTIN_SUBPLOT_INDICATORS, isSubplotIndicator, subplotVisibleIn } from './subplot-indicators';
-import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R, LAYOUT, withPalette } from '../types';
-import { rgba, rect, line } from '../gl/geometry';
+import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R, withPalette } from '../types';
 import { buildPhaseGeometry } from './auction-layer';
 import { DEFAULT_MACD_PARAMS, resolveMACDParams } from './indicator-params';
 import { HALF_HOUR_MARKS, TIME } from './market-constants';
@@ -16,7 +15,7 @@ import { PERIODS, PERIOD_LABEL, DEFAULT_PERIOD, buildBars } from './bar-aggregat
 import { MainCanvasLayout } from '../architecture/main-canvas-layout';
 import { buildBottomBatches, buildTopBatches } from '../architecture/canvas-decoration';
 import type { DecorationContext } from '../architecture/canvas-decoration';
-import type { ChartMode, ChipMode, IntradayPoint, AuctionPoint, Bar, Palette, MACDParams, MAConfig, SubplotConfig, SubplotLayout, SideRect, PriceScale, NumericInput, ChartDataset, Manifest, PaneElementLike, LayoutHints, ChartContextFacade } from '../types';
+import type { ChartMode, ChipMode, IntradayPoint, AuctionPoint, Bar, Palette, MACDParams, MAConfig, SubplotConfig, SubplotLayout, SideRect, PriceScale, NumericInput, ChartDataset, Manifest, PaneElementLike, ChartContextFacade } from '../types';
 import type { StockChart } from '../elements/stock-chart';
 import type { JsComputeEngine, WasmComputeEngine } from '../compute/engine';
 import type { LayoutInput, PaneSlot, LayoutSnapshot } from '../architecture/types';
@@ -48,9 +47,6 @@ interface ValueAxisPane extends PaneElementLike {
   axisValueAt?: (py: number) => string | null;
 }
 
-/** 每个副图上方独立信息栏的高度（切换下拉 + 指标数值，不画在图上） */
-const SUBPLOT_INFO_H = LAYOUT.rowH;   // 副图信息栏与数据行同高
-
 /** 副图可切换的指标（computeIndicator 支持的全部类型） */
 /** 内置副图指标（向后兼容常量）；扩展指标经 registerSubplotIndicator 注册，用 subplotIndicatorIds() 枚举 */
 export const SUBPLOT_INDICATORS = BUILTIN_SUBPLOT_INDICATORS;
@@ -63,7 +59,7 @@ const defaultMA = (palette = PALETTE) => [
 
 /** 竞价段 overlay：标题 / 时间轴 / 成交量纵轴刻度 / hover 浮层与时间高亮 */
 function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig) {
-  const { r, v, pts, title, ticks, hover, hoverTitle, basePrice, pctLabel, phaseOf, floatLeft,
+  const { r, pts, title, ticks, hover, hoverTitle, basePrice, pctLabel, phaseOf, floatLeft,
     compact } = cfg;
   // 竞价段不再显示「集合竞价」标题条；窄段（尾盘竞价）同样不显示，避免与右坐标栏挤压
   // 时间范围由下方刻度承担，不再重复标文字

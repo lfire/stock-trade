@@ -12,10 +12,10 @@
  * 纯函数：不修改入参，所有派生都返回新数组 / 浅拷贝对象。
  */
 import type {
-  Bar, ChartDataset, IntradayPoint, TradeTick, OrderRecord,
+  Bar, ChartDataset, IntradayPoint, OrderRecord,
   DepthBookSnapshot, AuctionPoint, Manifest, LimitState,
 } from '../types';
-import { r2, r6 } from '../algorithms/rounding';
+import { r2 } from '../algorithms/rounding';
 import { limitRateFor, limitPrices, limitStateOf, limitStateMatches } from '../algorithms/price-limits';
 import { mulberry32 } from '../algorithms/random';
 import { avgPriceOf } from '../algorithms/vwap';

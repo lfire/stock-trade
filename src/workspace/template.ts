@@ -281,6 +281,7 @@ const CSS_SOURCE: string = `
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      .context #head-datetime.wide { flex-basis: auto; }
       /* MA 实时值：标签与数值都用对应均线颜色，数值固定槽位 + 等宽数字 */
       .ma-values {
         display: flex;
@@ -1976,6 +1977,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 <button id="btn-chips" class="active">筹码峰：开</button>
                 <span class="sep"></span>
                 <button id="btn-ma">均线设置</button>
+                <button id="btn-range" title="在 K 线上框选区间，统计区间涨跌、最高最低、振幅、换手、量额与大单净额">区间统计</button>
                 <span class="sep"></span>
                 <label id="lbl-historical-intraday" style="color: var(--sw-muted, #6B7280)">历史分时</label>
 `, owners: ['price-candle'] },
@@ -2003,7 +2005,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                       max="250"
                       value="60"
                     />
-                    <input id="ma-color" type="color" value="#7C5CDB" />
+                    <input id="ma-color" type="color" value="#8D6E63" />
                     <button id="ma-add" type="button">+ 添加</button>
                   </div>
                   <div

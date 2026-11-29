@@ -165,14 +165,14 @@ test('历史分时行情条：迷你图 head-change 驱动，定宽项、涨跌�
 test('历史分时：页头切换为所选交易日开 / 高 / 低 / 收，离开即恢复；竞价悬停不联动行情条', () => {
   const det = detailSrc();
   const head = src('src/workspace/head.ts');
-  assert.ok(head.includes('export function setHeadOverride') && head.includes('renderHead(ctx, overrideHead.get(ctx.root) ?? d)'),
+  assert.ok(head.includes('export function setHeadOverride') && head.includes('renderHead(ctx, topOverride(ctx) ?? d)'),
     '覆盖期间主图 head-change 只缓存不渲染');
   for (const k of ["label: '开'", "label: '高'", "label: '低'", "label: '收'", "label: '量'", "label: '额'", "label: '换'"]) {
     assert.ok(det.includes(k), `历史页头缺少 ${k}`);
   }
   assert.ok(det.includes("modeLabel: '历史分时'"));
-  assert.ok(det.includes('setHeadOverride(ctx, date && series ? historicalDayHead(ctx, date) : null);'));
-  assert.ok((det.match(/setHeadOverride\(ctx, null\)/g) || []).length >= 2, '切离 tab 与关闭覆盖视图都须恢复');
+  assert.ok(det.includes("set === 'intraday' ? (date ? historicalDayHead(ctx, date) : null)"), '历史分时页头取所选交易日');
+  assert.ok(det.includes('if (!s.detailCover) { setHeadOverride(ctx, null); return; }'), '关闭覆盖视图恢复');
   const pp = src('src/elements/price-pane.ts');
   assert.ok(!pp.includes('虚拟撮合价') && pp.includes('active: !!item, since'),
     '竞价段悬停不联动页头（主图与历史分时迷你图同一来源）');
@@ -262,12 +262,24 @@ test('涨跌停四态：颜色与普通涨跌 / 均线拉开距离，炸板空�
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const dist = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
   for (const [name, p] of Object.entries(THEMES)) {
-    const pairs = [['limitUp', 'up'], ['limitDown', 'down'], ['limitUp', 'limitUpBroken'], ['limitDown', 'limitDownBroken'],
-      ['limitUpBroken', 'avg'], ['limitDownBroken', 'chipLoss']];
+    // 均线默认色依次为 avg / chipLoss / maLong（MA5 / MA20 / MA60）：涨跌停四态须与三条均线都拉开
+    const pairs = [['limitUp', 'up'], ['limitDown', 'down'], ['limitUp', 'limitUpBroken'], ['limitDown', 'limitDownBroken']];
+    for (const st of ['limitUp', 'limitDown', 'limitUpBroken', 'limitDownBroken']) {
+      for (const ma of ['avg', 'chipLoss', 'maLong']) pairs.push([st, ma]);
+    }
     for (const [a, b] of pairs) assert.ok(dist(p[a], p[b]) > 60, `${name}: ${a} ${p[a]} 与 ${b} ${p[b]} 太接近`);
   }
   const pp = src('src/elements/price-pane.ts');
   assert.ok(pp.includes("if (st === 'limitUpBroken' || st === 'limitDownBroken') {") && pp.includes('hollowCandle(') && pp.includes('limitMark('));
   assert.equal((pp.match(/hollow: true/g) || []).length, 2, '两种炸板图例为空心');
   assert.ok(src('src/workspace/head.ts').includes('x.hollow ? `border:1.5px solid'));
+});
+
+test('均线默认色使用独立色板键 maLong，不借用涨跌停语义色；区间统计按钮在覆盖视图打开时隐藏', () => {
+  const sc = src('src/elements/stock-chart.ts');
+  assert.ok(sc.includes("const MA_DEFAULT_KEYS = ['avg', 'chipLoss', 'maLong'];"));
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(!ctl.includes('PALETTE.limitDownBroken') && ctl.includes('PALETTE.maLong'), '新增均线默认色不得借用跌停炸板色');
+  assert.ok(src('src/workspace/theme.ts').includes("maLong: '--sw-ma-long'"));
+  assert.ok(ctl.includes("show('btn-range', !cover);"), '区间统计只作用于主图');
 });

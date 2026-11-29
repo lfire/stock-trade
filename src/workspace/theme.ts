@@ -2,14 +2,14 @@
  * Workspace 组件内部主题实现。
  *
  * 主题是组件内部实现细节：外部仅通过 WorkspaceConfig.theme 切换，本模块负责把
- * 色板（18 键）与布局尺寸（5 项）归一并写成 --sw-* CSS 变量。
+ * 色板（19 键）与布局尺寸（5 项）归一并写成 --sw-* CSS 变量。
  * 纯函数式：只作用于传入的 root，不触碰 document.documentElement、不派事件、不读 window，
  * 因此多实例互不串扰，也便于在测试里直接调用。
  */
 import { THEMES, LAYOUT, isThemeName, createPalette } from '../types';
 import type { Palette, PaletteKey } from '../types';
 
-/** 18 个色板键 → --sw-* CSS 变量名（统一变量映射表，所有内部模块共用）。 */
+/** 19 个色板键 → --sw-* CSS 变量名（统一变量映射表，所有内部模块共用）。 */
 export const WORKSPACE_CSS_VARS: Readonly<Record<PaletteKey, string>> = Object.freeze({
   background: '--sw-bg',
   panel: '--sw-panel',
@@ -25,6 +25,7 @@ export const WORKSPACE_CSS_VARS: Readonly<Record<PaletteKey, string>> = Object.f
   limitUpBroken: '--sw-limit-up-broken',
   limitDownBroken: '--sw-limit-down-broken',
   avg: '--sw-avg',
+  maLong: '--sw-ma-long',
   crosshair: '--sw-crosshair',
   chipProfit: '--sw-chip-profit',
   chipLoss: '--sw-chip-loss',
@@ -51,7 +52,7 @@ export interface WorkspaceThemeTokens {
 /**
  * 归一主题输入：
  *  - 'dark' → dark；'light' / null / undefined / 未知字符串 → light
- *  - 对象 → 以 light 为底合并，非法键（不在 18 键内）会被过滤
+ *  - 对象 → 以 light 为底合并，非法键（不在 19 键内）会被过滤
  */
 export function resolveWorkspaceTheme(
   input: string | Record<string, string> | null | undefined,
