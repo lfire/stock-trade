@@ -35,7 +35,7 @@ execFileSync(process.execPath, [tsc, '-p', join(root, 'tsconfig.json')], {
 });
 
 // 2) 全局声明：.d.ts 输入不会被 tsc 复制到 outDir；tsc 也不会保留源码里的三斜线引用，
-//    因此在根类型入口前置 reference，保证消费者 import 'stock-chart' 时获得 JSX / 标签声明。
+//    因此在根类型入口前置 reference，保证消费者 import '@lfire/stock-chart' 时获得 JSX / 标签声明。
 await copyFile(join(src, 'global.d.ts'), join(dist, 'global.d.ts'));
 const indexDts = join(dist, 'index.d.ts');
 const indexDtsText = await readFile(indexDts, 'utf8');

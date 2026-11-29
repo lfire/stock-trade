@@ -3,7 +3,7 @@
  *
  * 本文件只 re-export 现有实现的公开 API 与该模块在 MODULE_CATALOG 中的描述符，
  * 不搬运实现、不引入其它模块门面、不产生注册副作用，可独立加载（SSR 安全）。
- * 消费者经子路径 'stock-chart/modules/core' 静态寻址，按需只拉起相关实现闭包。
+ * 消费者经子路径 '@lfire/stock-chart/modules/core' 静态寻址，按需只拉起相关实现闭包。
  */
 import { MODULE_CATALOG, type WorkspaceModuleDef } from '../workspace/module-catalog';
 import { describeModule, type ModuleDescription } from '../workspace/module-io';

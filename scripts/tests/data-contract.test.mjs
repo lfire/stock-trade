@@ -109,7 +109,7 @@ test('单模块出入参：14 模块全覆盖，数据输入由目录计算、�
   assert.deepEqual(Object.keys(MODULE_IO).sort(), [...ids].sort());
   const events = new Set([...Object.values(CHART_EVENTS), ...Object.values(WORKSPACE_EVENTS)]);
   const configKeys = new Set([...Object.keys(DEFAULT_WORKSPACE_CONFIG), 'modules', 'preset']);
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   const owners = {
     'stock-chart': sc.StockChart, 'depth-book': sc.DepthBook, 'trade-tape': sc.TradeTape,
     'detail-canvas': sc.DetailCanvas, 'stock-workspace': sc.StockWorkspace,
@@ -125,7 +125,7 @@ test('单模块出入参：14 模块全覆盖，数据输入由目录计算、�
       const proto = owners[owner]?.prototype;
       assert.ok(proto && (member in proto), `${id} API ${a} 不存在`);
     }
-    const facade = await import(`stock-chart/modules/${id}`);
+    const facade = await import(`@lfire/stock-chart/modules/${id}`);
     assert.deepEqual(facade.io.requiredInputs, d.requiredInputs, `${id} 门面 io`);
   }
   assert.equal(describeModule('not-a-module'), null);
@@ -173,7 +173,7 @@ test('买卖单视图：委托号确定性补齐、已有号原样保留，连�
 });
 
 test('买卖单视图配置：URL trade-view / big-order 解析，默认列表', async () => {
-  const { parseWorkspaceConfig, DEFAULT_WORKSPACE_CONFIG: D } = await import('stock-chart');
+  const { parseWorkspaceConfig, DEFAULT_WORKSPACE_CONFIG: D } = await import('@lfire/stock-chart');
   assert.equal(D.tradeView, 'list');
   assert.equal(D.bigOrderAmount, 200000);
   const c = parseWorkspaceConfig(new URLSearchParams('trade-view=match&big-order=500000'));

@@ -1,4 +1,4 @@
-# stock-chart
+# @lfire/stock-chart
 
 基于 **WebGL2 + Web Components** 的 A 股行情图表组件库。一个 `<stock-workspace>` 即包含页头、工具栏、分时 / K 线主图、多副图、集合竞价、筹码分布、十档盘口、逐笔明细、历史分时、大单透视与 K 线区间统计。
 
@@ -21,8 +21,8 @@
 ## 安装
 
 ```bash
-npm install stock-chart
-# 或 pnpm add stock-chart / yarn add stock-chart
+npm install @lfire/stock-chart
+# 或 pnpm add @lfire/stock-chart / yarn add @lfire/stock-chart
 ```
 
 **运行环境**
@@ -31,10 +31,13 @@ npm install stock-chart
 |---|---|
 | 浏览器 | 支持 ES Modules、Custom Elements、ResizeObserver、**WebGL2**；WebGL2 不可用时组件会在页面上显示诊断信息并派发 `chart-error` |
 | 模块格式 | 仅 ESM（`type: module`），无 CJS 构建 |
-| Node | `>= 18`（使用构建 / 校验脚本或 `stock-chart/pure` 时需要；浏览器运行时不依赖 Node） |
+| Node | `>= 18`（使用构建 / 校验脚本或 `@lfire/stock-chart/pure` 时需要；浏览器运行时不依赖 Node） |
 | 服务端渲染 | 根入口、`pure`、`react` / `vue` / `frameworks/*` 可在服务端 import；`defineAll()` 放到客户端生命周期里调用 |
 
-裸模块说明符（`import ... from 'stock-chart'`）由 Vite / webpack / Rollup 等打包器解析；纯 HTML 无打包器时，用 `<script type="importmap">` 把 `stock-chart` 映射到 `dist/index.js` 的 URL。
+> 包名带 `@lfire` scope：npm 判定无 scope 的 `stock-chart` 与已有包 `stockchart` 过于相似，
+> 官方建议使用 scope 名。scoped 包首次发布需 `--access public`（工作流与 `publishConfig` 已配置）。
+
+裸模块说明符（`import ... from '@lfire/stock-chart'`）由 Vite / webpack / Rollup 等打包器解析；纯 HTML 无打包器时，用 `<script type="importmap">` 把 `@lfire/stock-chart` 映射到 `dist/index.js` 的 URL。
 
 ---
 
@@ -49,7 +52,7 @@ npm install stock-chart
     <stock-workspace id="ws"></stock-workspace>
 
     <script type="module">
-      import { defineAll, loadDataset, parseWorkspaceConfig } from 'stock-chart';
+      import { defineAll, loadDataset, parseWorkspaceConfig } from '@lfire/stock-chart';
 
       defineAll();                     // 注册 9 个自定义标签（服务端自动 no-op）
       const ws = document.querySelector('#ws');
@@ -85,7 +88,7 @@ npm install stock-chart
 ```js
 import {
   defineAll, deriveDataset, validateDatasetInput,
-} from 'stock-chart';
+} from '@lfire/stock-chart';
 
 defineAll();
 const ws = document.querySelector('stock-workspace');
@@ -131,7 +134,7 @@ ws.data = deriveDataset(raw, options);
   <indicator-pane indicator="MACD" height="12"></indicator-pane>
 </stock-chart>
 <script type="module">
-  import { defineAll } from 'stock-chart';
+  import { defineAll } from '@lfire/stock-chart';
   defineAll();
   document.querySelector('#chart').setDataset(data);  // data 为已 deriveDataset 的结果
 </script>
@@ -157,7 +160,7 @@ ws.data = deriveDataset(raw, options);
 完整字段说明（含单位、来源可得性与市面口径约束）在代码契约 `INPUT_CONTRACT` 中，也可查看仓库的 [`docs/05-数据输入契约与模块出入参.md`](https://github.com/lfire/stock-trade/blob/main/docs/05-数据输入契约与模块出入参.md)。
 
 ```js
-import { INPUT_CONTRACT, inputsForModules, describeModule } from 'stock-chart';
+import { INPUT_CONTRACT, inputsForModules, describeModule } from '@lfire/stock-chart';
 
 INPUT_CONTRACT.bars.fields;                    // 字段 / 类型 / 单位 / 是否必填
 inputsForModules({ preset: 'candle' });         // ['bars', 'intraday']
@@ -183,7 +186,7 @@ describeModule('depth-book')?.requiredInputs;  // 该模块必需的落盘输入
 `import` 本身不会注册标签，需显式调用：
 
 ```js
-import { defineAll, defineElements, ELEMENT_TAGS } from 'stock-chart';
+import { defineAll, defineElements, ELEMENT_TAGS } from '@lfire/stock-chart';
 defineAll();                                                // 全部 9 个
 defineElements(['stock-chart', 'price-pane', 'indicator-pane']); // 按需注册
 // 两者均可传入自定义 CustomElementRegistry 便于测试隔离；无 customElements 时返回 []
@@ -256,7 +259,7 @@ URL 辅助解析支持 `?mode=candle&period=1w&theme=dark&panes=5&ma=5,20,60&his
 ## 事件
 
 ```js
-import { CHART_EVENTS, WORKSPACE_EVENTS } from 'stock-chart';
+import { CHART_EVENTS, WORKSPACE_EVENTS } from '@lfire/stock-chart';
 
 ws.addEventListener(CHART_EVENTS.HEAD_CHANGE, (e) => {
   // e.detail: { quote, metrics, modeLabel, datetime, since, ... }
@@ -295,7 +298,7 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 **注册自定义副图**（无需修改库源码）：
 
 ```js
-import { registerSubplotIndicator, subplotIndicatorIds } from 'stock-chart';
+import { registerSubplotIndicator, subplotIndicatorIds } from '@lfire/stock-chart';
 
 registerSubplotIndicator({
   id: 'AMT_CUM', label: '累计成交额', modes: ['intraday'], axisUnit: 'AMOUNT',
@@ -353,7 +356,7 @@ chart.setRangeSelection({ start: 100, end: 119 }); // 传 null 退出；不传�
 const range = chart.getRangeSelection();           // { start, end, startLabel, endLabel, stats }
 chart.addEventListener('range-change', (e) => console.log(e.detail.range?.stats.pct));
 
-import { computeRangeStats } from 'stock-chart/pure';
+import { computeRangeStats } from '@lfire/stock-chart/pure';
 const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 ```
 
@@ -366,7 +369,7 @@ const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 ```jsx
 // React：注入 React 对象，返回函数组件；SSR 仅创建虚拟节点，不访问 document
 import React from 'react';
-import { createReactWorkspace } from 'stock-chart/react';
+import { createReactWorkspace } from '@lfire/stock-chart/react';
 const Workspace = createReactWorkspace(React);
 
 <Workspace
@@ -380,13 +383,13 @@ const Workspace = createReactWorkspace(React);
 ```js
 // Vue：注入 Vue 对象返回组件；组合式 API 另有 useWorkspace / useWorkspaceController
 import * as Vue from 'vue';
-import { createVueWorkspace } from 'stock-chart/vue';
+import { createVueWorkspace } from '@lfire/stock-chart/vue';
 const Workspace = createVueWorkspace(Vue);
 ```
 
 ```js
 // 无框架 / 任意框架：controller 做 data 引用比较与 config 逐键 diff，支持增量 update
-import { createWorkspaceController } from 'stock-chart/frameworks/controller';
+import { createWorkspaceController } from '@lfire/stock-chart/frameworks/controller';
 const ctl = createWorkspaceController(document.querySelector('#ws'), {
   data, config: { mode: 'intraday' },
   on: { 'crosshair-change': (e) => console.log(e.detail.index) },
@@ -395,25 +398,25 @@ ctl.update({ config: { theme: 'dark' } });
 ctl.destroy();  // 卸载时解绑
 ```
 
-其他可用子入口：`stock-chart/frameworks/vanilla`（`mountWorkspace` / `mountWithData`）、`.../svelte`、`.../angular`、`.../solid`。`bindStockChart(el, options)` 可把 props 映射到 `<stock-chart>` 的 setter 与事件，返回 cleanup，适用于任意 ref 场景。
+其他可用子入口：`@lfire/stock-chart/frameworks/vanilla`（`mountWorkspace` / `mountWithData`）、`.../svelte`、`.../angular`、`.../solid`。`bindStockChart(el, options)` 可把 props 映射到 `<stock-chart>` 的 setter 与事件，返回 cleanup，适用于任意 ref 场景。
 
 ---
 
 ## 纯函数子入口
 
-`stock-chart/pure` 不含 DOM、Custom Elements 与 WebGL 渲染器，可在 Node、Worker 或构建期直接 import：几何、指标、K 线聚合、常量、架构层、算法单元注册表 `ALGORITHMS`、输入契约校验器等。
+`@lfire/stock-chart/pure` 不含 DOM、Custom Elements 与 WebGL 渲染器，可在 Node、Worker 或构建期直接 import：几何、指标、K 线聚合、常量、架构层、算法单元注册表 `ALGORITHMS`、输入契约校验器等。
 
 ```js
 import {
   computeRangeStats, returnToLatest, bigTradeNet, pendingVolumeByMinute,
   buildBars, buildChipDistribution, validateDatasetInput, INPUT_CONTRACT,
-} from 'stock-chart/pure';
+} from '@lfire/stock-chart/pure';
 
 returnToLatest(bars, bars.length - 1);        // 至今涨跌幅（起点昨收 → 最新收盘）与周期
 buildBars(dataset, '1w');                     // 多周期 K 线聚合
 ```
 
-常用的 `stock-chart` 根入口同样重导出这些函数；只要不需要 DOM，推荐显式从 `pure` 引入以减小依赖闭包。
+常用的 `@lfire/stock-chart` 根入口同样重导出这些函数；只要不需要 DOM，推荐显式从 `pure` 引入以减小依赖闭包。
 
 ---
 
@@ -421,13 +424,13 @@ buildBars(dataset, '1w');                     // 多周期 K 线聚合
 
 | 子路径 | 内容 |
 |---|---|
-| `stock-chart` | 根入口：标签注册、组件类、配置 / 事件常量、框架适配、纯函数重导出、全部公共类型 |
-| `stock-chart/pure` | 纯函数层（无 DOM） |
-| `stock-chart/events` | `CHART_EVENTS` 冻结事件表与 `emitEvent()` |
-| `stock-chart/react` / `stock-chart/vue` | React / Vue 薄封装 |
-| `stock-chart/frameworks/*` | 框架无关 controller 与各框架桥、vanilla 装载器 |
-| `stock-chart/core/*`、`stock-chart/algorithms/*`、`stock-chart/compute/*`、`stock-chart/gl/*`、`stock-chart/elements/*`、`stock-chart/workspace/*`、`stock-chart/modules/*` | 内部模块门面（高级集成 / 扩展用，稳定性低于根入口） |
-| `stock-chart/package.json` | 包元数据 |
+| `@lfire/stock-chart` | 根入口：标签注册、组件类、配置 / 事件常量、框架适配、纯函数重导出、全部公共类型 |
+| `@lfire/stock-chart/pure` | 纯函数层（无 DOM） |
+| `@lfire/stock-chart/events` | `CHART_EVENTS` 冻结事件表与 `emitEvent()` |
+| `@lfire/stock-chart/react` / `@lfire/stock-chart/vue` | React / Vue 薄封装 |
+| `@lfire/stock-chart/frameworks/*` | 框架无关 controller 与各框架桥、vanilla 装载器 |
+| `@lfire/stock-chart/core/*`、`@lfire/stock-chart/algorithms/*`、`@lfire/stock-chart/compute/*`、`@lfire/stock-chart/gl/*`、`@lfire/stock-chart/elements/*`、`@lfire/stock-chart/workspace/*`、`@lfire/stock-chart/modules/*` | 内部模块门面（高级集成 / 扩展用，稳定性低于根入口） |
+| `@lfire/stock-chart/package.json` | 包元数据 |
 
 `types` 条件导出随每个子路径提供，TypeScript `Bundler` 与 `NodeNext` 解析均已验证。
 
@@ -444,7 +447,7 @@ buildBars(dataset, '1w');                     // 多周期 K 线聚合
 | `MODULE_CATALOG` / `MODULE_IO` / `describeModule(id)` | 读取模块目录与单模块出入参 |
 | `SUBPLOT_INDICATORS` / `subplotIndicatorIds()` / `getSubplotIndicator(id)` | 读取内置与已注册副图指标 |
 
-单模块的必需输入、派生数据、元素、API、配置与事件可由 `describeModule(id)` 或 `stock-chart/modules/<id>` 门面的 `io` 读取。
+单模块的必需输入、派生数据、元素、API、配置与事件可由 `describeModule(id)` 或 `@lfire/stock-chart/modules/<id>` 门面的 `io` 读取。
 
 ---
 
@@ -458,7 +461,7 @@ buildBars(dataset, '1w');                     // 多周期 K 线聚合
 | WebGL2 初始化失败 | 组件会显示诊断信息并派发 `chart-error`；检查浏览器硬件加速 / 无头环境配置 |
 | 图表高度不合适 | `<stock-chart>` 默认 `height: 600px`，可在宿主页面覆盖该元素的 `height`；组件用 ResizeObserver 跟随尺寸 |
 | 想要完整示例数据 | 包内不含数据，见仓库 `src/data/`；Level-2 的 `depth` / `orders` 为示意数据，接入授权行情后替换即可 |
-| 服务端渲染 | 服务端可 import 根入口与框架封装；`defineAll()` 放到客户端生命周期，Node 侧只用 `stock-chart/pure` |
+| 服务端渲染 | 服务端可 import 根入口与框架封装；`defineAll()` 放到客户端生命周期，Node 侧只用 `@lfire/stock-chart/pure` |
 
 ---
 
@@ -504,7 +507,7 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 ### 凭据方式 B：OIDC Trusted Publishing（推荐，首发之后）
 
-1. npmjs.com → `stock-chart` 包页面 → **Settings** → **Trusted Publisher** → **GitHub Actions**，填写：
+1. npmjs.com → `@lfire/stock-chart` 包页面 → **Settings** → **Trusted Publisher** → **GitHub Actions**，填写：
    - Organization or user：`lfire`
    - Repository：`stock-trade`
    - Workflow filename：`publish.yml`（只填文件名，须与 `.github/workflows/` 下的一致）

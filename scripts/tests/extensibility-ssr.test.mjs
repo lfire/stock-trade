@@ -10,9 +10,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('SSR：根入口 / 元素子路径 / 框架适配层在无 DOM 环境均可 import', async () => {
   assert.equal(typeof globalThis.HTMLElement, 'undefined', '测试前提：Node 无 HTMLElement');
-  for (const spec of ['stock-chart', 'stock-chart/react', 'stock-chart/vue',
-    'stock-chart/elements/stock-chart', 'stock-chart/elements/stock-workspace',
-    'stock-chart/elements/trade-tape', 'stock-chart/elements/depth-book']) {
+  for (const spec of ['@lfire/stock-chart', '@lfire/stock-chart/react', '@lfire/stock-chart/vue',
+    '@lfire/stock-chart/elements/stock-chart', '@lfire/stock-chart/elements/stock-workspace',
+    '@lfire/stock-chart/elements/trade-tape', '@lfire/stock-chart/elements/depth-book']) {
     await assert.doesNotReject(import(spec), `${spec} 在服务端 import 失败`);
   }
   // 不得为了 SSR 去污染全局（会干扰框架的浏览器环境探测）
@@ -20,13 +20,13 @@ test('SSR：根入口 / 元素子路径 / 框架适配层在无 DOM 环境均可
 });
 
 test('SSR：defineAll / defineElements 在服务端 no-op 返回空数组', async () => {
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   assert.deepEqual(sc.defineAll(), []);
   assert.deepEqual(sc.defineElements(['stock-chart']), []);
 });
 
 test('defineElements 按需注册：未知标签忽略、重复调用幂等、defineAll 注册全部', async () => {
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   const reg = new Map();
   const fake = { get: (t) => reg.get(t), define: (t, c) => { reg.set(t, c); } };
   assert.deepEqual(sc.defineElements(['stock-chart', 'price-pane', 'not-a-tag'], fake), ['stock-chart', 'price-pane']);
@@ -39,7 +39,7 @@ test('defineElements 按需注册：未知标签忽略、重复调用幂等、de
 });
 
 test('副图注册表：内置 5 项 + VOLCMP；SUBPLOT_INDICATORS 兼容常量不变', async () => {
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   assert.deepEqual([...sc.SUBPLOT_INDICATORS], ['VOL', 'AMOUNT', 'MACD', 'KDJ', 'VOL_RATIO']);
   assert.ok(Object.isFrozen(sc.SUBPLOT_INDICATORS));
   const ids = sc.subplotIndicatorIds();
@@ -52,7 +52,7 @@ test('副图注册表：内置 5 项 + VOLCMP；SUBPLOT_INDICATORS 兼容常量�
 });
 
 test('副图注册表：VOLCMP 的 series / valueText 只依赖公开 ctx 读数，输出累计量', async () => {
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   const pt = (time, volume, tradeDate) => ({ time, volume, amount: 0, price: 1, tradeDate });
   const ctx = {
     getSeries: () => [pt('09:30', 10), pt('09:31', 5), pt('09:32', 7)],
@@ -68,7 +68,7 @@ test('副图注册表：VOLCMP 的 series / valueText 只依赖公开 ctx 读数
 });
 
 test('副图注册表：第三方注册新指标即可选；拒绝与内置冲突 / 缺回调的描述符', async () => {
-  const sc = await import('stock-chart');
+  const sc = await import('@lfire/stock-chart');
   const ids = sc.registerSubplotIndicator({
     id: 'test_ext', label: '测试扩展',
     series: () => ({ type: 'line', values: [{ value: 1 }] }),

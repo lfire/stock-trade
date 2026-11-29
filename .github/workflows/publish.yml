@@ -124,8 +124,8 @@ jobs:
             exit 0
           fi
 
-          if npm view "stock-chart@${V}" version >/dev/null 2>&1; then
-            echo "::error::stock-chart@${V} 已存在于 npmjs.org，请先升级 package.json 版本"
+          if npm view "@lfire/stock-chart@${V}" version >/dev/null 2>&1; then
+            echo "::error::@lfire/stock-chart@${V} 已存在于 npmjs.org，请先升级 package.json 版本"
             exit 1
           fi
 
@@ -141,5 +141,5 @@ jobs:
           fi
 
           npm publish --access public --provenance
-          npm view "stock-chart@${V}" version
-          echo "::notice::stock-chart@${V} 发布完成"
+          npm view "@lfire/stock-chart@${V}" version
+          echo "::notice::@lfire/stock-chart@${V} 发布完成"

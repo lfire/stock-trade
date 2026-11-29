@@ -31,7 +31,7 @@ test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；�
   assert.ok(wf.includes('mode=oidc') && wf.includes('OIDC Trusted Publishing'), 'OIDC 通道');
   assert.ok(wf.includes('npm publish --dry-run --access public'), 'dry-run 不实际发布');
   assert.ok(wf.includes('npm publish --access public --provenance'), '正式发布带 provenance');
-  assert.ok(wf.includes('npm view "stock-chart@${V}" version'), '发布后校验远端版本');
+  assert.ok(wf.includes('npm view "@lfire/stock-chart@${V}" version'), '发布后校验远端版本');
   assert.ok(!/npm_[A-Za-z0-9]{20,}/.test(wf), '不得把真实 token 写进工作流');
   for (const local of ['/Users/', 'WorkBuddy', '127.0.0.1', 'mirrors.tencent.com', 'git.woa.com']) {
     assert.ok(!wf.includes(local), `工作流不应包含开发者本地信息：${local}`);
@@ -39,5 +39,10 @@ test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；�
   assert.ok(readme.includes('GitHub Actions') && readme.includes('NPM_TOKEN'), 'README 须说明 CI 发布配置');
   assert.equal(pkg.publishConfig?.registry, 'https://registry.npmjs.org/',
     '本机 npm publish 也不得落到默认镜像');
+  assert.equal(pkg.name, '@lfire/stock-chart', '包名须避开与 stockchart 的相似度规则');
+  assert.ok(!readFileSync(join(root, 'src/modules/index.ts'), 'utf8').includes("'stock-chart/modules/"),
+    '模块子路径映射须跟随包名');
+  assert.ok(!readFileSync(join(root, 'src/modules/index.ts'), 'utf8').includes("'stock-chart/modules/"),
+    '模块子路径映射须跟随包名');
   assert.equal(pkg.version, '1.0.0');
 });

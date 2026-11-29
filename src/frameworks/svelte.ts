@@ -3,7 +3,7 @@
  *
  * 用法（action 已足够覆盖完整生命周期，推荐）：
  *   <script>
- *     import { stockWorkspace } from 'stock-chart/svelte';
+ *     import { stockWorkspace } from '@lfire/stock-chart/svelte';
  *     let props = { data, config, on: { 'theme-change': (e) => console.log(e.detail) } };
  *   </script>
  *   <stock-workspace use:stockWorkspace={props} />

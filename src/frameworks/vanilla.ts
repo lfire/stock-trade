@@ -1,5 +1,5 @@
 /**
- * 原生（vanilla）统一子入口：stock-chart/vanilla。
+ * 原生（vanilla）统一子入口：@lfire/stock-chart/vanilla。
  *
  *  - 完整 re-export 框架无关内核（值 + 类型），单文件即可拿到全部能力；
  *  - mount()：mountWorkspace 的直接别名（把 props 应用到元素并返回 controller）；

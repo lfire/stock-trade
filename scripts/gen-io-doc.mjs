@@ -75,7 +75,7 @@ export function renderIoDoc() {
   out.push('');
   out.push('## 四、单模块出入参说明');
   out.push('');
-  out.push('每个模块都可单独装载：配置 `modules: [id]` 即自动补齐依赖；也可经子路径 `stock-chart/modules/<id>` 读取同一份说明（门面导出 `io`），或调用根入口 `describeModule(id)`。');
+  out.push('每个模块都可单独装载：配置 `modules: [id]` 即自动补齐依赖；也可经子路径 `@lfire/stock-chart/modules/<id>` 读取同一份说明（门面导出 `io`），或调用根入口 `describeModule(id)`。');
   for (const id of ids) {
     const d = describeModule(id);
     out.push('');

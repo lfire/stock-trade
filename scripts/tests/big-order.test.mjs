@@ -173,7 +173,7 @@ test('big-order 模块：第 14 个模块，按需派生历史索引，独占工
 });
 
 test('大单透视配置：默认自动门槛 / 全部 / 按成交量，URL bo-* 解析与非法值回退', async () => {
-  const { parseWorkspaceConfig, DEFAULT_WORKSPACE_CONFIG: D } = await import('stock-chart');
+  const { parseWorkspaceConfig, DEFAULT_WORKSPACE_CONFIG: D } = await import('@lfire/stock-chart');
   assert.equal(D.bigOrderDate, null);
   assert.equal(D.bigOrderMin, 0);
   assert.equal(D.bigOrderSide, 'all');

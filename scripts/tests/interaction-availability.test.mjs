@@ -96,7 +96,7 @@ test('副图信息栏：定宽数值 + 与曲线同色（源码契约 + 扩展�
   const ip = src('src/elements/indicator-pane.ts');
   assert.ok(ip.includes("key === 'dif' ? PALETTE.avg : PALETTE.chipLoss")
     && ip.includes("{ k: PALETTE.avg, d: PALETTE.chipLoss, j: PALETTE.up }"), '曲线配色变更须同步信息栏');
-  const { getSubplotIndicator } = await import('stock-chart');
+  const { getSubplotIndicator } = await import('@lfire/stock-chart');
   const pt = (time, volume) => ({ time, volume, amount: 0, price: 1 });
   const ctx = { getSeries: () => [pt('09:30', 10)], dataset: { prevIntraday: [pt('09:30', 3)] } };
   const out = getSubplotIndicator('VOLCMP').valueText(ctx, 0, {

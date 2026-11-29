@@ -60,7 +60,7 @@ test('示例数据：5 个有逐笔的交易日净额均非零（委托口径在
 });
 
 test('注册式副图 BIGNET：分时 zero-line、K 线 net-bar；核心文件不含专属代码；排第 4 个副图（默认显示 3 个）', async () => {
-  const { getSubplotIndicator, subplotIndicatorIds, DEFAULT_WORKSPACE_CONFIG: D, parseWorkspaceConfig } = await import('stock-chart');
+  const { getSubplotIndicator, subplotIndicatorIds, DEFAULT_WORKSPACE_CONFIG: D, parseWorkspaceConfig } = await import('@lfire/stock-chart');
   const def = getSubplotIndicator('BIGNET');
   assert.ok(def && def.label === '大单净额' && !def.modes, '分时与 K 线都可用');
   assert.ok(subplotIndicatorIds().includes('BIGNET'));
@@ -112,7 +112,7 @@ test('总买总卖：每分钟盘口挂单快照（非成交量）；穿价挂�
 });
 
 test('注册式副图 BUYSELL：仅分时，K 线下不参与布局（通用规则，不写专属分支）；默认第 5 副图；历史分时注入当日委托', async () => {
-  const { getSubplotIndicator, DEFAULT_WORKSPACE_CONFIG: D } = await import('stock-chart');
+  const { getSubplotIndicator, DEFAULT_WORKSPACE_CONFIG: D } = await import('@lfire/stock-chart');
   const def = getSubplotIndicator('BUYSELL');
   assert.ok(def && def.label === '总买总卖');
   assert.deepEqual([...def.modes], ['intraday']);

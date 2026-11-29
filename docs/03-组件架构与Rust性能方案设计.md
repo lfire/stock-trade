@@ -177,7 +177,7 @@ flowchart TB
 
 ### 3.5 框架适配
 
-- `@stock-chart/react`、`@stock-chart/vue` 仅做属性 → props、CustomEvent → emit 的映射，**不参与渲染**。
+- `@lfire/stock-chart/react`、`@lfire/stock-chart/vue` 仅做属性 → props、CustomEvent → emit 的映射，**不参与渲染**。
 - 提供 `JSX.IntrinsicElements` 类型声明。
 - **不做 SSR / 首屏骨架**：Custom Elements 直接在客户端初始化，无需水合占位与服务端标签输出。
 

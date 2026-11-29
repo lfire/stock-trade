@@ -3,7 +3,7 @@
  *
  * 各 elements 模块只导出 class，import 时不再产生 customElements.define 副作用；
  * 显式调用 defineAll() 才注册全局标签，便于按需引入、多版本共存与隔离测试。
- * 需要纯计算能力而不想触碰 DOM 时，请改用 'stock-chart/pure' 子入口（源码 ./pure.ts）。
+ * 需要纯计算能力而不想触碰 DOM 时，请改用 '@lfire/stock-chart/pure' 子入口（源码 ./pure.ts）。
  */
 import { StockChart } from './elements/stock-chart';
 import { PricePane } from './elements/price-pane';
