@@ -32,6 +32,8 @@ export const CHART_EVENTS = Object.freeze({
   TAPE_SCROLL: 'tape-scroll',
   HISTORICAL_INTRADAY_REQUEST: 'historical-intraday-request',
   RANGE_CHANGE: 'range-change',
+  DRAWING_CHANGE: 'drawing-change',
+  DRAWING_TOOL_CHANGE: 'drawing-tool-change',
   WEBGL_CONTEXT_LOST: 'webglcontext-lost',
   WEBGL_CONTEXT_RESTORED: 'webglcontext-restored',
 });

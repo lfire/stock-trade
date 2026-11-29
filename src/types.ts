@@ -250,6 +250,58 @@ export interface RangeSelectionDetail {
   stats: RangeStats;
 }
 
+/** 画线工具（本轮仅分时；supportedModes 为后续 K 线预留） */
+export type DrawingTool = 'line' | 'hline' | 'segment' | 'ray' | 'arrow' | 'vline' | 'parallel' | 'channel' | 'fib';
+
+/** 画线锚点：tradeDate + time 为稳定键，index 为当前序列的绘制缓存 */
+export interface DrawingAnchor {
+  tradeDate: string;
+  time: string;
+  index: number;
+  price: number;
+}
+
+/** 线型：实线 / 虚线 / 点线（作用于单条画线） */
+export type DrawingDash = 'solid' | 'dashed' | 'dotted';
+
+/** 一条画线（内存态，不落盘） */
+export interface Drawing {
+  id: string;
+  tool: DrawingTool;
+  anchors: DrawingAnchor[];
+  color: string;
+  lineWidth: number;
+  /** 线型，缺省 solid */
+  dash?: DrawingDash;
+  /** 单条线锁定：锁定后不可拖动 / 改属性 / 删除 */
+  locked?: boolean;
+  hidden?: boolean;
+}
+
+/** 当前编辑中画线可修改的属性 */
+export type DrawingPatch = Partial<Pick<Drawing, 'color' | 'lineWidth' | 'dash' | 'locked'>>;
+
+/** 画线层当前状态，随 drawing-change 派发 */
+export interface DrawingState {
+  drawings: Drawing[];
+  tool: DrawingTool | null;
+  selectedId: string | null;
+  recent: DrawingTool[];
+  snap: boolean;
+  hidden: boolean;
+  /** 当前选中线是否锁定（无选中为 false） */
+  locked: boolean;
+  continuous: boolean;
+  /** 画线面板是否打开：关闭后已画好的线只读，不能选中 / 编辑 */
+  editable: boolean;
+  /** 当前编辑中的画线（选中态） */
+  selected: Drawing | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** 当前视图是否允许画线（分时单日、未关闭） */
+  enabled: boolean;
+}
+
 export interface HeadMetric {
   label: string; value: string;
   /** 数值着色：up 涨（红）/ down 跌（绿）/ flat 平；缺省为常规文字色 */
@@ -428,6 +480,10 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   'tape-scroll': CustomEvent<{ top: number }>;
   /** K 线区间统计选区变化；range 为 null 表示退出（详见 elements/range-selection） */
   'range-change': CustomEvent<{ range: RangeSelectionDetail | null }>;
+  /** 画线数据 / 状态变化 */
+  'drawing-change': CustomEvent<{ state: DrawingState }>;
+  /** 当前画线工具变化（面板与快捷栏同步用） */
+  'drawing-tool-change': CustomEvent<{ tool: DrawingTool | null }>;
   /** renderer.ts 经 emitEvent 派发的是 CustomEvent（detail 为空对象），与原生 Event 不同 */
   'webglcontext-lost': CustomEvent<Record<string, never>>;
   'webglcontext-restored': CustomEvent<Record<string, never>>;

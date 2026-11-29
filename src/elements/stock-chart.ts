@@ -18,6 +18,8 @@ import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText }
 import { emitEvent, CHART_EVENTS } from '../events';
 import { shortNum } from '../algorithms/format';
 import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
+import { DrawingLayer, DRAWING_CSS } from './drawing-layer';
+import type { Drawing, DrawingPatch, DrawingState, DrawingTool } from '../types';
 import type { RangeSelectionDetail } from './range-selection';
 
 interface DefaultMAItem { idx: number; key: string; explicit: boolean; }
@@ -86,6 +88,7 @@ export class StockChart extends BaseElement {
   declare scenarioPano: DepthBookSnapshot | null;
   declare paneBars: HTMLElement | null;
   declare rangeLayer: RangeSelectionLayer | null;
+  declare drawingLayer: DrawingLayer | null;
   declare theme: string | null;
   /** 选中的历史分时交易日：仅作轻量状态记录，覆盖视图用独立实例承载，主图数据源不切换 */
   declare historicalIntradayDate: string | null;
@@ -168,7 +171,7 @@ export class StockChart extends BaseElement {
     this._sideMo.observe(this.sideTradeEl!, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
     // 副图信息栏：组件内部创建并自渲染，页面不再持有或注入该 DOM
     const barsStyle = document.createElement('style');
-    barsStyle.textContent = PANE_BARS_CSS + RANGE_CSS;
+    barsStyle.textContent = PANE_BARS_CSS + RANGE_CSS + DRAWING_CSS;
     this.appendChild(barsStyle);
     this.barsStyle = barsStyle;
     const paneBars = document.createElement('div');
@@ -177,6 +180,8 @@ export class StockChart extends BaseElement {
     this.paneBars = paneBars;
     // K 线区间统计选区浮层（手柄 / 起止日期 / 关闭），选区变化派发 range-change
     this.rangeLayer = new RangeSelectionLayer(this, () => this.ctx, this._abort!.signal);
+    // 分时画线浮层（仅 mode=intraday 且单日、未声明 drawing="off" 时启用）
+    this.drawingLayer = new DrawingLayer(this, () => this.ctx, this._abort!.signal);
     // 五档/十档切换后重新分配右列高度：五档时盘口按内容收缩，明细上移填补留白
     this.addEventListener(CHART_EVENTS.DEPTH_LEVELS_CHANGE, () => this.updateSide(this.ctx?.sideRect as SideRect | null), sig);
     // K 线光标跨日时同步刷新筹码统计面板（直方图由 render() 重绘时自行取快照）
@@ -270,6 +275,8 @@ export class StockChart extends BaseElement {
     for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars]) el?.remove();
     this.rangeLayer?.destroy();
     this.rangeLayer = null;
+    this.drawingLayer?.destroy();
+    this.drawingLayer = null;
     this.canvas = this.overlay = this.barsStyle = this.paneBars = null;
   }
 
@@ -793,6 +800,27 @@ export class StockChart extends BaseElement {
   }
   /** 当前区间统计（未选时为 null） */
   getRangeSelection(): RangeSelectionDetail | null { return this.rangeLayer?.get() ?? null; }
+
+  // ---- 分时画线（公开 API；数据只存内存，变化派发 drawing-change）----
+  setDrawingTool(tool: DrawingTool | null) { this.drawingLayer?.setTool(tool); }
+  getDrawingTool(): DrawingTool | null { return this.drawingLayer?.getTool() ?? null; }
+  getDrawings(): Drawing[] { return this.drawingLayer?.getDrawings() ?? []; }
+  /** 由接入方注入 / 恢复画线（例如自行持久化后回填） */
+  setDrawings(list: readonly Drawing[]) { this.drawingLayer?.setDrawings(list); }
+  clearDrawings() { this.drawingLayer?.clear(); }
+  deleteDrawing() { this.drawingLayer?.deleteSelected(); }
+  undoDrawing() { this.drawingLayer?.undo(); }
+  redoDrawing() { this.drawingLayer?.redo(); }
+  toggleDrawings(value?: boolean) { this.drawingLayer?.toggleHidden(value); }
+  toggleDrawSnap(value?: boolean) { this.drawingLayer?.toggleSnap(value); }
+  toggleDrawLock(value?: boolean) { this.drawingLayer?.toggleLock(value); }
+  toggleDrawContinuous(value?: boolean) { this.drawingLayer?.toggleContinuous(value); }
+  /** 画线面板开关：关闭后已画好的线只读，不能选中 / 编辑 */
+  setDrawingEditable(on: boolean) { this.drawingLayer?.setEditable(on); }
+  /** 改当前编辑中画线的颜色 / 线型 / 线宽 / 锁定（进入撤销栈） */
+  updateSelectedDrawing(patch: DrawingPatch) { this.drawingLayer?.updateSelected(patch); }
+  /** 画线层完整状态（工具 / 最近使用 / 各开关 / 撤销可用性 / 当前视图是否可用） */
+  getDrawingState(): DrawingState | null { return this.drawingLayer?.getState() ?? null; }
   getComputeMode() { return this.ctx?.compute.mode || 'none'; }
   /**
    * @deprecated 仅返回只读门面，不暴露可变的 ChartContext；需要改状态请用公开方法。

@@ -34,6 +34,7 @@ export * from './trade-order-runs';
 export * from './big-orders';
 export * from './big-trade-flow';
 export * from './range-stats';
+export * from './drawing';
 export * from './depth-snapshot';
 export * from './order-book';
 export * from './depth-scenarios';
@@ -144,6 +145,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   'big-orders': {
     id: 'big-orders', concept: '大单透视（委托单聚合 / 主动被动 / 门槛筛选 / 区间统计）',
     inputs: '带买卖委托号的逐笔明细、金额门槛、方向、起止分钟', outputs: 'BigOrder[]、BigOrderSummary',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'drawing': {
+    id: 'drawing', concept: '画线（工具元数据 / 几何生成 / 价格吸附 / 撤销重做）',
+    inputs: '锚点像素坐标、绘图区矩形、价格↔像素映射、吸附候选', outputs: 'DrawGeometry / 吸附结果 / 历史栈',
     sharedBy: ['runtime'], pure: true,
   },
   'range-stats': {

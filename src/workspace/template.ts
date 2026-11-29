@@ -1820,6 +1820,51 @@ const CSS_SOURCE: string = `
         white-space: nowrap;
       }
       .detail-cover .bo-handle em:empty { display: none; }
+
+/* @module:base */
+      /* 分时画线：右侧工具面板 + 竖排快捷栏 + 底部浮动条；容器不拦截指针，仅子控件可点 */
+      .draw-ui { position:absolute; inset:0; pointer-events:none; z-index:8; }
+      .draw-ui[hidden] { display:none; }
+      .draw-ui > * { pointer-events:auto; }
+      .draw-panel { position:absolute; right:44px; top:8px; width:206px; max-height:calc(100% - 60px); overflow:auto;
+        box-sizing:border-box; padding:8px; border:1px solid var(--sw-line,#ECEEF1); border-radius:8px;
+        background:var(--sw-panel,#F7F8FA); box-shadow:0 6px 20px rgba(31,35,41,.12); }
+      .draw-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;
+        font:600 12px/18px system-ui,-apple-system,"PingFang SC",sans-serif; color:var(--sw-text,#1F2329); }
+      .draw-head button { border:0; background:transparent; color:var(--sw-muted,#6B7280); font-size:15px; cursor:pointer; }
+      .draw-group { margin-top:6px; }
+      .draw-group h4 { margin:0 0 4px; font:600 10px/14px system-ui,sans-serif; color:var(--sw-text,#1F2329); opacity:.72; }
+      .draw-items { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+      .draw-items:empty::after { content:"暂无"; grid-column:1 / -1; font:10px/16px system-ui,sans-serif; color:var(--sw-muted,#6B7280); }
+      .draw-items button { padding:4px 2px; border:1px solid var(--sw-line,#ECEEF1); border-radius:4px;
+        background:var(--sw-bg,#fff); color:var(--sw-text,#1F2329); font:11px/16px system-ui,sans-serif; cursor:pointer; }
+      .draw-items button:hover { border-color:var(--sw-link,#1B5FBF); }
+      .draw-items button.active { border-color:var(--sw-link,#1B5FBF); background:color-mix(in srgb,var(--sw-link,#1B5FBF) 12%,var(--sw-bg,#fff)); color:var(--sw-link,#1B5FBF); }
+      .draw-side { position:absolute; right:6px; top:8px; width:32px; display:flex; flex-direction:column; gap:4px; }
+      .draw-side button { width:32px; height:30px; padding:0; border:1px solid var(--sw-line,#ECEEF1); border-radius:4px;
+        background:var(--sw-bg,#fff); color:var(--sw-text,#1F2329); font:500 10px/12px system-ui,sans-serif; cursor:pointer; }
+      .draw-side button.active { border-color:var(--sw-link,#1B5FBF); color:var(--sw-link,#1B5FBF); }
+      .draw-side button.primary { background:var(--sw-link,#1B5FBF); border-color:var(--sw-link,#1B5FBF); color:#fff; }
+      .draw-dock { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); display:flex; gap:4px;
+        padding:4px; border:1px solid var(--sw-line,#ECEEF1); border-radius:6px; background:var(--sw-panel,#F7F8FA);
+        box-shadow:0 3px 12px rgba(31,35,41,.1); }
+      .draw-dock button { padding:3px 8px; border:1px solid var(--sw-line,#ECEEF1); border-radius:4px;
+        background:var(--sw-bg,#fff); color:var(--sw-text,#1F2329); font:11px/16px system-ui,sans-serif; cursor:pointer; }
+      .draw-dock button:disabled { opacity:.4; cursor:default; }
+      .draw-dock button.active { border-color:var(--sw-link,#1B5FBF); color:var(--sw-link,#1B5FBF); }
+      .draw-dock .draw-dock-sep { width:1px; align-self:stretch; background:var(--sw-line,#ECEEF1); margin:0 2px; }
+      .draw-dock .draw-current { min-width:72px; align-self:center; font:10px/16px system-ui,sans-serif; color:var(--sw-muted,#6B7280); white-space:nowrap; }
+      .draw-dock .draw-colors, .draw-dock .draw-styles { display:flex; align-items:center; gap:3px; }
+      .draw-dock .draw-colors button { width:15px; height:15px; padding:0; border:2px solid transparent; border-radius:50%; background:var(--c); }
+      .draw-dock .draw-colors button.active { border-color:var(--sw-text,#1F2329); box-shadow:0 0 0 1px var(--sw-bg,#fff) inset; }
+      .draw-dock .draw-styles button { padding:3px 5px; }
+      .draw-dock button:disabled { opacity:.35; }
+      /* left:50% + translateX 的绝对定位会按「剩余宽度」收缩，改用 max-content 让内容一行排完；
+         极窄屏仍有 max-width + wrap 兜底 */
+      .draw-dock { width:max-content; max-width:calc(100% - 16px); flex-wrap:wrap; justify-content:center; }
+      .draw-help-box { position:absolute; right:44px; top:8px; width:206px; box-sizing:border-box; padding:10px;
+        border:1px solid var(--sw-line,#ECEEF1); border-radius:8px; background:var(--sw-bg,#fff);
+        font:11px/1.7 system-ui,sans-serif; color:var(--sw-text,#1F2329); box-shadow:0 6px 20px rgba(31,35,41,.12); }
 `;
 
 interface CssSegment {
@@ -1967,6 +2012,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                     竞价：开
                   </button></span
                 >
+                <span class="sep"></span>
+                <button id="btn-drawing" title="分时画线：直线 / 水平线 / 线段 / 射线 / 箭头 / 垂直线 / 平行线 / 通道线 / 黄金分割">画线</button>
               </span>
 `, owners: ['price-intraday'] },
   { id: 'candle-tools', text: `              <!-- K 线专属：周期 / 筹码峰 / 均线设置 -->
@@ -2086,6 +2133,56 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
   { id: 'depth-book', text: `          <depth-book slot="side" id="book" width="210"></depth-book>
 `, owners: ['depth-book'] },
   { id: 'shell-close', text: `        </stock-chart>
+      <!-- 分时画线：仅当日分时主图启用，K 线 / 多日 / 覆盖视图由 controls 隐藏 -->
+      <div class="draw-ui" id="draw-ui" hidden>
+        <div class="draw-panel" id="draw-panel">
+          <div class="draw-head"><span>画线</span><button type="button" id="draw-close" title="关闭面板">×</button></div>
+          <div class="draw-group"><h4>最近使用</h4><div class="draw-items" id="draw-recent"></div></div>
+          <div class="draw-group"><h4>智能画线</h4><div class="draw-items" id="draw-smart"></div></div>
+          <div class="draw-group"><h4>趋势线</h4><div class="draw-items" id="draw-trend"></div></div>
+        </div>
+        <div class="draw-side">
+          <button type="button" id="draw-continuous" title="连续画线：画完一条后保持工具">连续</button>
+          <button type="button" id="draw-clear" title="全部删除">清空</button>
+          <button type="button" id="draw-snap" class="active" title="吸附到分时价 / 均价 / 昨收 / 当日高低">吸附</button>
+          <button type="button" id="draw-hidden" title="隐藏 / 显示全部画线">隐藏</button>
+          <button type="button" id="draw-help" title="画线说明">说明</button>
+          <button type="button" id="draw-done" class="primary" title="完成画线（Esc）">完成</button>
+        </div>
+        <div class="draw-dock">
+          <span class="draw-current" id="draw-current">未选中画线</span>
+          <span class="draw-dock-sep"></span>
+          <button type="button" id="draw-undo" title="撤销（Ctrl+Z）">撤销</button>
+          <button type="button" id="draw-redo" title="重做（Ctrl+Y）">重做</button>
+          <span class="draw-dock-sep"></span>
+          <span class="draw-colors" id="draw-colors">
+            <button type="button" data-color="#1B5FBF" style="--c:#1B5FBF" title="蓝色"></button>
+            <button type="button" data-color="#E24B4A" style="--c:#E24B4A" title="红色"></button>
+            <button type="button" data-color="#1D9E75" style="--c:#1D9E75" title="绿色"></button>
+            <button type="button" data-color="#F0A020" style="--c:#F0A020" title="橙色"></button>
+            <button type="button" data-color="#7C5CDB" style="--c:#7C5CDB" title="紫色"></button>
+            <button type="button" data-color="#1F2329" style="--c:#1F2329" title="深色"></button>
+          </span>
+          <span class="draw-styles">
+            <button type="button" data-dash="solid" title="实线">实线</button>
+            <button type="button" data-dash="dashed" title="虚线">虚线</button>
+            <button type="button" data-dash="dotted" title="点线">点线</button>
+          </span>
+          <span class="draw-styles">
+            <button type="button" data-width="1.2" title="细线">细</button>
+            <button type="button" data-width="1.8" title="中线">中</button>
+            <button type="button" data-width="2.6" title="粗线">粗</button>
+          </span>
+          <span class="draw-dock-sep"></span>
+          <button type="button" id="draw-lock" title="锁定当前画线，锁定后不可拖动 / 改属性 / 删除">锁定</button>
+          <button type="button" id="draw-del" title="删除当前画线（Delete）">删除</button>
+        </div>
+        <div class="draw-help-box" id="draw-help-box" hidden>
+          <b>画线说明</b><br>选工具后按提示点击 1–3 个点完成一条线；Esc 取消当前绘制或退出工具。<br>
+          未选工具时可点击线条选中，拖动圆点手柄改锚点、拖动线条整体平移；Delete 删除选中，Ctrl+Z / Ctrl+Y 撤销重做。<br>
+          吸附会把落点对齐到该分钟价格、均价、昨收或当日高低；数据仅保存在当前会话。
+        </div>
+      </div>
       </div>
 `, owners: [], always: true },
   { id: 'tapeCard', text: `

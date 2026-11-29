@@ -19,6 +19,7 @@ export type { HistoricalIntradaySeries } from './types';
 export type { DepthSideRatio } from './algorithms/depth-ratio';
 export type { OrderRun, MatchedTrade, OrderNoSide } from './algorithms/trade-order-runs';
 export type { RangeStats, RangeStatsOptions } from './algorithms/range-stats';
+export type { DrawPoint, DrawRect, DrawSegment, DrawLabel, DrawGeometry, DrawingToolMeta } from './algorithms/drawing';
 export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSummary } from './algorithms/big-orders';
 export {
   elapsedMarketMinutes, intradayBucket,
@@ -36,6 +37,7 @@ export {
   assignTradeOrderNos, buildOrderRuns, isBigOrder, BIG_ORDER_AMOUNT,
   aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
   computeRangeStats,
+  DRAWING_TOOLS, DRAWING_TOOL_MAP, toolsForMode, FIB_RATIOS, drawingGeometry, snapPrice, anchorKey, DrawingHistory,
   BIG_TRADE_AMOUNT, bigTradeContribution, pendingVolumeByMinute, deriveHistoricalOrderFlow, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from './algorithms/index';
 

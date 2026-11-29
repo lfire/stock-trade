@@ -744,6 +744,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   mini.setAttribute('mode', 'intraday');
   mini.setAttribute('auction', 'on');
   mini.setAttribute('chips', 'off');
+  mini.setAttribute('drawing', 'off');   // 历史分时覆盖视图不启用画线（本轮仅当日分时主图）
   // 迷你图是主图的后代（attachCover）：阻断其冒泡事件，避免 dataset-ready 回环触发
   // bindDataset → applyDetailMode → 再次创建 mini，也避免 chart-error 污染页面诊断。
   const isolate = (e: Event): void => { e.stopPropagation(); };

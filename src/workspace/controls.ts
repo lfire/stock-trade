@@ -22,6 +22,8 @@ import { resolveWorkspaceTheme } from './theme';
 import { PALETTE, type ChartMode, type DepthUnit, type MAConfig } from '../types';
 import { PERIODS } from '../core/bar-aggregator';
 import { CHART_EVENTS } from '../events';
+import { DRAWING_TOOLS, DRAWING_TOOL_MAP } from '../algorithms/drawing';
+import type { DrawingDash, DrawingPatch, DrawingState, DrawingTool } from '../types';
 import { el, moduleOn } from './context-utils';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
 import { notifyNoHistoricalData } from './notice';
@@ -170,6 +172,11 @@ export function syncControls(ctx: WorkspaceContext): void {
   const selDepthUnit = el<HTMLSelectElement>(ctx, 'sel-depth-unit');
   if (selDepthUnit) selDepthUnit.value = config.depthUnit === 'amount' ? 'amount' : 'volume';
 
+  // 分时画线：仅当日单日、覆盖视图关闭时可用；模式 / 天数 / 覆盖变化自动收起面板并退出工具
+  const drawOk = intraday && !cover && config.intradayDays === 1;
+  if (!drawOk) setDrawUi(ctx, false);
+  syncDrawButton(ctx);
+
   syncHistoricalIntraday(ctx);
 
   const maPanel = el(ctx, 'ma-panel');
@@ -211,6 +218,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('btn-chips', moduleOn(ctx, 'chip') && !cover);
   show('btn-ma', !cover);
   show('btn-range', !cover);
+  show('btn-drawing', config.mode === 'intraday' && config.intradayDays === 1 && !cover);
   show('lbl-historical-intraday', !!el(ctx, 'sel-historical-intraday'));
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
@@ -282,6 +290,7 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   bindMAPanel(ctx, signal);
   bindThemeToggle(ctx, signal);
   bindRangeToggle(ctx, signal);
+  bindDrawingTools(ctx, signal);
   syncControls(ctx);
   return () => controller.abort();
 }
@@ -604,4 +613,152 @@ function bindRangeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
   ctx.chart.addEventListener(CHART_EVENTS.RANGE_CHANGE, (e: Event) => {
     btn.classList.toggle('active', !!(e as CustomEvent<{ range: unknown }>).detail?.range);
   }, { signal });
+}
+
+/**
+ * 画线按钮的激活态 = 面板是否打开。关闭面板（× / 完成 / 模式切换）、工具变化、
+ * 画线状态变化都经此收口，避免面板已隐藏而按钮仍高亮。
+ */
+function syncDrawButton(ctx: WorkspaceContext): void {
+  const ui = el(ctx, 'draw-ui');
+  const btn = el(ctx, 'btn-drawing');
+  if (btn) btn.classList.toggle('active', !!ui && !ui.hidden);
+}
+
+/** 画线面板开关：同时切换编辑态（关闭后已画好的线只读）与工具栏按钮态 */
+function setDrawUi(ctx: WorkspaceContext, open: boolean): void {
+  const ui = el(ctx, 'draw-ui');
+  if (!ui) return;
+  const chart = ctx.chart as unknown as DrawChartApi;
+  ui.hidden = !open;
+  if (!open) {
+    const help = el(ctx, 'draw-help-box');
+    if (help) help.hidden = true;
+    const panel = el(ctx, 'draw-panel');
+    if (panel) panel.hidden = false;
+    chart.setDrawingTool?.(null);
+  }
+  chart.setDrawingEditable?.(open);
+  syncDrawButton(ctx);
+}
+
+/** 画线组件的公开 API（与 stock-chart.setDrawingTool 等方法同形，避免宽松 any） */
+interface DrawChartApi {
+  setDrawingTool?(tool: DrawingTool | null): void;
+  getDrawingTool?(): DrawingTool | null;
+  getDrawingState?(): DrawingState | null;
+  clearDrawings?(): void;
+  deleteDrawing?(): void;
+  undoDrawing?(): void;
+  redoDrawing?(): void;
+  toggleDrawings?(value?: boolean): void;
+  toggleDrawSnap?(value?: boolean): void;
+  toggleDrawLock?(value?: boolean): void;
+  toggleDrawContinuous?(value?: boolean): void;
+  setDrawingEditable?(on: boolean): void;
+  updateSelectedDrawing?(patch: DrawingPatch): void;
+}
+
+/** 分时画线：面板工具、竖排快捷栏、底部浮动条与状态同步（数据只在内存） */
+function bindDrawingTools(ctx: WorkspaceContext, signal: AbortSignal): void {
+  const chart = ctx.chart as unknown as DrawChartApi;
+  const ui = el(ctx, 'draw-ui');
+  if (!ui || !chart.setDrawingTool) return;
+  // 面板对齐图表本体：避免盖住卡片页头 / 工具栏（窄屏页头更高时也能跟随）
+  const position = (): void => {
+    const host = ctx.chart as HTMLElement;
+    ui.style.top = `${host.offsetTop}px`;
+  };
+  position();
+  ctx.chart.addEventListener(CHART_EVENTS.LAYOUT_CHANGE, position, { signal });
+  const button = (t: DrawingTool): string =>
+    `<button type="button" data-tool="${t}" title="${DRAWING_TOOL_MAP[t].hint}">${DRAWING_TOOL_MAP[t].label}</button>`;
+  const trend = el(ctx, 'draw-trend');
+  const smart = el(ctx, 'draw-smart');
+  const recent = el(ctx, 'draw-recent');
+  if (trend) trend.innerHTML = DRAWING_TOOLS.filter((t) => t.group === 'trend').map((t) => button(t.id)).join('');
+  if (smart) smart.innerHTML = DRAWING_TOOLS.filter((t) => t.group === 'smart').map((t) => button(t.id)).join('');
+
+  const bind = (id: string, fn: () => void): void => {
+    const node = el<HTMLButtonElement>(ctx, id);
+    if (node) node.addEventListener('click', fn, { signal });
+  };
+  const closePanel = (): void => setDrawUi(ctx, false);
+
+  bind('btn-drawing', () => setDrawUi(ctx, ui.hidden));
+  bind('draw-close', closePanel);
+  bind('draw-done', closePanel);
+  bind('draw-continuous', () => chart.toggleDrawContinuous?.());
+  bind('draw-clear', () => chart.clearDrawings?.());
+  bind('draw-snap', () => chart.toggleDrawSnap?.());
+  bind('draw-hidden', () => chart.toggleDrawings?.());
+  bind('draw-undo', () => chart.undoDrawing?.());
+  bind('draw-redo', () => chart.redoDrawing?.());
+  bind('draw-del', () => chart.deleteDrawing?.());
+  bind('draw-lock', () => chart.toggleDrawLock?.());
+  bind('draw-help', () => {
+    const help = el(ctx, 'draw-help-box');
+    const panel = el(ctx, 'draw-panel');
+    if (!help || !panel) return;
+    help.hidden = !help.hidden;
+    panel.hidden = !help.hidden;
+  });
+
+  ui.addEventListener('click', (e: Event) => {
+    const target = e.target as HTMLElement;
+    const toolBtn = target.closest<HTMLButtonElement>('[data-tool]');
+    if (toolBtn) {
+      const tool = toolBtn.dataset.tool as DrawingTool;
+      if (DRAWING_TOOL_MAP[tool]) chart.setDrawingTool?.(chart.getDrawingTool?.() === tool ? null : tool);
+      return;
+    }
+    // 颜色 / 线型 / 线宽只作用于当前编辑中的那条线
+    const colorBtn = target.closest<HTMLButtonElement>('[data-color]');
+    if (colorBtn) { chart.updateSelectedDrawing?.({ color: colorBtn.dataset.color }); return; }
+    const dashBtn = target.closest<HTMLButtonElement>('[data-dash]');
+    if (dashBtn) { chart.updateSelectedDrawing?.({ dash: dashBtn.dataset.dash as DrawingDash }); return; }
+    const widthBtn = target.closest<HTMLButtonElement>('[data-width]');
+    if (widthBtn) { chart.updateSelectedDrawing?.({ lineWidth: Number(widthBtn.dataset.width) }); return; }
+  }, { signal });
+
+  /** 由 drawing-change / drawing-tool-change 驱动：工具高亮、最近使用、开关与按钮可用性 */
+  const sync = (): void => {
+    syncDrawButton(ctx);
+    const st = chart.getDrawingState?.();
+    if (!st) return;
+    ui.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tool === st.tool);
+    });
+    if (recent) recent.innerHTML = st.recent.map(button).join('');
+    const flag = (id: string, on: boolean): void => {
+      const b = el(ctx, id);
+      if (b) b.classList.toggle('active', on);
+    };
+    flag('draw-snap', st.snap);
+    flag('draw-hidden', st.hidden);
+    flag('draw-continuous', st.continuous);
+    flag('draw-lock', st.locked);
+    const sel = st.selected;
+    const cur = el(ctx, 'draw-current');
+    if (cur) cur.textContent = sel ? `当前：${DRAWING_TOOL_MAP[sel.tool].label}` : '未选中画线';
+    const setGroup = (selector: string, isActive: (b: HTMLButtonElement) => boolean): void => {
+      ui.querySelectorAll<HTMLButtonElement>(selector).forEach((b) => {
+        b.classList.toggle('active', !!sel && isActive(b));
+        b.disabled = !sel || !!sel.locked;
+      });
+    };
+    setGroup('[data-color]', (b) => b.dataset.color === sel?.color);
+    setGroup('[data-dash]', (b) => b.dataset.dash === (sel?.dash || 'solid'));
+    setGroup('[data-width]', (b) => Math.abs(Number(b.dataset.width) - (sel?.lineWidth ?? 0)) < 0.01);
+    for (const [id, ok] of [
+      ['draw-undo', st.canUndo], ['draw-redo', st.canRedo],
+      ['draw-lock', !!sel], ['draw-del', !!sel && !sel.locked],
+    ] as const) {
+      const b = el<HTMLButtonElement>(ctx, id);
+      if (b) b.disabled = !ok;
+    }
+  };
+  ctx.chart.addEventListener(CHART_EVENTS.DRAWING_CHANGE, sync, { signal });
+  ctx.chart.addEventListener(CHART_EVENTS.DRAWING_TOOL_CHANGE, sync, { signal });
+  sync();
 }

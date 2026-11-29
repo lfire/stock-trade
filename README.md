@@ -14,7 +14,7 @@
 
 ## 目录
 
-[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
+[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [分时画线](#分时画线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
 
 ---
 
@@ -359,6 +359,37 @@ chart.addEventListener('range-change', (e) => console.log(e.detail.range?.stats.
 import { computeRangeStats } from '@lfire/stock-chart/pure';
 const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 ```
+
+---
+
+## 分时画线
+
+**仅当日分时**（`mode: 'intraday'` 且 `intradayDays: 1`）可用；K 线、5 日多日、历史分时覆盖视图不启用画线。点工具栏「画线」打开右侧面板，选工具后按提示点击 1–3 个点完成一条线，`Esc` 取消当前绘制或退出工具。
+
+| 分区 | 工具 | 点数 |
+|---|---|---|
+| 趋势线 | 直线（两端延长）、射线（向一端延长）、线段、箭头、水平线、垂直线、平行线、通道线 | 1–3 |
+| 智能画线 | 黄金分割（两点定波段，0 / 0.236 / 0.382 / 0.5 / 0.618 / 0.786 / 1 比例线 + 价格标注） | 2 |
+
+**当前编辑中的画线**：画完一条线会自动选中，底部浮动条里的**颜色（6 色）、线型（实线 / 虚线 / 点线）、线宽（细 / 中 / 粗）、锁定、删除**都只作用于这一条线；`撤销 / 重做`（`Ctrl+Z` / `Ctrl+Y`）按操作顺序回退，撤销后仍保持该线选中。锁定后的线不能再拖动、改属性或删除，需先解锁。未选工具时可点击线条选中，拖动圆点手柄改锚点、拖动线条整体平移，`Delete` 删除选中。吸附会把落点对齐到该分钟价格、均价、昨收或当日最高 / 最低价。其他管理项：最近使用、连续画线、全部删除、吸附开关、隐藏 / 显示、画线说明、完成画线。
+
+**完成后只读**：点「完成」或面板 `×` 关闭画线面板后，编辑态结束——已画好的线不再有命中区与手柄，不能选中、拖动或改属性，十字线 / 平移 / 缩放照常；重新点工具栏「画线」才再次进入编辑态，可继续选中并修改已有线。
+
+数据**只保存在内存**（刷新即清空，不写 localStorage），通过公开 API 与事件交给接入方自行持久化：
+
+```js
+const chart = document.querySelector('#chart');
+chart.setDrawingTool('line');                 // 激活工具
+chart.addEventListener('drawing-change', (e) => {
+  console.log(e.detail.state.drawings);       // 完整画线列表与开关状态
+});
+chart.setDrawings(list);                     // 回填 / 恢复
+chart.setDrawingTool(null);                  // 完成画线
+```
+
+其他 API：`getDrawings()`、`clearDrawings()`、`deleteDrawing()`、`undoDrawing()`、`redoDrawing()`、`toggleDrawings()`、`toggleDrawSnap()`、`toggleDrawLock()`（作用于当前选中线）、`toggleDrawContinuous()`、`getDrawingState()`、`setDrawingEditable(on)`、`updateSelectedDrawing({ color, dash, lineWidth, locked })`；工具清单由 `DRAWING_TOOLS` / `toolsForMode(mode)` 提供（纯函数，`@lfire/stock-chart/pure`）。
+
+> 扩展点：每个工具的元数据带 `supportedModes`，锚点以 `tradeDate + time + price` 为稳定键，后续加 K 线只需放开模式并提供 OHLC 吸附入口，数据模型不用改。
 
 ---
 
