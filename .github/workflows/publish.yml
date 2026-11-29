@@ -1,0 +1,145 @@
+# 发布到官方 npm registry。
+#
+# 触发方式：
+#   - push tag v*（会校验 tag 与 package.json 版本一致）
+#   - 手动 workflow_dispatch（可 dry_run 只校验打包；auth 可强制 token / oidc）
+#
+# 凭据二选一（auto = 配置了 NPM_TOKEN 就用它，否则走 OIDC）：
+#   - 仓库 Secret NPM_TOKEN：npmjs.com 生成的 Granular Access Token（Read and write / publish and stage，
+#     需勾 Bypass 2FA 才能在 CI 里免 OTP 直接发布）。首次发布新包必须用这种方式，因为包还不存在时
+#     npmjs.com 无法预先配置 Trusted Publisher。
+#   - OIDC Trusted Publishing：npmjs.com → 包 Settings → Trusted Publisher，填写
+#     owner=lfire / repository=stock-trade / workflow filename=publish.yml / Environment 留空，
+#     Allowed actions 勾选「npm publish」。无需任何长期 token，npm CLI 自动换取短期凭据。
+#     要求 npm >= 11.5.1、Node >= 22.14（本工作流使用 Node 24 并升级 npm）。
+#
+# 参考：https://docs.npmjs.com/trusted-publishers
+
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只校验打包与测试，不实际发布'
+        type: boolean
+        default: false
+      auth:
+        description: '凭据方式（auto = 有 NPM_TOKEN 用 token，否则 OIDC）'
+        type: choice
+        default: auto
+        options:
+          - auto
+          - token
+          - oidc
+
+permissions:
+  contents: read
+  id-token: write   # OIDC Trusted Publishing 与 provenance 签名需要
+
+defaults:
+  run:
+    shell: bash   # 发布脚本使用 set -euo pipefail
+
+concurrency:
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: false   # 发布不可中断，避免同版本并发
+
+jobs:
+  publish:
+    name: 校验并发布
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 tag 与 package.json 版本一致
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -eu
+          V=$(node -p "require('./package.json').version")
+          T="${GITHUB_REF_NAME#v}"
+          if [ "$T" != "$V" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json 版本 ${V} 不一致"
+            exit 1
+          fi
+          echo "版本校验通过：${V}"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 固定 registry 与 npm 版本
+        run: |
+          set -eu
+          npm config set registry https://registry.npmjs.org/
+          # Trusted Publishing 要求 npm >= 11.5.1；Node 24 自带的 npm 可能不满足，统一升级
+          npm install -g "npm@^11.5.1"
+          node -v
+          npm -v
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查 / 工程校验 / 测试 / 构建
+        run: |
+          set -eu
+          npm run typecheck
+          npm run check
+          npm test
+          npm run build
+
+      - name: 检查将要发布的文件
+        run: npm pack --dry-run
+
+      - name: 选择凭据方式
+        id: auth
+        env:
+          REQUESTED: ${{ inputs.auth || 'auto' }}
+        run: |
+          set -eu
+          if [ "$REQUESTED" = "oidc" ] || { [ "$REQUESTED" = "auto" ] && [ -z "$NPM_TOKEN" ]; }; then
+            echo "mode=oidc" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=token" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 发布
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          MODE: ${{ steps.auth.outputs.mode }}
+        run: |
+          set -euo pipefail
+          V=$(node -p "require('./package.json').version")
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::dry-run：仅校验打包，不发布"
+            npm publish --dry-run --access public
+            exit 0
+          fi
+
+          if npm view "stock-chart@${V}" version >/dev/null 2>&1; then
+            echo "::error::stock-chart@${V} 已存在于 npmjs.org，请先升级 package.json 版本"
+            exit 1
+          fi
+
+          if [ "$MODE" = "token" ]; then
+            if [ -z "$NODE_AUTH_TOKEN" ]; then
+              echo "::error::未配置仓库 Secret NPM_TOKEN；也可改用 OIDC Trusted Publishing（auth=oidc）"
+              exit 1
+            fi
+            npm config set //registry.npmjs.org/:_authToken "$NODE_AUTH_TOKEN"
+            echo "::notice::使用 NPM_TOKEN 发布"
+          else
+            echo "::notice::使用 GitHub OIDC Trusted Publishing 发布（无需长期 token）"
+          fi
+
+          npm publish --access public --provenance
+          npm view "stock-chart@${V}" version
+          echo "::notice::stock-chart@${V} 发布完成"

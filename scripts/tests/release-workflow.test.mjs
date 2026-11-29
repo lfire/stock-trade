@@ -1,0 +1,43 @@
+// 发布工作流门禁：保证 GitHub Actions 发布所需的触发、权限、校验、凭据双通道与无本地信息。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const wf = readFileSync(join(root, '.github/workflows/publish.yml'), 'utf8');
+const readme = readFileSync(join(root, 'README.md'), 'utf8');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+
+test('发布工作流：tag 与手动触发、OIDC 权限、版本一致校验、完整校验链', () => {
+  assert.ok(/push:\s*\n\s*tags:\s*\n\s*- 'v\*'/.test(wf), '须支持 push tag v*');
+  assert.ok(wf.includes('workflow_dispatch:') && wf.includes('dry_run:') && wf.includes('auth:'),
+    '手动触发须支持 dry-run 与凭据方式选择');
+  assert.ok(wf.includes('contents: read') && wf.includes('id-token: write'),
+    'OIDC Trusted Publishing 与 provenance 需要 id-token: write');
+  assert.ok(wf.includes("startsWith(github.ref, 'refs/tags/v')") && wf.includes("require('./package.json').version"),
+    'tag 触发时必须校验 tag 与 package.json 版本一致');
+  for (const cmd of ['npm ci', 'npm run typecheck', 'npm run check', 'npm test', 'npm run build', 'npm pack --dry-run']) {
+    assert.ok(wf.includes(cmd), `发布前缺少 ${cmd}`);
+  }
+  assert.ok(wf.includes("node-version: '24'") && wf.includes('npm@^11.5.1'),
+    'Trusted Publishing 要求 Node >= 22.14 与 npm >= 11.5.1');
+  assert.ok(wf.includes('concurrency:') && wf.includes('cancel-in-progress: false'), '同版本发布不可并发取消');
+});
+
+test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；不得写入任何真实凭据或本地信息', () => {
+  assert.ok(wf.includes('${{ secrets.NPM_TOKEN }}') && wf.includes('NODE_AUTH_TOKEN'), 'token 通道');
+  assert.ok(wf.includes('mode=oidc') && wf.includes('OIDC Trusted Publishing'), 'OIDC 通道');
+  assert.ok(wf.includes('npm publish --dry-run --access public'), 'dry-run 不实际发布');
+  assert.ok(wf.includes('npm publish --access public --provenance'), '正式发布带 provenance');
+  assert.ok(wf.includes('npm view "stock-chart@${V}" version'), '发布后校验远端版本');
+  assert.ok(!/npm_[A-Za-z0-9]{20,}/.test(wf), '不得把真实 token 写进工作流');
+  for (const local of ['/Users/', 'WorkBuddy', '127.0.0.1', 'mirrors.tencent.com', 'git.woa.com']) {
+    assert.ok(!wf.includes(local), `工作流不应包含开发者本地信息：${local}`);
+  }
+  assert.ok(readme.includes('GitHub Actions') && readme.includes('NPM_TOKEN'), 'README 须说明 CI 发布配置');
+  assert.equal(pkg.publishConfig?.registry, 'https://registry.npmjs.org/',
+    '本机 npm publish 也不得落到默认镜像');
+  assert.equal(pkg.version, '1.0.0');
+});

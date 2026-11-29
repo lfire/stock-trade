@@ -14,7 +14,7 @@
 
 ## 目录
 
-[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [许可](#许可)
+[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
 
 ---
 
@@ -477,6 +477,52 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 ```
 
 概念定义、架构设计与各轮验收记录见仓库 [`docs/`](https://github.com/lfire/stock-trade/tree/main/docs)：`00-概念总览与术语词典.md`、`04-架构设计说明书（评审版）.md`、`05-数据输入契约与模块出入参.md`。
+
+---
+
+## 通过 GitHub Actions 发布
+
+仓库内置 [`.github/workflows/publish.yml`](https://github.com/lfire/stock-trade/blob/main/.github/workflows/publish.yml)，发布到官方 `https://registry.npmjs.org/`。
+
+| 触发方式 | 行为 |
+|---|---|
+| 推送 `v*` 标签 | 先校验标签与 `package.json` 版本一致，再发布 |
+| 手动 `workflow_dispatch` | 可勾 `dry_run` 只校验打包不发布；`auth` 可选 `auto` / `token` / `oidc` |
+
+每次发布前会执行 `npm ci`、类型检查、工程校验、全部测试、构建与 `npm pack --dry-run`；发布后 `npm view` 确认版本已上线。同一版本不会并发重复发布，已发布的版本会提前拦截。
+
+### 凭据方式 A：仓库 Secret `NPM_TOKEN`（首次发布必须用它）
+
+1. npmjs.com → 头像 → **Access Tokens** → **Generate New Token**，创建 **Granular Access Token**：
+   - **Permissions**：`Read and write (publish and stage)`（不要选 *stage only*，否则 `npm publish` 会报 `E_STAGE_REQUIRED`）
+   - **Packages and scopes**：`All Packages`
+   - 勾选 **Bypass 2FA**（CI 无法交互输入 OTP），设置过期时间，生成后**立刻复制**——token 只显示一次
+2. GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**，名称 `NPM_TOKEN`，值粘贴上一步的 token。
+3. 推送 `v1.0.0` 标签，或手动触发工作流（`auth=auto` / `token`）。
+
+> **为什么首发不能用 OIDC**：Trusted Publisher 要在 npmjs.com 的**包设置页**配置，包尚未发布时没有这个页面。所以 `1.0.0` 首发必须用 `NPM_TOKEN`（或在本机发布），首发成功后即可切到方式 B。
+
+### 凭据方式 B：OIDC Trusted Publishing（推荐，首发之后）
+
+1. npmjs.com → `stock-chart` 包页面 → **Settings** → **Trusted Publisher** → **GitHub Actions**，填写：
+   - Organization or user：`lfire`
+   - Repository：`stock-trade`
+   - Workflow filename：`publish.yml`（只填文件名，须与 `.github/workflows/` 下的一致）
+   - Environment name：留空
+   - Allowed actions：勾选允许 `npm publish`
+2. 移除或忽略 `NPM_TOKEN` Secret，工作流 `auth=auto` 会自动走 OIDC；也可显式选 `oidc`。
+
+这种方式不需要任何长期 token，npm CLI 用 GitHub 的 OIDC 身份换取短期发布凭据，并自动生成 provenance。要求 Node ≥ 22.14、npm ≥ 11.5.1，工作流已固定 Node 24 并升级 npm。注意 `workflow_dispatch` / `workflow_call` 嵌套调用时，npm 校验的是**调用方**工作流文件名，父子工作流都要有 `id-token: write`。
+
+### 本机发布
+
+```bash
+npm login --registry=https://registry.npmjs.org/     # 必须显式指定，默认 registry 可能是镜像
+npm whoami --registry=https://registry.npmjs.org/    # 验证账号
+npm publish --registry=https://registry.npmjs.org/ --access public
+```
+
+`package.json` 已配置 `publishConfig.registry` 指向官方 registry，因此即使本机默认 registry 是镜像，上面的 `--registry` 参数也只是显式保险，不会误发到镜像。`package.json` 已配置 `publishConfig.registry` 指向官方 registry，因此即使本机默认 registry 是镜像，上面的 `--registry` 参数也只是显式保险，不会误发到镜像。账号开启 2FA 且凭据不绕过 2FA 时，发布命令需追加 `--otp <6位动态码>`。升级版本时同步修改 `package.json` 与 `package-lock.json` 的 `version`，提交后推送同名 `v*` 标签即可触发 CI。
 
 ---
 
