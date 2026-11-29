@@ -32,6 +32,9 @@ export { bindStockChart } from './frameworks/react';
 export { CHART_EVENTS, emitEvent } from './events';
 /** 页面侧数据加载与配置解析工具：组件本身不接受路径、不读 URL */
 export { loadDataset } from './core/data-store';
+/** 纯函数：把接入方自组的 L0 输入派生为完整 ChartDataset（同 loadDataset 内部使用的派生层），无 DOM 依赖 */
+export { deriveDataset } from './core/derive-dataset';
+export type { DeriveOptions } from './core/derive-dataset';
 export { parseWorkspaceConfig } from './workspace/url-config';
 export { WORKSPACE_EVENTS, DEFAULT_WORKSPACE_CONFIG } from './workspace/types';
 export type { WorkspaceConfig, WorkspaceInputs, WorkspaceModule, WorkspaceContext, DetailSet, TapePlacement } from './workspace/types';

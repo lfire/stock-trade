@@ -138,7 +138,7 @@ const CSS_SOURCE: string = `
         color: var(--sw-down, #1D9E75);
         font-size: 11px;
       }
-      /* 主题变量来源：applyWorkspaceTheme() 把 18 色板 + 5 尺寸的 --sw-* 变量
+      /* 主题变量来源：applyWorkspaceTheme() 把 19 色板 + 5 尺寸的 --sw-* 变量
          写到 <stock-workspace> 根元素的 inline style（不在 :root / html[data-theme] 定义）；
          下面每个 var() 的浅色值是静态兜底，运行时由组件内部主题覆盖。 */
       .chart-card {

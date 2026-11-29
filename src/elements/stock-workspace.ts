@@ -119,7 +119,7 @@ export class StockWorkspace extends BaseElement {
     this._enabled = resolveModules({ modules: this._config.modules, preset: this._config.preset });
     this.normalizeMode();
     if (!this.querySelector('.chart-card')) this.innerHTML = buildWorkspaceTemplate(this._enabled);
-    // 组件自有主题：把 23 个 --sw-* 变量写到根元素 inline style（非 :root、非 stock-chart host）
+    // 组件自有主题：把 24 个 --sw-* 变量写到根元素 inline style（非 :root、非 stock-chart host）
     applyWorkspaceTheme(this, this._config.theme ?? this.getAttribute('theme'));
     this.ensureStyles(this._enabled);
     this._chart = this.querySelector<HTMLElement & Partial<ChartApi>>('#chart');

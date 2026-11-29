@@ -1,8 +1,8 @@
 {
   "name": "stock-chart",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
-  "description": "WebGL2 主图 + 多副图股票图表 Web Components（P0 可运行骨架）",
+  "description": "WebGL2 + Web Components 的 A 股行情图表组件库：分时 / K 线、多副图、竞价、筹码、盘口、逐笔、历史分时、大单透视与区间统计",
   "license": "MIT",
   "author": "lfire",
   "repository": {
@@ -146,5 +146,9 @@
   },
   "devDependencies": {
     "typescript": "5.6.3"
+  },
+  "homepage": "https://github.com/lfire/stock-trade#readme",
+  "bugs": {
+    "url": "https://github.com/lfire/stock-trade/issues"
   }
 }

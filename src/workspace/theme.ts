@@ -68,7 +68,7 @@ export function resolveWorkspaceTheme(
 }
 
 /**
- * 把 18 色 + 5 尺寸全部写到 root.style，并在 root 上设 data-theme（light/dark）。
+ * 把 19 色 + 5 尺寸全部写到 root.style，并在 root 上设 data-theme（light/dark）。
  * 只作用于 root 本身；不读全局、不派事件。返回本次归一后的 tokens。
  */
 /**

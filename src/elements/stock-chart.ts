@@ -494,7 +494,7 @@ export class StockChart extends BaseElement {
     const palette = { ...resolved.palette };
     if (this.ctx) this.ctx.setPalette(palette);
     // CSS 变量只写到本实例 host（含 shadow DOM 的后代可继承），不再污染 :root / 其它实例
-    // 18 色由统一映射表生成（与 workspace 主题严格一致），避免手写遗漏或串名；
+    // 19 色由统一映射表生成（与 workspace 主题严格一致），避免手写遗漏或串名；
     // 5 个尺寸取 LAYOUT 基准，--sw-bar-h / --sw-split-h 会被 syncSideBars() 按侧栏余数覆盖。
     const vars: Record<string, string> = {};
     for (const key of Object.keys(WORKSPACE_CSS_VARS) as PaletteKey[]) {
