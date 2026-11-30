@@ -12,25 +12,17 @@ import type { Bar, RangeSelectionDetail } from '../types';
 import { CHART_EVENTS, emitEvent } from '../events';
 import { computeRangeStats } from '../algorithms/range-stats';
 import { bigNetPerBar } from '../core/subplot-indicators';
+import { rangeVisualCSS } from './range-visual';
 
 export type { RangeSelectionDetail };
 
 /** 无定位时，从当日最新 K 线向前推的周期数 */
 export const DEFAULT_RANGE_BARS = 5;
 
-export const RANGE_CSS = `
-.sc-range{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
-.sc-range[hidden]{display:none}
-.sc-range .band{position:absolute;box-sizing:border-box;background:color-mix(in srgb,var(--sw-link,#1B5FBF) 10%,transparent);border-left:1px solid color-mix(in srgb,var(--sw-link,#1B5FBF) 65%,transparent);border-right:1px solid color-mix(in srgb,var(--sw-link,#1B5FBF) 65%,transparent)}
+/** K 线选区：共享红色视觉规范 + 视口裁切虚线、手柄 hover 反馈 */
+export const RANGE_CSS = `${rangeVisualCSS('sc-range')}
 .sc-range .band.cut-l{border-left-style:dashed}.sc-range .band.cut-r{border-right-style:dashed}
-.sc-range .handle{position:absolute;width:12px;height:30px;margin-left:-6px;box-sizing:border-box;border-radius:4px;background:var(--sw-link,#1B5FBF);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:ew-resize;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
-.sc-range .handle::before{content:"";width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent}
-.sc-range .handle.l::before{border-right:5px solid #fff}.sc-range .handle.r::before{border-left:5px solid #fff}
 .sc-range .handle:hover,.sc-range .handle.drag{filter:brightness(1.12)}
-.sc-range .pill{position:absolute;height:16px;padding:0 6px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--sw-link,#1B5FBF) 55%,transparent);border-radius:3px;background:var(--sw-bg,#fff);color:var(--sw-link,#1B5FBF);font:500 10px/14px system-ui,-apple-system,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sc-range .count{position:absolute;height:16px;font:10px/16px system-ui,-apple-system,"PingFang SC",sans-serif;color:var(--sw-muted,#6B7280);white-space:nowrap;transform:translateX(-50%)}
-.sc-range .close{position:absolute;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:color-mix(in srgb,var(--sw-up,#E24B4A) 16%,var(--sw-bg,#fff));color:var(--sw-up,#E24B4A);font:12px/16px system-ui,sans-serif;cursor:pointer;pointer-events:auto}
-.sc-range .close:hover{background:var(--sw-up,#E24B4A);color:#fff}
 `;
 
 const barLabel = (b: Bar & { label?: string }): string => (b.label ?? b.tradeDate ?? '').replace(/-/g, '/');

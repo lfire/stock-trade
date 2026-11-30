@@ -56,3 +56,20 @@
 - `orders`（逐笔委托 NEW/FILL/CANCEL）由 `build-order-book.mjs` 以固定种子 `mulberry32(2026111302)` 确定性生成并落盘，仅 7 字段 `ordId/time/price/volume/side/action/origOrdId`；`level/phase/snapshot/origVolume/remainVolume/tradeId/cancelOf/tag/trend` 等仅为生成期内存状态、不写进 JSON；「收盘存活挂单」语义由运行时按 `origOrdId` 与委托流守恒重建。`depth` / `orders` 为 2 份 Level-2 示意数据（需授权），`auction` 为 `l1-intraday-only` 示意，统一登记在 `manifest.files` / `manifest.provenance`（5 个落盘输入）。
 - **数据可获得性**：按《证券交易所管理办法》第 38 条与沪深交易规则 5.1.3，交易所法定公开的是日频行情表与集合竞价即时行情（参考价/匹配量/未匹配量）；十档盘口、逐笔明细、逐笔委托属 Level-2 增值行情，真实数据需向上证所信息网络 / 深圳证券信息申请展示或非展示许可，且不得自行复制、转发或开发衍生品。本项目示例数据均为确定性 mock、非真实行情，不再落盘 `license` / `requiresAuthorization` 等授权元数据。
 - 逐数据集来源与授权摘要统一登记在 `manifest.provenance`（5 个落盘输入，其中 `depth` / `orders` 2 个需授权），供消费者一次读取；逐数据集单位见 `manifest.units`。
+
+## 最新真实数据补充集（2026-11-30，不覆盖固定示例）
+
+固定交易日 2026-11-13 的示例数据有意保持不变（保证测试与 `npm run check` 口径稳定）；本次抓取收盘后的最新真实数据，另建 **`src/data/latest/`**，由 `node scripts/build-latest-data.mjs` 从 `src/data/raw/latest_*` 归档重建。
+
+| 补充内容 | 说明 |
+|---|---|
+| 日 K 延伸 | `bars_1d.json` 从 935 根扩展到 **946 根**（2023-01-03 → 2026-11-30），补齐 11-16 ~ 11-30 共 11 个交易日；同时**修正**了 `src/data/raw/em_kline_qfq.json` 与 `.tmp-raw/em_kline_qfq.json` 中 2026-11-16 的盘中未完成 K 线（原收盘 1441.56 / 8392 手，真实收盘 1453.90 / 39967 手） |
+| 当日分时 | `intraday_20261130.json`：腾讯 minute/query 267 点（含盘后 25 点），累计量额差分；15:00 累计量额与当日日 K **严格闭合**（4,775,400 股 / 7,007,969,842 元） |
+| 近 5 日真实分时 | `historical-intraday.json`：腾讯 day/query 5 个交易日 × 267 点，按 tradeDate 索引，作为 `historicalIntraday` 注入通道数据，替换原先由日 K 拟真的前 4 日 |
+| 五档盘口 | `depth_20261130.json`：腾讯 qt.gtimg.cn 收盘后真实 L1 五档（非十档，十档需 L2 授权） |
+| 3 秒合并分笔 | `trades_20261130.json`：东财 details/get 200 条真实合并分笔，可经 `historicalIntraday[date].trades` 注入；**不是逐笔委托**，无委托号/撤单 |
+| 元信息复核 | 东财 push2 `f85` 复核流通股本仍为 1,250,081,601 股；昨收/开收盘取当日日 K（1472.36 / 1465.00 / 1465.50） |
+
+**仍为示意 / 未提供的部分**：`auction`（9 秒竞价过程）与 `orders`（逐笔委托流）属 Level-2 授权数据，公开源不可得，本集不提供；`intradayMulti`（主图 1~5 日分时）恒由 `deriveDataset()` 派生，注入真实多日分时需按 `docs/06` §5.9 增加通道。使用最小模块装载示例与完整字段口径见 `src/data/latest/SOURCES.md`。
+
+> 原固定示例中「常规段分时成交额与日 K 相差约 2.28 万元」由 `deriveDataset()` 的 15:00 累计额锚定在运行时修正（此处不改落盘值，避免影响 225+ 测试快照）；补充集已在落盘阶段直接闭合。

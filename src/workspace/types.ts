@@ -6,6 +6,7 @@
  */
 import type { ChartDataset, ChartMode, ChipMode, DepthUnit, MAConfig, MACDParams, DetailData } from '../types';
 import type { WorkspacePreset } from './module-catalog';
+import { DEFAULT_BIG_ORDER_MIN } from '../algorithms/big-orders';
 
 /** 详情画布的数据集选择 */
 export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday' | 'bigorder';
@@ -78,7 +79,7 @@ export interface WorkspaceConfig {
   bigOrderAmount: number;
   /** 大单透视：查看的交易日（null = 当日） */
   bigOrderDate: string | null;
-  /** 大单透视：大单金额门槛（元）；0 = 自动（autoBigOrderMin 按个股成交规模选档），档位见 BIG_ORDER_LEVELS */
+  /** 大单透视：大单金额门槛（元），默认 100 万；固定 5 档见 BIG_ORDER_LEVELS */
   bigOrderMin: number;
   /** 大单透视：方向筛选（全部 / 只看买 / 只看卖） */
   bigOrderSide: 'all' | 'buy' | 'sell';
@@ -118,7 +119,7 @@ export const DEFAULT_WORKSPACE_CONFIG: WorkspaceConfig = {
   tradeView: 'list',
   bigOrderAmount: 200000,
   bigOrderDate: null,
-  bigOrderMin: 0,
+  bigOrderMin: DEFAULT_BIG_ORDER_MIN,
   bigOrderSide: 'all',
   bigOrderMetric: 'volume',
   maPanelOpen: false,

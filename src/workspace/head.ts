@@ -198,15 +198,8 @@ export function mountHead(ctx: WorkspaceContext): () => void {
     },
     { signal: controller.signal },
   );
-  // K 线区间统计：选区存在期间页头显示区间汇总，退出后恢复
-  ctx.chart.addEventListener(
-    CHART_EVENTS.RANGE_CHANGE,
-    (event: Event) => {
-      const r = (event as CustomEvent<{ range: RangeSelectionDetail | null }>).detail?.range;
-      setHeadOverride(ctx, r ? rangeHead(ctx, r) : null, 'range');
-    },
-    { signal: controller.signal },
-  );
+  // K 线区间统计的汇总已由右侧栏统计面板承担：页头不响应 range-change，
+  // 始终按 HEAD_CHANGE 显示常规行情（随 hover / 定住联动），不再叠加区间 override。
   return () => controller.abort();
 }
 

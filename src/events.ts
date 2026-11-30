@@ -34,10 +34,19 @@ export const CHART_EVENTS = Object.freeze({
   TAPE_SCROLL: 'tape-scroll',
   HISTORICAL_INTRADAY_REQUEST: 'historical-intraday-request',
   RANGE_CHANGE: 'range-change',
+  INTRADAY_RANGE_CHANGE: 'intraday-range-change',   // 分时区间选区变化（携带统计结果）
   DRAWING_CHANGE: 'drawing-change',
   DRAWING_TOOL_CHANGE: 'drawing-tool-change',
   WEBGL_CONTEXT_LOST: 'webglcontext-lost',
   WEBGL_CONTEXT_RESTORED: 'webglcontext-restored',
+});
+
+/**
+ * 架构层反向事件（Container → 页面）：不并入 CHART_EVENTS，
+ * 避免被 detail 的「隔离 mini 全部图表事件」循环误拦截冒泡。
+ */
+export const ARCH_EVENTS = Object.freeze({
+  MODULE_MOUNTED: 'module-mounted',
 });
 
 /** 统一派发：detail 恒为对象，options 默认 bubbles + composed */

@@ -16,7 +16,7 @@ import { DetailCanvasLayout } from '../architecture/detail-canvas-layout';
 import type { DetailLayoutInput, DetailSet } from '../architecture/detail-canvas-layout';
 import { MODULE_REGISTRY } from '../architecture/registry';
 import type { LayoutSnapshot } from '../architecture/types';
-import { emitEvent, CHART_EVENTS } from '../events';
+import { emitEvent, CHART_EVENTS, ARCH_EVENTS } from '../events';
 import type { LayoutHints } from '../types';
 
 /** Region id → 骨架内 DOM 节点（与全局 CSS 选择器一致） */
@@ -190,7 +190,7 @@ export class DetailCanvas extends BaseElement {
       moduleId, regionId, action,
       bindings: Object.freeze(Object.fromEntries(this.bindings)),
     };
-    emitEvent(this, 'module-mounted', detail);
+    emitEvent(this, ARCH_EVENTS.MODULE_MOUNTED, detail);
   }
 }
 

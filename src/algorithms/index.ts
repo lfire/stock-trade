@@ -33,6 +33,7 @@ export * from './trade-series';
 export * from './trade-order-runs';
 export * from './big-orders';
 export * from './big-trade-flow';
+export * from './fund-game';
 export * from './range-stats';
 export * from './drawing';
 export * from './drawing-support';
@@ -178,4 +179,16 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     id: 'depth-scenarios', concept: '普通 / 涨停 / 跌停盘口场景', inputs: '十档、全景、preClose、limitRate',
     outputs: '场景表（不写回输入）', sharedBy: ['runtime', 'build'], pure: true,
   },
+  'fund-game': {
+    id: 'fund-game', concept: '资金博弈分档与分钟聚合',
+    inputs: '逐笔 volume（股）/ amount（元）、分时点',
+    outputs: '小单 / 中单 / 大单 / 超大单四档每分钟成交额与档位判定',
+    sharedBy: ['runtime'], pure: true,
+  },
+  'intraday-range-stats': {
+    id: 'intraday-range-stats', concept: '分时区间资金统计',
+    inputs: '分时点、当日逐笔、流通股本', outputs: '主力净额 / 四档资金 / 区间指标',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
+export * from './intraday-range-stats';

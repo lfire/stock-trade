@@ -10,6 +10,7 @@ import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextI
 import type { ChartContext } from '../core/chart-context';
 import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
 import { returnToLatest } from '../algorithms/returns';
+import { limitPricesFor } from '../algorithms/price-limits';
 
 interface IndicatorPoint { value: number | null; }
 interface IndicatorResult { type: string; values: IndicatorPoint[]; }
@@ -231,11 +232,21 @@ export class PricePane extends PaneElement {
           color: cfg.color || PALETTE.text,
         };
       }) : [];
+    // 涨跌停价：分时按当前显示交易日的昨收，K 线按当前 K 线的昨收（前一根收盘）；
+    // 比例优先用注入的 limitRate，否则按标的判定。hover / 定住切换数据点时随之联动。
+    const limitBase = ctx!.mode === 'candle'
+      ? ((shown as Bar).preClose || baseForDate(shownDate) || m.preClose)
+      : (baseForDate(shownDate) || m.preClose);
+    const lim = limitPricesFor(limitBase, m.symbol, m.name, m.limitRate);
+    const limitMetrics: HeadMetric[] = [
+      { label: '涨停', value: lim.up.toFixed(2), tone: 'up', width: lim.up.toFixed(2).length },
+      { label: '跌停', value: lim.down.toFixed(2), tone: 'down', width: lim.down.toFixed(2).length },
+    ];
     // 头部行情的展示口径（万级 1 位小数、千分位分组、单位后缀）收口在 algorithms/format，与历史分时页头共用
     let metrics: HeadMetric[] = [], note = '';
     let since: { pct: number; periods: number } | null = null;
     if (ctx!.mode === 'candle') {
-      // K 线七项明细：开 / 高 / 低 / 量比 / 换手 / 成交量 / 成交额
+      // K 线明细：开 / 高 / 低 / 量比 / 换手 / 成交量 / 成交额 / 涨停 / 跌停
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
       const vr = (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
@@ -252,12 +263,13 @@ export class PricePane extends PaneElement {
         { label: '换', value: `${turnoverRateOf(b.volume, m.floatShares).toFixed(2)}%`, width: 6.5 },
         { label: '量', value: fmtHeadQty(b.volume) },
         { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
+        ...limitMetrics,
       ];
       const pinned = ctx!.pinnedCandle != null && ctx!.crosshair == null;
       note = pinned ? '已定住 · 单击其他 K 线切换'
         : !item ? '最新 · 划过图表查看明细' : (b.limitState ? LIMIT_LABEL[b.limitState] : '');
     } else {
-      // 分时六项明细：今日最高 / 最低 / 均价 / 成交量 / 成交额 / 换手率（换手按当日累计成交量算）
+      // 分时明细：今日最高 / 最低 / 均价 / 成交量 / 成交额 / 换手率 / 涨停 / 跌停
       const p = item || last;
       // 今日高/低取当日日 K 的 high/low：它含盘中瞬时极值与集合竞价，
       // 比按每分钟分时点取 max/min 更贴近行情软件显示的当日最高/最低价。
@@ -274,6 +286,7 @@ export class PricePane extends PaneElement {
         { label: '量', value: fmtHeadQty(p.volume ?? 0) },
         { label: '额', value: fmtHeadMoney(p.amount ?? 0) },
         { label: '换', value: `${turnoverRateOf(p.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+        ...limitMetrics,
       ];
       if (!item) note = '最新 · 划过图表查看明细';
     }

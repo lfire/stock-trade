@@ -42,12 +42,14 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     outputs: ['画布与主图区域布局', '十字光标 / 视口状态'],
   },
   'price-intraday': {
-    summary: '分时走势：价格线、均价线、昨收基准、1~5 日多日分时',
-    elements: ['price-pane'],
-    api: ['stock-chart.setMode', 'stock-chart.setIntradayDays', 'stock-chart.getIntradayDays'],
+    summary: '分时走势：价格线、均价线、昨收基准、1~5 日多日分时、分时区间统计',
+    elements: ['price-pane', 'intraday-range（分时选区浮层）'],
+    api: ['stock-chart.setMode', 'stock-chart.setIntradayDays', 'stock-chart.getIntradayDays',
+      'stock-chart.setIntradayRange', 'stock-chart.getIntradayRange', 'stock-chart.setSideStats'],
     config: ['mode', 'intradayDays'],
-    events: ['intraday-days-change'],
-    outputs: ['分时价格线 / 均价线（均价 = 累计额 ÷ 累计量）', '多日分时（intradayMulti 运行时派生）'],
+    events: ['intraday-days-change', 'intraday-range-change'],
+    outputs: ['分时价格线 / 均价线（均价 = 累计额 ÷ 累计量）', '多日分时（intradayMulti 运行时派生）',
+      '分时区间统计（主力净额 / 四档资金 / 区间指标，占用右列侧栏）'],
   },
   'price-candle': {
     summary: 'K 线蜡烛：多周期聚合、均线、涨跌停 / 炸板四色',
@@ -66,7 +68,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     outputs: ['竞价段（末点量额锚定首个分钟点、价格锚定开 / 收盘价）'],
   },
   indicator: {
-    summary: '技术指标副图：VOL / AMOUNT / MACD / KDJ / 量比 / 成交对比，可注册扩展指标',
+    summary: '技术指标副图：VOL / AMOUNT / MACD / KDJ / 量比 / 成交对比 / 资金博弈（四档资金曲线），可注册扩展指标',
     elements: ['indicator-pane'],
     api: ['stock-chart.setSubplotCount', 'stock-chart.setSubplotIndicator', 'stock-chart.getSubplotConfig', 'stock-chart.setMACDParams', 'registerSubplotIndicator'],
     config: ['subplotCount', 'subplotIndicators', 'macd'],
@@ -74,6 +76,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     optional: [
       { key: 'intradayMulti', desc: '成交对比（VOLCMP）前一交易日曲线；随 price-intraday 模块派生，缺失时按 0 补齐' },
       { key: 'prevIntraday', desc: '注入通道：直接提供前一交易日分时点（历史分时视图由组件自动注入）' },
+      { key: 'trades', desc: '资金博弈（FUNDGAME）按当日逐笔 volume / amount 分四档，缺逐笔时四档均为 0' },
     ],
     outputs: ['副图指标序列与信息栏数值'],
   },

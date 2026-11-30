@@ -211,7 +211,7 @@ defineElements(['stock-chart', 'price-pane', 'indicator-pane']); // 按需注册
 | 序 | 组 | 内容 | 编排依据 |
 |---|---|---|---|
 | ① | 视图模式 | 分时 / K 线 | 最先做的选择，决定后面所有控件的可用集合 |
-| ② | 时间范围 | 分时「多日 1–5 日」；K 线「周期」 | 选完模式后先定看多久 / 什么粒度 |
+| ② | 时间范围 | 分时「多日下拉（1–5 日）」；K 线「周期下拉」 | 选完模式后先定看多久 / 什么粒度；两者同形态下拉，节约工具栏空间 |
 | ③ | 行情叠加 | 分时「竞价：开」；K 线「筹码峰」「均线设置」「区间统计」 | 在既定时间范围上叠加信息，与 ② 同属模式专属组、整组显隐 |
 | ④ | 主动分析 | 画线、大单透视、历史分时 | 用户发起的分析动作，与模式无关；放在模式组之后、跨模式连续相邻 |
 | ⑤ | 布局 | 副图数量 | 跨模式的显示结构调整，频率低于分析 |
@@ -246,9 +246,50 @@ ws.config = {
 };
 ```
 
-其他常用键：`intradayDays`（多日分时 1–5）、`chipMode`（`stat` / `histogram`）、`depthScenario`、`tapeZoom`、`tapeScroll`、`bigOrderDate` / `bigOrderMin` / `bigOrderSide` / `bigOrderMetric`、`bigOrderAmount`、`crosshair` / `pointer`（编程式交互）。完整字段与默认值见 `DEFAULT_WORKSPACE_CONFIG` 和 `WorkspaceConfig` 类型声明。
+其他常用键：`intradayDays`（多日分时 1–5）、`chipMode`（`stat` / `histogram`）、`depthScenario`、`tapeZoom`、`tapeScroll`、`bigOrderDate` / `bigOrderMin` / `bigOrderSide` / `bigOrderMetric`、`bigOrderAmount`、`crosshair` / `pointer`（编程式交互）。其中**大单透视筛选 `bigOrderMin` 固定为 30 万 / 50 万 / 100 万 / 300 万 / 1000 万五档，默认 100 万**，URL `bo-min` 只接受这五档。完整字段与默认值见 `DEFAULT_WORKSPACE_CONFIG` 和 `WorkspaceConfig` 类型声明。
+
+大单透视顶部统计条按**主动方向**口径：委托聚合下同一笔成交的买 / 卖委托金额相等，直接相减会让净额恒为 0（甚至 `-0`）；因此「大单净额 / 大单买 / 大单卖」取主买与主卖金额之差 / 各自金额，与下方「主买 / 被买、主卖 / 被卖」比例条同口径。区间内无大单时买入 / 卖出成本回落到当日均价（title 标注），不再留空值。
 
 URL 辅助解析支持 `?mode=candle&period=1w&theme=dark&panes=5&ma=5,20,60&historical-intraday=2026-11-12` 等参数；白名单外的值会回退默认，不会写入未出现的键。
+
+### 资金博弈副图（FUNDGAME）
+
+分时专用扩展副图，注册在 `subplotIndicatorIds()` 中，通过副图下拉或 `chart.setSubplotIndicator(1, 'FUNDGAME')` 切换；K 线下显示「资金博弈（仅分时）」。四条曲线为**每分钟各档成交额**（元），共用同一纵轴：
+
+| 档位 | 划分条件（满足任一高档条件即归该档） | 颜色 |
+|---|---|---|
+| 小单 | <100 手 或 <5 万 | 绿（`down`） |
+| 中单 | 100~600 手 或 5 万~30 万 | 蓝（`chipLoss`） |
+| 大单 | 600~2000 手 或 30 万~100 万 | 黄（`avg`） |
+| 超大单 | ≥2000 手 或 ≥100 万 | 红（`up`） |
+
+算法在 `algorithms/fund-game.ts`（纯函数、SSR 安全、`pure` 子入口导出）：`fundTierOf(t, mode)` 支持 `max`（默认，双口径取较高档）/ `min` / `lots` / `amount`；`fundGameByMinute(trades, points, tradeDate, mode)` 按分钟聚合，竞价 / 盘后成交归入首 / 末分时点。数据取当日逐笔 `trades`（`volume` 单位为股，1 手 = 100 股）。示例数据为高价股、逐笔拆分较细，默认 `max` 口径下小单档无成交；接入真实 / 低价股数据或切到 `min` 口径可见四档起伏。
+
+### 分时区间统计
+
+分时模式下工具栏「分时统计」按钮（**仅单日分时可用**）在分时图上框出一段分钟区间，两侧红色手柄可拖动调整起止；× / Esc / 再次点击关闭，切到 K 线或换数据自动关闭。它与 K 线区间统计（页头汇总）**互不干扰**。
+
+开启时**右侧栏整列让位给统计面板**（盘口 / 交易明细隐藏），关闭后自动恢复：
+
+| 区块 | 内容 |
+|---|---|
+| 主力净额 | 大于50万档主动买 − 主动卖（大字，涨红跌绿） |
+| 四档资金 | 大于50万 / 30~50万 / 10~30万 / 小于10万，按单笔成交金额分档，红买绿卖双向条 + 净额 |
+| 指标网格 | 区间涨幅、主力买入、主力卖出、流通市值、区间成交、总成交 |
+
+口径在 `algorithms/intraday-range-stats.ts`（纯函数、`pure` 子入口导出）：主动买（B）/ 主动卖（S）计入四档，无方向成交（N：集合竞价 / 盘后）只计入成交额；区间涨幅为终点价相对起点价。示例数据为高价股、逐笔拆分较细且小额成交多为无方向，四档中小额档可能为 0；接入真实逐笔数据后四档都会有数值。
+
+API：`stock-chart.setIntradayRange()`（不传参 = 整段分时，传 `null` 关闭）、`getIntradayRange()`、`setSideStats(html | null)`；事件 `intraday-range-change` 携带 `range` 与 `stats`。
+
+**K 线区间统计同步**：K 线框选区间时，右侧栏用**同款卡片**展示「K 线区间统计」（区间涨幅大字、四行相对昨收的价格偏离双向条、周期 / 换手 / 成交量 / 成交额 / 大单净额 / 涨跌额），页头保持常规行情数据（随 hover / 定住联动），不再显示区间汇总；K 线模式下**整列右栏（含上方筹码峰）全部让位给该卡片**：布局层用独立于 `chipsEnabled` 的 `sideStatsActive` 状态强制右列从 y=0 占满全高、筹码峰不参与布局，因此不受「筹码峰：开/关」开关影响；关闭选区后侧栏与筹码峰按原布局恢复。两套选区互斥（切模式时各自自动关闭），由同一套侧栏状态机择一展示；**选区视觉规范也同源**（`elements/range-visual.ts`）：淡红底 + 2px 红色实线边框 + 红色手柄 / 标签 / 关闭按钮，K 线只额外保留视口裁切虚线与手柄 hover 反馈。
+
+### 页头涨跌停价
+
+分时主图、K 线主图（含鼠标划过 / 单击定住）、历史分时（主页头汇总与覆盖视图工具栏行情条）都在明细行追加**涨停价 / 跌停价**两项，涨红跌绿着色。口径由 `algorithms/price-limits.ts` 的 `limitPricesFor(preClose, symbol, name, rate?)` 统一：比例优先取注入的 `manifest.limitRate`，否则按标的代码 / 名称判定（主板 10% / 创业科创 20% / 北交 30% / ST 5%）；基准昨收在分时取当前显示交易日、K 线取当前 K 线的 `preClose`（前一根收盘）、历史分时取该交易日 `preClose`，因此 hover 到不同 K 线或切换历史交易日时会随数据点联动。
+
+### 滚动条样式统一
+
+全工程所有**可见**滚动条统一为细滑块：8px 宽、透明轨道、`--sw-muted` 45% 滑块（hover 70%）。单一真源在 `WORKSPACE_CSS` 的 base 段（`scrollbar-width: thin` 用 `:where()` 降低优先级，配合 `stock-workspace ::-webkit-scrollbar` 规则），颜色由 `applyScrollbarTheme` 写在主题根元素的 `scrollbar-color` 继承。K 线 / 分时区间统计的右侧统计栏与大单透视左侧栏因此完全一致。虚拟滚动容器（逐笔明细 `.view`、覆盖视图列表 `.cover-scroll` / `.pano-list` / `.hist-tape-scroll`）刻意隐藏原生滚动条、不产生可见滚动条，保留原有隐藏规则。
 
 ---
 
@@ -290,8 +331,8 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 | 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change` |
 | 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`pinned-candle-change`（K 线单击定住的数据点）、`auction-hover`、`closing-hover` |
 | 配置变化 | `viewport-change`、`layout-change`、`period-change`、`chip-mode-change`、`ma-config-change`、`macd-params-change`、`intraday-days-change`、`subplot-config-change`、`theme-change`、`compute-mode-change` |
-| 交互开关 | `auction-toggle`、`chips-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change` |
-| 渲染上下文 | `webglcontext-lost`、`webglcontext-restored` |
+| 交互开关 | `auction-toggle`、`chips-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change`、`intraday-range-change`（分时区间选区，携带 range 与 stats）、`depth-unit-request`（盘口单位切换请求） |
+| 渲染上下文 | `webglcontext-lost`、`webglcontext-restored`、`module-mounted`（架构层反向事件，由 `ARCH_EVENTS` 登记） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
 

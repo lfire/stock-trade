@@ -629,12 +629,12 @@ ok(readFileSync(path.join(root, 'src/architecture/main-canvas-layout.ts'), 'utf8
   '多日场景未隐藏竞价段');
 ok(readFileSync(path.join(root, 'src/elements/price-pane.ts'), 'utf8').includes('ctx.isMultiDay'),
   '主图未适配多日日期标签与价格轴基准');
-ok(html.includes('intraday-days-seg') && html.includes("get('intraday-days')"),
-  '页面缺少分时天数控件或 URL 入口');
-ok(html.includes('data-days="5"') && html.includes('syncDaysSeg(ctx'),
-  '多日入口未改为 tab 式分段控件');
-ok(html.includes('btn.disabled = multi') && html.includes('多日不展示竞价'),
-  '多日场景未明确提示竞价不可用');
+ok(html.includes('sel-intraday-days') && html.includes("get('intraday-days')"),
+  '页面缺少分时天数下拉或 URL 入口');
+ok(html.includes('<option value="5">5 日</option>') && html.includes('syncIntradayDays(ctx'),
+  '多日入口未改为与 K 线周期同形态的下拉');
+ok(html.includes("wrap.hidden = multi || !moduleOn(ctx, 'auction')") && !html.includes('多日不展示竞价'),
+  '多日场景直接隐藏竞价开关，不再显示禁用文案');
 // 逐笔视图文案：全仓（UI / 规则文档 / 数据契约 / 生成脚本）统一为「逐笔明细」；
 // 下面断言中的 '逐笔成交' 是**旧词检测目标**，属于代码逻辑，不是表述，故保留。
 // 覆盖视图骨架已迁入 <detail-canvas> 容器，标签文案在该元素内

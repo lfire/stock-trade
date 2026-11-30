@@ -28,7 +28,7 @@ export type { BigOrder, BigOrderSide, BigOrderFilter, BigOrderQuery, BigOrderSum
 export {
   elapsedMarketMinutes, intradayBucket,
   r2, r6, roundToTick, mulberry32, clockMinutes, isoWeek,
-  limitRateFor, limitPrices, limitStateOf, limitStateMatches,
+  limitRateFor, limitPrices, limitPricesFor, limitStateOf, limitStateMatches,
   pctChg, change, amplitude, pctOf, quoteOf, returnToLatest,
   vwapOf, avgPriceOf, amountOf, turnoverRateOf, toIncremental, avgDailyVolume,
   WARMUP, trim, shortNum, pickUnit, fmtQty, fmtVol, fmtMoney, fmtAmt,
@@ -39,13 +39,15 @@ export {
   buildVolumeCompare, pickPreviousDay, volumeComparePrevious, depthSideRatio,
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,
   assignTradeOrderNos, buildOrderRuns, isBigOrder, BIG_ORDER_AMOUNT,
-  aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
+  aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, DEFAULT_BIG_ORDER_MIN, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
   computeRangeStats,
   DRAWING_TOOLS, DRAWING_TOOL_MAP, toolsForMode, FIB_RATIOS, drawingGeometry, snapPrice, anchorKey, DrawingHistory,
   findSupportResistance, DRAWING_COLORS, DEFAULT_DRAWING_WIDTH,
   drawingStoreKey, createMemoryDrawingStorage, createProcessDrawingStorage,
   createLocalCacheDrawingStorage, createRemoteDrawingStorage,
   BIG_TRADE_AMOUNT, bigTradeContribution, pendingVolumeByMinute, deriveHistoricalOrderFlow, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
+  fundTierByLots, fundTierByAmount, fundTierOf, fundGameByMinute, FUND_TIER_LABELS, FUND_TIER_COLOR_KEYS, FUND_LOT_THRESHOLDS, FUND_AMOUNT_THRESHOLDS,
+  computeIntradayRangeStats, intradayFundTierOf, INTRADAY_FUND_TIERS,
 } from './algorithms/index';
 
 /** 输入数据契约与校验（无 DOM）：接入方注入前可先校验，Node 侧数据管道同样可用 */

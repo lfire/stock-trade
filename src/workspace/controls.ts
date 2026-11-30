@@ -6,7 +6,7 @@
  *   1221-1229  selPeriod 初始化与 change
  *   1231-1259  applyScenario / applyDepthUnit 的控件同步部分（下拉 value）
  *   1329-1341  pair() 模式按钮互斥
- *   1342-1381  syncAuctionButton / syncDaysSeg / applyIntradayDays / daysSeg click
+ *   1342-1381  syncAuctionButton / syncIntradayDays / applyIntradayDays / 多日下拉 change
  *   1720-1757  syncToggles / btnAuction / btnChips / 模式按钮 / sel-subplots /
  *              sel-scenario / sel-depth-unit change
  *   1925-1981  renderMAPanel() / ma-config-change / btn-ma / ma-close / ma-add /
@@ -27,6 +27,7 @@ import type { DrawingDash, DrawingPatch, DrawingState, DrawingTool } from '../ty
 import { el, moduleOn } from './context-utils';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
 import { notifyNoHistoricalData } from './notice';
+import { mountSideStats } from './intraday-range-panel';
 
 
 /** 拖动取色器时不重建 ma-list DOM，避免打断交互（对应原 maSkipRender） */
@@ -75,28 +76,24 @@ function renderMAPanel(ctx: WorkspaceContext): void {
     : '<div style="color:var(--muted);font-size:12px">暂无均线，可在下方添加</div>';
 }
 
-/** index.html:1351-1358 syncAuctionButton：单一真源，多日时禁用并说明原因 */
+/** 竞价开关：单一真源；多日分时无竞价段，整组隐藏（不显示禁用文案） */
 function syncAuctionButton(ctx: WorkspaceContext): void {
   const config = ctx.config();
   const btn = el<HTMLButtonElement>(ctx, 'btn-auction');
   if (!btn) return;
   const multi = config.intradayDays > 1;
+  const wrap = el(ctx, 'auction-toggle-wrap');
+  // 多日分时没有竞价段：整组隐藏，不再用禁用文案占据工具栏
+  if (wrap) wrap.hidden = multi || !moduleOn(ctx, 'auction');
   btn.disabled = multi;
   btn.classList.toggle('active', !multi && config.auctionEnabled);
-  btn.textContent = multi
-    ? '多日不展示竞价'
-    : `竞价：${config.auctionEnabled ? '开' : '关'}`;
+  btn.textContent = `竞价：${config.auctionEnabled ? '开' : '关'}`;
 }
 
-/** index.html:1359-1367 syncDaysSeg */
-function syncDaysSeg(ctx: WorkspaceContext, days: number): void {
-  const seg = el(ctx, 'intraday-days-seg');
-  if (!seg) return;
-  for (const b of seg.querySelectorAll<HTMLButtonElement>('button[data-days]')) {
-    const on = Number(b.dataset.days) === Number(days);
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
+/** 分时多日下拉：与 K 线周期下拉同形态，选中值由 config 回填 */
+function syncIntradayDays(ctx: WorkspaceContext, days: number): void {
+  const sel = el<HTMLSelectElement>(ctx, 'sel-intraday-days');
+  if (sel) sel.value = String(Math.max(1, Math.min(5, Math.round(Number(days) || 1))));
 }
 
 /** index.html:1368-1376 applyIntradayDays：输出改走 patchConfig，视觉同步交给 syncControls */
@@ -108,7 +105,7 @@ function applyIntradayDays(ctx: WorkspaceContext, days: number): void {
 /**
  * 从 ctx.config() 重渲染所有控件状态：
  * active class / hidden / select value / 均线面板。
- * 对应原 syncToggles(1720-1729) + syncAuctionButton + syncDaysSeg + 各下拉初值。
+ * 对应原 syncToggles(1720-1729) + syncAuctionButton + syncIntradayDays + 各下拉初值。
  * 原 syncToggles 里的 placeTape(mode) 属明细停放布局，由主元素按 config 处理，不在控件职责内。
  */
 export function syncControls(ctx: WorkspaceContext): void {
@@ -136,14 +133,7 @@ export function syncControls(ctx: WorkspaceContext): void {
     btnChips.classList.toggle('active', config.chipsEnabled);
   }
 
-  syncDaysSeg(ctx, config.intradayDays);
-  const provenance = el(ctx, 'intraday-provenance');
-  if (provenance) {
-    provenance.textContent = config.intradayDays > 1
-      ? `前 ${config.intradayDays - 1} 日为拟真数据`
-      : '';
-  }
-
+  syncIntradayDays(ctx, config.intradayDays);
   const selPeriod = el<HTMLSelectElement>(ctx, 'sel-period');
   if (selPeriod) selPeriod.value = config.period;
   const selSubplots = el<HTMLSelectElement>(ctx, 'sel-subplots');
@@ -200,7 +190,6 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   const both = moduleOn(ctx, 'price-intraday') && moduleOn(ctx, 'price-candle');
   show('btn-intraday', both);
   show('btn-candle', both);
-  show('auction-toggle-wrap', moduleOn(ctx, 'auction'));
   // K 线组：周期 / 筹码 / 均线只作用于主图，覆盖视图打开时隐藏；历史分时入口保留
   show('lbl-period', !cover);
   show('sel-period', !cover);
@@ -208,6 +197,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('btn-ma', !cover);
   show('btn-range', !cover);
   show('btn-drawing', (config.mode === 'candle' || (config.mode === 'intraday' && config.intradayDays === 1)) && !cover);
+  show('btn-intraday-range', config.mode === 'intraday' && config.intradayDays === 1 && !cover);
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
   if (bo) {
@@ -243,7 +233,7 @@ function normalizeSeparators(root: HTMLElement): void {
       if (!visible(c)) continue;
       // 分组容器（tool-group / 包裹 span）递归处理，按其中的叶子计数
       if (c.classList.contains('tool-group') || c.id === 'auction-toggle-wrap') { walk(c); continue; }
-      if (c.id === 'ma-panel' || c.id === 'intraday-provenance') continue;
+      if (c.id === 'ma-panel') continue;
       if (pending) { pending.hidden = false; pending = null; }
       seenItem = true;
     }
@@ -256,7 +246,7 @@ function normalizeSeparators(root: HTMLElement): void {
       const c = child as HTMLElement;
       if (c.hidden || (win && win.getComputedStyle(c).display === 'none')) continue;
       if (c.classList.contains('tool-group') || c.id === 'auction-toggle-wrap') { collect(c); continue; }
-      if (c.id === 'ma-panel' || c.id === 'intraday-provenance') continue;
+      if (c.id === 'ma-panel') continue;
       flat.push(c);
     }
   };
@@ -276,6 +266,7 @@ export function mountControls(ctx: WorkspaceContext): () => void {
   const signal = controller.signal;
   bindToolbarLayout(ctx, signal);
   bindHistoricalEntry(ctx, signal);
+  mountSideStats(ctx, signal);
   bindPeriod(ctx, signal);
   bindModeButtons(ctx, signal);
   bindIntradayToggles(ctx, signal);
@@ -384,18 +375,10 @@ function bindModeButtons(ctx: WorkspaceContext, signal: AbortSignal): void {
 /** 多日分时 / 竞价 / 筹码开关 */
 function bindIntradayToggles(ctx: WorkspaceContext, signal: AbortSignal): void {
   // ---- index.html:1342-1381 多日分时 / 竞价 ----
-  const daysSeg = el(ctx, 'intraday-days-seg');
-  if (daysSeg) {
-    daysSeg.addEventListener(
-      'click',
-      (e: Event) => {
-        const target = e.target as Element | null;
-        const b = target?.closest<HTMLButtonElement>('button[data-days]');
-        if (b) applyIntradayDays(ctx, Number(b.dataset.days));
-      },
-      { signal },
-    );
-  }
+  const selDays = el<HTMLSelectElement>(ctx, 'sel-intraday-days');
+  selDays?.addEventListener('change', (e: Event) => {
+    applyIntradayDays(ctx, Number((e.target as HTMLSelectElement).value));
+  }, { signal });
   const btnAuction = el<HTMLButtonElement>(ctx, 'btn-auction');
   if (btnAuction) {
     btnAuction.addEventListener(
@@ -591,7 +574,7 @@ function bindThemeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
     btnTheme.addEventListener('click', onThemeToggle, { signal });
   }
 
-  // 初始渲染（对应原 selPeriod.value / syncDaysSeg / syncToggles 的启动时同步）
+  // 初始渲染（对应原 selPeriod.value / syncIntradayDays / syncToggles 的启动时同步）
 }
 
 /** K 线区间统计：按钮开 / 关选区（以当日最新 K 线为终点，无定位前推 5 个周期，有定位从定位柱到当日） */

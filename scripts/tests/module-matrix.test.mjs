@@ -25,8 +25,8 @@ const IDS = Object.keys(MODULE_CATALOG);
 
 /** 每个非 core 模块至少应产出的独占 DOM 标记（模块级归属） */
 const DOM_MARK = {
-  // 分时/ K 线主模式按钮属共享工具栏；分时模块的独占 DOM 是多日分段控件
-  'price-intraday': 'intraday-days-seg',
+  // 分时/ K 线主模式按钮属共享工具栏；分时模块的独占 DOM 是多日下拉
+  'price-intraday': 'sel-intraday-days',
   'price-candle': 'sel-period',
   auction: 'auction-pane',
   indicator: 'indicator-pane',

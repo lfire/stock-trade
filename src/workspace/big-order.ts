@@ -198,7 +198,8 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
   s.host = host;
   s.shellOf = ctx.data();
   s.dayKey = '';
-  const levels = `<option value="0">自动</option>${BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${fmtWanCompact(v)}</option>`).join('')}`;
+  // 筛选档位固定为 30 / 50 / 100 / 300 / 1000 万，不再提供「自动」与动态追加档位
+  const levels = BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${v / 1e4}万</option>`).join('');
   host.innerHTML = `
     <div class="bo-root">
       <section class="bo-side">
@@ -456,12 +457,9 @@ function refresh(ctx: WorkspaceContext): void {
   const q = <T extends Element>(sel: string): T => host.querySelector(sel) as T;
   // 控件状态与配置同步
   const min = effectiveMin(ctx, day);
+  // 下拉只有固定 5 档，选中值由生效门槛回填
   const sel = q<HTMLSelectElement>('.bo-min select');
-  if (![...sel.options].some((o) => o.value === String(cfg.bigOrderMin))) {
-    sel.insertAdjacentHTML('beforeend', `<option value="${cfg.bigOrderMin}">${fmtWanCompact(cfg.bigOrderMin)}</option>`);
-  }
-  sel.value = String(cfg.bigOrderMin);
-  (sel.options[0] as HTMLOptionElement).textContent = cfg.bigOrderMin > 0 ? '自动' : `自动（${fmtWanCompact(min)}）`;
+  sel.value = String(min);
   host.querySelectorAll<HTMLButtonElement>('.bo-metric button')
     .forEach((b) => b.classList.toggle('on', b.dataset.metric === cfg.bigOrderMetric));
   host.querySelectorAll<HTMLButtonElement>('.bo-side-seg button')
@@ -484,7 +482,9 @@ function refresh(ctx: WorkspaceContext): void {
   const list = selectBigOrders(day.orders, base);
   // 统计条：区间模式取区间，否则全天（选中时刻只影响提示框与高亮）
   const sum = summarizeBigOrders(day.orders, day.trades, s.rangeOn ? { ...base, from: sc.from, to: sc.to } : base);
-  renderStats(q<HTMLElement>('.bo-stats'), sum, s.rangeOn);
+  const lastPoint = day.points[day.points.length - 1];
+  const fallbackPrice = lastPoint?.avgPrice ?? lastPoint?.price ?? 0;
+  renderStats(q<HTMLElement>('.bo-stats'), sum, s.rangeOn, fallbackPrice);
   renderList(s, q<HTMLElement>('.bo-list'), list, cfg.bigOrderMetric, sc);
   const cur = q<HTMLElement>('.bo-cursor');
   cur.hidden = s.rangeOn || s.cursor == null;
@@ -495,36 +495,46 @@ function refresh(ctx: WorkspaceContext): void {
   }
   if (s.count) {
     s.count.textContent = `大单透视 · ${day.date}${day.date === ctx.data()?.manifest.tradeDate ? '（当日）' : ''}`
-      + ` · ≥${fmtWanCompact(min)}${cfg.bigOrderMin > 0 ? '' : '（自动）'} · 买 ${list.filter((o) => o.side === 'B').length} / 卖 ${list.filter((o) => o.side === 'S').length} 单`;
+      + ` · ≥${min / 1e4}万 · 买 ${list.filter((o) => o.side === 'B').length} / 卖 ${list.filter((o) => o.side === 'S').length} 单`;
     s.count.title = s.count.textContent;
   }
   drawChart(ctx);
   renderSlider(s, host);
 }
 
-function renderStats(el: HTMLElement, m: BigOrderSummary, ranged: boolean): void {
+function renderStats(el: HTMLElement, m: BigOrderSummary, ranged: boolean, fallbackPrice = 0): void {
   const tone = (v: number): string => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const ratio = (a: number, b: number): number => (a + b > 0 ? (a / (a + b)) * 100 : 50);
-  const cost = (v: number | null): string => (v == null ? '--' : v.toFixed(2));
+  // 区间内无大单时成本为 null：回落到当日均价，避免统计区出现空值（title 说明口径）
+  const cost = (v: number | null): string =>
+    v == null ? (fallbackPrice > 0 ? fallbackPrice.toFixed(2) : '—') : v.toFixed(2);
+  const costTitle = (v: number | null): string =>
+    v == null ? ' title="区间内无大单，显示当日均价"' : '';
+  // 委托口径下同一笔成交的买 / 卖委托金额相等，用 buyAmount − sellAmount 求净额会恒为 0
+  // （门槛较低时甚至出现 -0），大单买 / 卖也会双双接近总成交。
+  // 统计区改按主动方向（主买 / 主卖）呈现资金进出，与下方主买 / 被买比例条同口径。
+  const activeBuy = m.activeBuyAmount;
+  const activeSell = m.activeSellAmount;
+  const net = activeBuy - activeSell;
   el.innerHTML = `
     <div class="bo-net">
       <div class="bo-net-label">${ranged ? '<em class="bo-badge">区间</em>' : ''}大单净额</div>
-      <b class="${tone(m.net)}">${fmtWanCompact(m.net)}</b>
+      <b class="${tone(net)}">${fmtWanCompact(net === 0 ? 0 : net)}</b>
     </div>
     <dl class="bo-kv">
-      <dt>大单买</dt><dd class="up">${fmtWanCompact(m.buyAmount)}</dd>
-      <dt>大单卖</dt><dd class="down">${fmtWanCompact(-m.sellAmount)}</dd>
+      <dt>大单买</dt><dd class="up">${fmtWanCompact(activeBuy)}</dd>
+      <dt>大单卖</dt><dd class="down">${fmtWanCompact(-activeSell)}</dd>
       <dt>总成交</dt><dd>${fmtWanCompact(m.totalAmount)}</dd>
     </dl>
     <div class="bo-ratio buy">
       <div class="bo-ratio-head"><span>主买</span><span>被买</span></div>
       <div class="bo-bar"><i style="flex:${ratio(m.activeBuyAmount, m.passiveBuyAmount)} 1 0"></i><i style="flex:${100 - ratio(m.activeBuyAmount, m.passiveBuyAmount)} 1 0"></i></div>
-      <div class="bo-cost"><span>买入成本</span><b>${cost(m.buyCost)}</b></div>
+      <div class="bo-cost"><span>买入成本</span><b${costTitle(m.buyCost)}>${cost(m.buyCost)}</b></div>
     </div>
     <div class="bo-ratio sell">
       <div class="bo-ratio-head"><span>主卖</span><span>被卖</span></div>
       <div class="bo-bar"><i style="flex:${ratio(m.activeSellAmount, m.passiveSellAmount)} 1 0"></i><i style="flex:${100 - ratio(m.activeSellAmount, m.passiveSellAmount)} 1 0"></i></div>
-      <div class="bo-cost"><span>卖出成本</span><b>${cost(m.sellCost)}</b></div>
+      <div class="bo-cost"><span>卖出成本</span><b${costTitle(m.sellCost)}>${cost(m.sellCost)}</b></div>
     </div>`;
 }
 

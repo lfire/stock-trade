@@ -24,6 +24,16 @@ export function limitPrices(preClose: number, rate: number): { up: number; down:
 }
 
 /**
+ * 页头 / 历史分时共用的涨跌停价：比例取 manifest.limitRate（若注入），
+ * 否则按标的代码与名称判定（主板 10% / 创业科创 20% / 北交 30% / ST 5%）。
+ */
+export function limitPricesFor(
+  preClose: number, symbol: string, name = '', rate?: number,
+): { up: number; down: number } {
+  return limitPrices(preClose, rate ?? limitRateFor(symbol, name));
+}
+
+/**
  * 涨跌停 / 炸板判定：容差固定 0.001 元（远小于 1 个最小变动单位），不再用 preClose×0.5% 的相对容差
  * （后者会把接近涨跌停但并未封板的 K 线误标）。
  */

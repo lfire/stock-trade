@@ -87,10 +87,14 @@ test('事件映射与 CHART_EVENTS 常量表双向一致', () => {
   const map = dts.slice(start, dts.indexOf('\n}', start));
   const declared = new Set([...map.matchAll(/'([a-z][a-z-]+)'\s*:/g)].map((m) => m[1]));
   const evSrc = read('src/events.ts');
-  const table = evSrc.slice(evSrc.indexOf('CHART_EVENTS'), evSrc.indexOf('/** 统一派发'));
-  const emitted = new Set([...table.matchAll(/'([a-z][a-z-]+)'/g)].map((m) => m[1]));
+  // 精确按常量表截取：架构层反向事件（ARCH_EVENTS）独立登记，不属于组件事件映射
+  const chartTable = evSrc.match(/export const CHART_EVENTS = Object\.freeze\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+  const emitted = new Set([...chartTable.matchAll(/'([a-z][a-z-]+)'/g)].map((m) => m[1]));
   for (const e of declared) assert.ok(emitted.has(e), `声明了未登记的事件：${e}`);
   for (const e of emitted) assert.ok(declared.has(e), `CHART_EVENTS 登记了未声明的事件：${e}`);
+  const archTable = evSrc.match(/export const ARCH_EVENTS = Object\.freeze\(\{([\s\S]*?)\}\);/)?.[1] ?? '';
+  assert.ok(archTable.includes("MODULE_MOUNTED: 'module-mounted'"), '架构层反向事件须独立登记');
+  assert.ok(!emitted.has('module-mounted'), '架构层反向事件不得混入 CHART_EVENTS');
   assert.ok(declared.size >= 20, `事件映射数量异常：${declared.size}`);
   // 全仓只有 events.ts 允许直接构造 CustomEvent，统一 bubbles + composed
   const walk = (dir) => readdirSync(join(root, dir), { recursive: true })

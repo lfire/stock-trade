@@ -17,6 +17,7 @@ import {
 import { deriveHistoricalDayView, deriveHistoricalOrderFlow } from '../algorithms/historical-intraday';
 import { pendingVolumeByMinute } from '../algorithms/order-book';
 import { PERIODS } from './bar-aggregator';
+import { fundGameByMinute, FUND_TIER_LABELS, FUND_TIER_COLOR_KEYS } from '../algorithms/fund-game';
 import type { ChartContext } from './chart-context';
 import type { Bar, ChartDataset, ChartMode, IntradayPoint, OrderRecord, TradeTick } from '../types';
 
@@ -34,7 +35,7 @@ const BUILTIN_LABELS: Readonly<Record<string, string>> = Object.freeze({
  * zero-line = 以 0 轴为中线的折线（纵轴对称、正负分段着色）；net-bar = 以 0 轴为中线的正负柱（正红上、负绿下）；
  * pair-line = 两条同轴折线（value 红 / alt 绿，如总买 / 总卖）。
  */
-export type SubplotRenderType = 'bar' | 'line' | 'compare' | 'zero-line' | 'net-bar' | 'pair-line';
+export type SubplotRenderType = 'bar' | 'line' | 'compare' | 'zero-line' | 'net-bar' | 'pair-line' | 'multi-series';
 
 export interface SubplotPoint {
   value: number | null;
@@ -44,6 +45,8 @@ export interface SubplotPoint {
   prev?: number;
   /** pair-line 渲染器的第二条线（绿） */
   alt?: number | null;
+  /** multi-line 渲染器：多条同轴曲线的同一时刻取值（顺序由描述符定义） */
+  lines?: (number | null)[];
 }
 
 export interface SubplotSeries {
@@ -268,10 +271,46 @@ const BUY_SELL_TOTAL: SubplotIndicatorDef = {
   },
 };
 
+/** 资金博弈序列：按当日逐笔把四档资金聚合成与分时点等长的 4 条曲线 */
+function fundGameSeries(ctx: ChartContext): SubplotSeries {
+  const pts = ctx.getSeries() as IntradayPoint[];
+  const ds = ctx.dataset as ChartDataset | null;
+  const date = ds?.manifest?.tradeDate ?? null;
+  const trades = ds && date ? tradesOf(ds, date) : null;
+  const m = fundGameByMinute(trades ?? [], pts, date);
+  return {
+    type: 'multi-series',
+    values: pts.map((_, i) => ({ value: null, lines: [m[0][i], m[1][i], m[2][i], m[3][i]] })),
+  };
+}
+
+/**
+ * 资金博弈：小单（绿）/ 中单（蓝）/ 大单（黄）/ 超大单（红）每分钟成交额，仅分时可用。
+ * 分档阈值与「或」口径见 algorithms/fund-game.ts。
+ */
+const FUND_GAME: SubplotIndicatorDef = {
+  id: 'FUNDGAME',
+  label: '资金博弈',
+  modes: ['intraday'],
+  unavailableText: '资金博弈（仅分时）',
+  axisUnit: 'AMOUNT',
+  series: fundGameSeries,
+  valueText(ctx, index, fmt) {
+    const s = fundGameSeries(ctx);
+    const at = s.values[Math.max(0, Math.min(s.values.length - 1, index))];
+    const lines = at?.lines ?? [];
+    const value = (k: number) => fmt.shortNum(lines[k] ?? 0);
+    if (fmt.item) return FUND_TIER_LABELS
+      .map((label, k) => fmt.item!(label, value(k), FUND_TIER_COLOR_KEYS[k], 8)).join('');
+    return FUND_TIER_LABELS.map((label, k) => `${label} ${fmt.b(value(k))}`).join('  ');
+  },
+};
+
 const REGISTRY: Map<string, SubplotIndicatorDef> = new Map([
   [VOLUME_COMPARE.id, VOLUME_COMPARE],
   [BIG_TRADE_NET.id, BIG_TRADE_NET],
   [BUY_SELL_TOTAL.id, BUY_SELL_TOTAL],
+  [FUND_GAME.id, FUND_GAME],
 ]);
 
 /** 副图在当前模式下是否参与布局：内置指标始终参与；扩展指标按其 modes 判断 */

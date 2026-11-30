@@ -16,6 +16,8 @@ interface IndicatorPoint {
   up?: boolean;
   prev?: number;
   alt?: number | null;
+  /** multi-line 渲染器：多条同轴曲线的同一时刻取值 */
+  lines?: (number | null)[];
   macd?: number | null; dif?: number | null; dea?: number | null;
   k?: number; d?: number; j?: number;
   [key: string]: unknown;
@@ -229,6 +231,26 @@ export class IndicatorPane extends PaneElement {
       });
       polyline(out, b, 1.4, rgba(PALETTE.down));
       polyline(out, a, 1.4, rgba(PALETTE.up));
+    } else if (ext && res.type === 'multi-series') {
+      // 多条同轴曲线（资金博弈：小单绿 / 中单蓝 / 大单黄 / 超大单红），共用同一纵轴
+      // 注：内置 KDJ 三线渲染器占用 'multi-line'，扩展类型必须用独立 id
+      let lo = Infinity, hi = -Infinity;
+      for (const v of vis) for (const x of v.lines ?? []) {
+        if (x != null) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      }
+      if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+      if (hi - lo <= 0) { lo = 0; hi = Math.max(1, hi * 1.2); }
+      const y = makeScale(lo, hi, top, bottom);
+      this.axis = { lo, hi, name: ext.axisUnit ?? name, top, bottom, pad: 0.08 };
+      const colors = [PALETTE.down, PALETTE.chipLoss, PALETTE.avg, PALETTE.up];
+      for (let k = 0; k < colors.length; k += 1) {
+        const pts: number[][] = [];
+        vis.forEach((v, i) => {
+          const x = v.lines?.[k];
+          if (x != null) pts.push([xAt(i), y(x)]);
+        });
+        polyline(out, pts, 1.4, rgba(colors[k]));
+      }
     } else if (ext && res.type === 'line') {
       // 通用折线渲染器（仅扩展指标；内置 VOL_RATIO 仍走下方带 1 基准线的分支）
       let lo = Infinity, hi = -Infinity;

@@ -18,6 +18,7 @@ import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText }
 import { emitEvent, CHART_EVENTS } from '../events';
 import { shortNum } from '../algorithms/format';
 import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
+import { IntradayRangeLayer, INTRADAY_RANGE_CSS } from './intraday-range';
 import { DrawingLayer, DRAWING_CSS } from './drawing-layer';
 import type { Drawing, DrawingPatch, DrawingState, DrawingTool } from '../types';
 import type { DrawingStorage, DrawingStorageOptions } from '../algorithms/drawing-storage';
@@ -93,6 +94,9 @@ export class StockChart extends BaseElement {
   declare scenarioPano: DepthBookSnapshot | null;
   declare paneBars: HTMLElement | null;
   declare rangeLayer: RangeSelectionLayer | null;
+  declare intradayRangeLayer: IntradayRangeLayer | null;
+  declare intradayStatsEl: HTMLElement | null | undefined;
+  declare intradayStatsHtml: string | null;
   declare drawingLayer: DrawingLayer | null;
   declare theme: string | null;
   /** 选中的历史分时交易日：仅作轻量状态记录，覆盖视图用独立实例承载，主图数据源不切换 */
@@ -129,6 +133,9 @@ export class StockChart extends BaseElement {
     this.scenarioPano = null;
     this.paneBars = null;
     this.rangeLayer = null;
+    this.intradayRangeLayer = null;
+    this.intradayStatsEl = null;
+    this.intradayStatsHtml = null;
     this.theme = null;           // 当前主题名：'light' | 'dark' | 'custom'
     this.historicalIntradayDate = null;
   }
@@ -167,9 +174,15 @@ export class StockChart extends BaseElement {
       const tapeMin = LAYOUT.titleH + LAYOUT.headH + LAYOUT.rowH;
       tradeHost.style.cssText = `flex:1 1 32%;min-height:${tapeMin}px;overflow:hidden;display:none;flex-direction:column`;
       sideSlot.appendChild(tradeHost);
+      // 分时区间统计面板：激活时占用整个右列，关闭后恢复盘口 / 交易明细
+      const intradayStatsEl = document.createElement('div');
+      intradayStatsEl.className = 'sc-irange-stats';
+      intradayStatsEl.style.cssText = 'flex:1 1 auto;min-height:0;overflow:auto;padding:10px;box-sizing:border-box;display:none';
+      sideSlot.appendChild(intradayStatsEl);
       this.sideSlot = sideSlot;
       this.statsEl = statsEl;
       this.sideTradeEl = tradeHost;
+      this.intradayStatsEl = intradayStatsEl;
     }
     const sideEl = this.querySelector('[slot="side"]') as DepthSlotElement | null;
     // 盘口必须位于侧栏最上方（statsEl / tradeHost 之后）；prepend 对已在首位的元素是 no-op，
@@ -183,7 +196,7 @@ export class StockChart extends BaseElement {
     this._sideMo.observe(this.sideTradeEl!, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
     // 副图信息栏：组件内部创建并自渲染，页面不再持有或注入该 DOM
     const barsStyle = document.createElement('style');
-    barsStyle.textContent = PANE_BARS_CSS + RANGE_CSS + DRAWING_CSS;
+    barsStyle.textContent = PANE_BARS_CSS + RANGE_CSS + DRAWING_CSS + INTRADAY_RANGE_CSS;
     this.appendChild(barsStyle);
     this.barsStyle = barsStyle;
     const paneBars = document.createElement('div');
@@ -192,6 +205,8 @@ export class StockChart extends BaseElement {
     this.paneBars = paneBars;
     // K 线区间统计选区浮层（手柄 / 起止日期 / 关闭），选区变化派发 range-change
     this.rangeLayer = new RangeSelectionLayer(this, () => this.ctx, this._abort!.signal);
+    // 分时区间统计选区（与 K 线区间统计互不干扰）
+    this.intradayRangeLayer = new IntradayRangeLayer(this, () => this.ctx, this._abort!.signal);
     // 分时画线浮层（仅 mode=intraday 且单日、未声明 drawing="off" 时启用）
     this.drawingLayer = new DrawingLayer(this, () => this.ctx, this._abort!.signal);
     // 五档/十档切换后重新分配右列高度：五档时盘口按内容收缩，明细上移填补留白
@@ -303,6 +318,8 @@ export class StockChart extends BaseElement {
     for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars, this.hoverTop]) el?.remove();
     this.rangeLayer?.destroy();
     this.rangeLayer = null;
+    this.intradayRangeLayer?.destroy();
+    this.intradayRangeLayer = null;
     this.drawingLayer?.destroy();
     this.drawingLayer = null;
     this.canvas = this.overlay = this.barsStyle = this.paneBars = null;
@@ -402,8 +419,12 @@ export class StockChart extends BaseElement {
     s.style.width = `${rect.w}px`;
     s.style.height = `${rect.h}px`;
     const chips = rect.content === 'chips';
+    // 区间统计（分时 / K 线共用）激活时整列让位给统计面板；K 线默认侧栏是筹码统计，
+    // 因此 irs 优先级高于 chips，不能因 chips 而跳过。
+    const irs = !!this.intradayStatsHtml;
+    if (this.intradayStatsEl) this.intradayStatsEl.style.display = irs ? 'block' : 'none';
     if (this.depthEl) {
-      this.depthEl.style.display = chips ? 'none' : 'block';
+      this.depthEl.style.display = chips || irs ? 'none' : 'block';
       // 盘口按内容自适应，十档 20 行与五档 10 行都完整展示；明细上移占满剩余
       this.depthEl.style.flex = chips ? '' : this.depthFlex();
       // 任何档位都不允许盘口内部滚动（展开态固定 66px 刚好容纳卖1/买1）
@@ -414,11 +435,11 @@ export class StockChart extends BaseElement {
       // 当侧栏首元素是 <trade-tape> 时没有明细卡片寄主；
       // tradeHost 自带 min-height:66px，留着会在列表底部撑出空白。
       const tapeOnly = this.depthEl?.tagName.toLowerCase() === 'trade-tape';
-      this.sideTradeEl.style.display = chips || tapeOnly ? 'none' : 'flex';
+      this.sideTradeEl.style.display = chips || tapeOnly || irs ? 'none' : 'flex';
       this.sideTradeEl.style.flex = chips || tapeOnly ? '' : this.tradeFlex();
     }
     if (this.statsEl) {
-      this.statsEl.style.display = chips ? 'block' : 'none';
+      this.statsEl.style.display = chips && !irs ? 'block' : 'none';
       if (chips) this.renderChipStats();
     }
     if (!chips) this.syncSideBars();
@@ -865,6 +886,24 @@ export class StockChart extends BaseElement {
   }
   /** 当前区间统计（未选时为 null） */
   getRangeSelection(): RangeSelectionDetail | null { return this.rangeLayer?.get() ?? null; }
+
+  /** 分时区间统计：不传参数 = 整段分时；传 null 关闭。变化派发 intraday-range-change。 */
+  setIntradayRange(range?: { start: number; end: number } | null) {
+    if (range === undefined) this.intradayRangeLayer?.startDefault();
+    else this.intradayRangeLayer?.set(range);
+  }
+  getIntradayRange(): { start: number; end: number } | null { return this.intradayRangeLayer?.get() ?? null; }
+
+  /** 右侧栏区间统计面板（分时 / K 线共用）：传 HTML 占用整列，传 null 恢复盘口 / 交易明细 */
+  setSideStats(html: string | null): void {
+    this.intradayStatsHtml = html;
+    if (this.intradayStatsEl) this.intradayStatsEl.innerHTML = html ?? '';
+    // 激活时让布局层给整列右栏、隐藏筹码峰，且与 chipsEnabled 开关解耦
+    this.ctx?.setSideStatsActive(!!html);
+    this.updateSide(this.ctx?.sideRect as SideRect | null);
+  }
+  /** 兼容分时统计早期命名 */
+  setIntradayStats(html: string | null): void { this.setSideStats(html); }
 
   // ---- 分时画线（公开 API；数据只存内存，变化派发 drawing-change）----
   setDrawingTool(tool: DrawingTool | null) { this.drawingLayer?.setTool(tool); }

@@ -7,11 +7,12 @@ import type { HeadChange } from '../types';
 import { historicalMap } from './view-state';
 import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
 import { turnoverRateOf } from '../algorithms/vwap';
+import { limitPricesFor } from '../algorithms/price-limits';
 
 /**
  * 历史分时行情条：时间 / 价格 / 涨跌 / 涨跌幅 / 均价 / 量 / 额。每项定宽（数值 ch 宽 + 等宽数字），
  * 鼠标划过不会推动相邻项；价格与涨跌按昨收涨红跌绿，均价与分时均价线同色；
- * 空间不足时整项换到被裁掉的第二行（不出现半截文字）。
+ * 空间不足时整体换到第二行（两行完整显示，不出现半截文字）；含涨停 / 跌停价。
  */
 export function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): void {
   if (!d?.quote) return;
@@ -30,7 +31,9 @@ export function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): voi
     + item('幅', `${sign}${q.pct.toFixed(2)}%`, 6, tone)
     + item('均价', metric('均'), 7, 'avg')
     + item('量', metric('量'), 8)
-    + item('额', metric('额'), 8);
+    + item('额', metric('额'), 8)
+    + item('涨停', metric('涨停'), 7, 'up')
+    + item('跌停', metric('跌停'), 7, 'down');
 }
 
 /**
@@ -53,6 +56,7 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
   const chg = close - pre;
   const shares = ds.manifest.floatShares;
   const turn = bar?.turnoverRate ?? (shares ? (volume / shares) * 100 : null);
+  const lim = limitPricesFor(pre, ds.manifest.symbol, ds.manifest.name, ds.manifest.limitRate);
   return {
     name: ds.manifest.name, symbol: ds.manifest.symbol,
     modeLabel: '历史分时', datetime: date,
@@ -66,6 +70,8 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
       { label: '量', value: fmtHeadQty(volume) },
       { label: '额', value: fmtHeadMoney(amount) },
       { label: '换', value: turn == null ? '—' : `${turn.toFixed(2)}%` },
+      { label: '涨停', value: lim.up.toFixed(2), tone: 'up' },
+      { label: '跌停', value: lim.down.toFixed(2), tone: 'down' },
     ],
     note: '', active: true,
   };
@@ -86,6 +92,7 @@ export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadCha
   const pre = m.preCloseByDate?.[m.tradeDate] ?? m.preClose;
   const close = last.price;
   const chg = close - pre;
+  const lim = limitPricesFor(pre, m.symbol, m.name, m.limitRate);
   return {
     name: m.name, symbol: m.symbol, modeLabel: label,
     datetime: `${m.tradeDate} ${last.time.slice(0, 5)}`,
@@ -98,6 +105,8 @@ export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadCha
       { label: '量', value: fmtHeadQty(last.volume ?? 0) },
       { label: '额', value: fmtHeadMoney(last.amount ?? 0) },
       { label: '换', value: `${turnoverRateOf(last.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+      { label: '涨停', value: lim.up.toFixed(2), tone: 'up' },
+      { label: '跌停', value: lim.down.toFixed(2), tone: 'down' },
     ],
     note: '', active: true,
   };

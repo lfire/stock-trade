@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import {
-  aggregateOrders, selectBigOrders, summarizeBigOrders, autoBigOrderMin, orderInRange, BIG_ORDER_LEVELS,
+  aggregateOrders, selectBigOrders, summarizeBigOrders, autoBigOrderMin, orderInRange, BIG_ORDER_LEVELS, DEFAULT_BIG_ORDER_MIN,
   bigOrderNetByMinute,
   deriveHistoricalDayView,
 } from '../../dist/pure.js';
@@ -16,6 +16,7 @@ import { buildWorkspaceTemplate } from '../../dist/workspace/template.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const rd = (f) => JSON.parse(readFileSync(join(root, 'src/data', f), 'utf8'));
+const src = (f) => readFileSync(join(root, f), 'utf8');
 const manifest = rd('manifest.json');
 const raw = { manifest };
 for (const [k, f] of Object.entries(manifest.files)) raw[k] = rd(f);
@@ -128,7 +129,9 @@ test('autoBigOrderMin：取把大单筛到半数以下的最小档，低价股�
   const orders = aggregateOrders(d.trades);
   const auto = autoBigOrderMin(orders);
   assert.ok(BIG_ORDER_LEVELS.includes(auto));
-  assert.ok(selectBigOrders(orders, { min: auto }).length <= orders.length / 2);
+  // 固定 5 档后若没有任何档位能把大单筛到半数以下，auto 回落到最高档
+  const fit = BIG_ORDER_LEVELS.find((lv) => selectBigOrders(orders, { min: lv }).length <= orders.length / 2);
+  assert.equal(auto, fit ?? BIG_ORDER_LEVELS[BIG_ORDER_LEVELS.length - 1]);
   const prev = BIG_ORDER_LEVELS[BIG_ORDER_LEVELS.indexOf(auto) - 1];
   if (prev) assert.ok(selectBigOrders(orders, { min: prev }).length > orders.length / 2);
   // 低价股：大部分委托几万元，少量几十万 → 30 万
@@ -172,10 +175,10 @@ test('big-order 模块：第 14 个模块，按需派生历史索引，独占工
   assert.ok(io.derivedData.includes('historicalIntraday') && io.derivedData.includes('trades'));
 });
 
-test('大单透视配置：默认自动门槛 / 全部 / 按成交量，URL bo-* 解析与非法值回退', async () => {
+test('大单透视配置：默认 100 万门槛 / 全部 / 按成交量，URL bo-* 解析与非法值回退', async () => {
   const { parseWorkspaceConfig, DEFAULT_WORKSPACE_CONFIG: D } = await import('@lfire/stock-chart');
   assert.equal(D.bigOrderDate, null);
-  assert.equal(D.bigOrderMin, 0);
+  assert.equal(D.bigOrderMin, DEFAULT_BIG_ORDER_MIN);
   assert.equal(D.bigOrderSide, 'all');
   assert.equal(D.bigOrderMetric, 'volume');
   const c = parseWorkspaceConfig(new URLSearchParams('tape-set=bigorder&bo-date=2026-11-11&bo-min=1000000&bo-side=buy&bo-metric=amount'));
@@ -185,6 +188,11 @@ test('大单透视配置：默认自动门槛 / 全部 / 按成交量，URL bo-*
   assert.equal(bad.bigOrderSide, 'all');
   assert.equal(bad.bigOrderMetric, 'volume');
   assert.equal(bad.bigOrderMin, undefined);
+  // 只接受固定 5 档：0（自动）与档位之外的金额都不写入配置
+  assert.equal(parseWorkspaceConfig(new URLSearchParams('bo-min=0')).bigOrderMin, undefined);
+  assert.equal(parseWorkspaceConfig(new URLSearchParams('bo-min=30000000')).bigOrderMin, undefined);
+  assert.deepEqual(BIG_ORDER_LEVELS, [300_000, 500_000, 1_000_000, 3_000_000, 10_000_000]);
+  assert.equal(DEFAULT_BIG_ORDER_MIN, 1_000_000);
 });
 
 test('大单点大小：proportionalRadius 按区间比例线性映射；净量口径与净额同分钟、同号', async () => {
@@ -207,4 +215,43 @@ test('大单点大小：proportionalRadius 按区间比例线性映射；净量�
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const sorted = [...vals].sort((a, b) => a - b).map((v) => proportionalRadius(v, lo, hi));
   assert.ok(sorted.every((r, i) => i === 0 || r >= sorted[i - 1]));
+});
+
+test('大单透视筛选档位固定：5 档、无自动项、默认 100 万', () => {
+  const bo = src('src/workspace/big-order.ts');
+  assert.ok(bo.includes('BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${v / 1e4}万</option>`)')
+    && !bo.includes('<option value="0">自动</option>')
+    && !bo.includes('insertAdjacentHTML'),
+    '下拉只有固定 5 档，标签为整数万，不再有自动项 / 动态追加档位');
+  assert.ok(bo.includes('sel.value = String(min)') && bo.includes('≥${min / 1e4}万'),
+    '选中值与信息条门槛都跟随生效档位');
+  assert.ok(src('src/workspace/types.ts').includes('bigOrderMin: DEFAULT_BIG_ORDER_MIN')
+    && src('src/workspace/url-config.ts').includes('BIG_ORDER_LEVELS.includes(v)'),
+    '默认 100 万且 URL 只接受固定档位');
+  assert.ok(src('README.md').includes('默认 100 万'));
+});
+
+test('大单透视统计条：窄容器自适应两列，避免后两列压成 0px 导致文字重叠', () => {
+  const tpl = src('src/workspace/template.ts');
+  assert.ok(tpl.includes('container-type: inline-size')
+    && tpl.includes('@container (max-width: 760px)')
+    && tpl.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'),
+    '统计条按 .bo-main 自身宽度切换为两行两列');
+  assert.ok(tpl.includes('.detail-cover .bo-stats > * { min-width: 0; }'), '各列不允许被内容撑破');
+  assert.ok(tpl.includes('grid-template-columns: 150px 170px minmax(0, 1fr) minmax(0, 1fr)'),
+    '宽容器仍保持原有四列');
+});
+
+
+test('大单透视统计：按主动方向净额、消除 -0、成本空值兜底', () => {
+  const bo = src('src/workspace/big-order.ts');
+  assert.ok(bo.includes('const activeBuy = m.activeBuyAmount')
+    && bo.includes('const net = activeBuy - activeSell')
+    && bo.includes('net === 0 ? 0 : net'),
+    '净额改为主买 − 主卖，并规范化 -0');
+  assert.ok(bo.includes('fmtWanCompact(activeBuy)') && bo.includes('fmtWanCompact(-activeSell)'),
+    '大单买 / 卖改用主动方向金额，不再双双等于总成交');
+  assert.ok(bo.includes('fallbackPrice') && bo.includes('区间内无大单，显示当日均价'),
+    '区间内无大单时成本回落当日均价，避免空值');
+  assert.ok(src('README.md').includes('主动方向'));
 });

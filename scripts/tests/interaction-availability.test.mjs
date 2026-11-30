@@ -52,7 +52,7 @@ test('模板挂钩：可按模块 / 视图隐藏的控件都有独立 id（标�
 test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐藏，分隔线归一，覆盖视图开合同源', () => {
   const ctl = src('src/workspace/controls.ts');
   const det = detailSrc();
-  for (const id of ["'btn-intraday', both", "'auction-toggle-wrap', moduleOn(ctx, 'auction')", "'btn-chips', moduleOn(ctx, 'chip') && !cover",
+  for (const id of ["'btn-intraday', both", "'btn-chips', moduleOn(ctx, 'chip') && !cover",
     "'subplots-wrap', moduleOn(ctx, 'indicator') && !cover"]) {
     assert.ok(ctl.includes(id), `syncAvailability 缺少 ${id}`);
   }
@@ -417,4 +417,30 @@ test('hover 虚线 / 定住实线常驻；区间统计默认 5 周期且从定�
     && !range.includes('start + count - 1'),
     '终点恒为当日最新 K 线；无定位前推 5 个周期，有定位从定位柱统计到当日（不再固定 5 根）');
   assert.ok(src('README.md').includes('前推 5 个周期'));
+});
+
+test('分时多日改为周期同形态下拉：节约工具栏空间、切换仍走 patchConfig', () => {
+  const tpl = src('src/workspace/template.ts');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(!tpl.includes('intraday-days-seg') && !tpl.includes('data-days=')
+    && tpl.includes('id="sel-intraday-days"') && tpl.includes('<option value="5">5 日</option>'),
+    '不再渲染 5 个分段按钮，改为 1 个下拉');
+  assert.ok(!tpl.includes('.chart-tools .seg'), '分段控件 CSS 随之下线');
+  assert.ok(ctl.includes('syncIntradayDays(ctx, config.intradayDays)')
+    && ctl.includes("selDays?.addEventListener('change'")
+    && ctl.includes('applyIntradayDays(ctx'), '选中值由 config 回填，change 仍走统一配置变更');
+  assert.ok(src('README.md').includes('多日下拉'));
+});
+
+test('工具栏下拉样式统一为分时按钮同款、两处冗余提示移除', () => {
+  const tpl = src('src/workspace/template.ts');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(tpl.includes('button.active,\n      .chart-tools select {')
+    && tpl.includes('select:focus-visible { outline: none; box-shadow: none; }'),
+    '选中态与工具栏下拉同款淡底细边，所有下拉去掉系统 focus ring');
+  assert.ok(!tpl.includes('intraday-provenance') && !ctl.includes('拟真数据')
+    && !ctl.includes('多日不展示竞价'), '拟真数据说明与多日竞价禁用文案均移除');
+  assert.ok(ctl.includes("wrap.hidden = multi || !moduleOn(ctx, 'auction')")
+    && !ctl.includes("show('auction-toggle-wrap'"), '多日时整组隐藏竞价开关，且显隐不被别处覆盖');
+  assert.ok(src('scripts/verify.mjs').includes('多日场景直接隐藏竞价开关'));
 });

@@ -125,6 +125,7 @@ export class ChartContext {
   declare pointer: { x: number; y: number } | null;
   declare auctionEnabled: boolean;
   declare chipsEnabled: boolean;
+  declare sideStatsActive: boolean;
   declare intradayDays: number;
   declare isMultiDay: boolean;
   declare intradayBasePrice: number | null;
@@ -170,6 +171,7 @@ export class ChartContext {
     this.pointer = null;              // 鼠标精确像素位置 {x,y}，坐标轴定位标签以它为中心
     this.auctionEnabled = true;       // 同时控制开盘 / 尾盘两段竞价
     this.chipsEnabled = true;
+    this.sideStatsActive = false;
     this.intradayDays = 1;            // 分时天数：1 = 单日（默认），>1 = 多日拼接
     this.isMultiDay = false;          // 多日场景：竞价段不展示
     this.intradayBasePrice = null;    // 分时价格轴基准：单日昨收 / 多日当前显示（末）交易日昨收
@@ -403,6 +405,14 @@ export class ChartContext {
   setChipsEnabled(on: unknown) {
     this.chipsEnabled = !!on;
     this.emit(CHART_EVENTS.CHIPS_TOGGLE, { enabled: this.chipsEnabled });
+    this.applyLayout();
+  }
+
+  /** 区间统计侧栏占用状态：独立于筹码峰开关，变更后重算布局并派发 LAYOUT_CHANGE */
+  setSideStatsActive(on: boolean): void {
+    const next = !!on;
+    if (this.sideStatsActive === next) return;
+    this.sideStatsActive = next;
     this.applyLayout();
   }
 
@@ -688,7 +698,7 @@ export class ChartContext {
         kind,
         height: parseFloat(p.getAttribute('height') || '') || 0,
         indicator: p.getAttribute('indicator') || 'VOL',
-        hidden: p.hasAttribute('hidden') || offMode(p),
+        hidden: p.hasAttribute('hidden') || offMode(p) || (kind === 'chip' && this.sideStatsActive),
         drawable: typeof p.buildGeometry === 'function',
         subIndex: allSubs.indexOf(p),
       };
@@ -700,6 +710,7 @@ export class ChartContext {
         mode: this.mode,
         auctionEnabled: this.auctionEnabled,
         chipsEnabled: this.chipsEnabled,
+        sideStatsActive: this.sideStatsActive,
         isMultiDay: this.isMultiDay,
         openAuctionCount: this.openAuction.length,
         closeAuctionCount: this.closeAuction.length,

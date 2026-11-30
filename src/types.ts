@@ -491,6 +491,8 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   'tape-scroll': CustomEvent<{ top: number }>;
   /** K 线区间统计选区变化；range 为 null 表示退出（详见 elements/range-selection） */
   'range-change': CustomEvent<{ range: RangeSelectionDetail | null }>;
+  /** 分时区间统计：range 为 null 表示关闭，stats 为该区间汇总 */
+  'intraday-range-change': CustomEvent<{ range: { start: number; end: number } | null; stats: import('./algorithms/intraday-range-stats').IntradayRangeStats | null }>;
   /** 画线数据 / 状态变化 */
   'drawing-change': CustomEvent<{ state: DrawingState }>;
   /** 当前画线工具变化（面板与快捷栏同步用） */

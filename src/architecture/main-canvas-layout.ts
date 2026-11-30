@@ -39,17 +39,17 @@ export class MainCanvasLayout implements Layout {
 
   compute(input: LayoutInput): LayoutSnapshot {
     const { w: width, h: height } = input.size;
-    const { mode, auctionEnabled, chipsEnabled, isMultiDay,
+    const { mode, auctionEnabled, chipsEnabled, isMultiDay, sideStatsActive = false,
       openAuctionCount, closeAuctionCount, panes } = input.state;
     const hints = input.hints;
     const isIntraday = mode === 'intraday';
     const auctionOn = auctionEnabled && isIntraday && !isMultiDay && openAuctionCount > 0;
-    const chipsOn = chipsEnabled && !isIntraday;
+    const chipsOn = chipsEnabled && !isIntraday && !sideStatsActive;
 
     const auctionW = auctionOn ? (hints.auctionWidth || 150) : 0;
     const chipW = hints.chipWidth || 170;
     const depthW = hints.sideWidth || 210;
-    const rightW = isIntraday ? depthW : (chipsOn ? chipW : 0);
+    const rightW = isIntraday || sideStatsActive ? depthW : (chipsOn ? chipW : 0);
     const rightX = width - rightW;
     const leftBar = isIntraday ? AXIS_GUTTER_L : 0;
     const mainX = leftBar + auctionW;
@@ -125,7 +125,9 @@ export class MainCanvasLayout implements Layout {
       ? clampRect({ x: rightX, y: 0, w: rightW, h: mainH }, width, height) : null;
     if (chipIdx >= 0) paneRects[chipIdx] = chipRect;
     if (chipRect) regions.chip = region('chip', chipRect, 'webgl', true, 1, 'K 线模式右列上段');
-    const sideBase: SideRect | null = isIntraday
+    // 区间统计激活时 K 线也使用整列 DOM 侧栏（y=0 起、h=height），
+    // 不受筹码峰开关影响；chipsOn 已为 false，chipRect 为 null，筹码峰不绘制。
+    const sideBase: SideRect | null = isIntraday || sideStatsActive
       ? { x: rightX, y: 0, w: rightW, h: height, content: 'depth' }
       : (chipsOn ? { x: rightX, y: mainH, w: rightW, h: height - mainH, content: 'chips' } : null);
     const sideRect: SideRect | null = sideBase

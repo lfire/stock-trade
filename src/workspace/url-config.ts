@@ -7,6 +7,7 @@
 import type { ChartMode, ChipMode, DepthUnit, MAConfig } from '../types';
 import type { WorkspaceConfig, DetailSet, TapePlacement } from './types';
 import type { WorkspacePreset } from './module-catalog';
+import { BIG_ORDER_LEVELS } from '../algorithms/big-orders';
 
 const int = (v: string | null, fallback: number): number => {
   const n = Number(v);
@@ -74,7 +75,7 @@ export function parseWorkspaceConfig(params: URLSearchParams): Partial<Workspace
   if (has('historical-auction')) out.historicalAuctionEnabled = get('historical-auction') !== 'off';
   if (has('historical-tape-expanded')) out.historicalTapeExpanded = get('historical-tape-expanded') === '1';
   if (has('bo-date')) out.bigOrderDate = get('bo-date') || null;
-  if (has('bo-min')) { const v = Number(get('bo-min')); if (Number.isFinite(v) && v >= 0) out.bigOrderMin = v; }
+  if (has('bo-min')) { const v = Number(get('bo-min')); if (BIG_ORDER_LEVELS.includes(v)) out.bigOrderMin = v; }
   if (has('bo-side')) out.bigOrderSide = oneOf<'all' | 'buy' | 'sell'>(get('bo-side'), ['all', 'buy', 'sell'], 'all');
   if (has('bo-metric')) out.bigOrderMetric = oneOf<'volume' | 'amount'>(get('bo-metric'), ['volume', 'amount'], 'volume');
   if (has('trade-view')) out.tradeView = oneOf<'list' | 'match'>(get('trade-view'), ['list', 'match'], 'list');

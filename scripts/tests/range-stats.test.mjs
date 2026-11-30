@@ -48,13 +48,30 @@ test('接入：stock-chart 区间 API 与 range-change 事件；页头分层覆�
   assert.ok(layer.includes("CHART_EVENTS.PERIOD_CHANGE, () => this.set(null)") && layer.includes("e.key === 'Escape'"),
     '切周期 / Esc 退出');
   assert.ok(layer.includes("if (this.range && ctx?.mode !== 'candle') this.set(null);"), '切到分时退出');
-  assert.ok(layer.includes(".sc-range{position:absolute;inset:0;pointer-events:none"), '选区主体不拦截指针（十字线 / 平移照常）');
+  assert.ok(layer.includes("rangeVisualCSS('sc-range')") && src('src/elements/range-visual.ts').includes('.sc-range{') === false,
+    '选区视觉规范抽到共享模块，K 线不再自带一套颜色');
   const head = src('src/workspace/head.ts');
   assert.ok(head.includes("const LAYERS: readonly HeadLayer[] = ['cover', 'range'];"), '覆盖视图页头优先于区间统计');
-  assert.ok(head.includes("setHeadOverride(ctx, r ? rangeHead(ctx, r) : null, 'range')"));
+  assert.ok(!head.includes('CHART_EVENTS.RANGE_CHANGE') && !head.includes("'range')"),
+    '页头不再监听区间统计、保持常规行情数据（汇总由侧栏承担）');
+  assert.ok(head.includes('CHART_EVENTS.HEAD_CHANGE'), '页头仍由 HEAD_CHANGE 驱动');
   for (const k of ["label: '最高'", "label: '最低'", "label: '振幅'", "label: '换手'", "label: '成交量'", "label: '成交额'", "label: '大单净额'"]) {
     assert.ok(head.includes(k), `区间页头缺 ${k}`);
   }
   assert.ok(src('src/workspace/template.ts').includes('<button id="btn-range"'));
   assert.ok(src('src/workspace/controls.ts').includes('chart.setRangeSelection?.(chart.getRangeSelection?.() ? null : undefined)'));
+});
+
+test('K 线 / 分时选区样式同源：红色系，K 线只保留裁切与 hover 专属规则', () => {
+  const v = src('src/elements/range-visual.ts');
+  const k = src('src/elements/range-selection.ts');
+  const i = src('src/elements/intraday-range.ts');
+  assert.ok(v.includes('export function rangeVisualCSS(prefix: string)')
+    && v.includes('var(--sw-up,#E24B4A)') && v.includes('border-left:2px solid var(--sw-up'),
+    '共享规范为淡红底 + 2px 红色实线边框');
+  assert.ok(k.includes("rangeVisualCSS('sc-range')") && k.includes('.band.cut-l')
+    && k.includes('.handle.drag'), 'K 线复用共享规范并保留裁切虚线 / hover 反馈');
+  assert.ok(i.includes("INTRADAY_RANGE_CSS = rangeVisualCSS('sc-irange')"));
+  assert.ok(!k.includes('--sw-link') && !v.includes('--sw-link'), '不再残留蓝色（--sw-link）选区样式');
+  assert.ok(src('src/elements/stock-chart.ts').includes('RANGE_CSS + DRAWING_CSS + INTRADAY_RANGE_CSS'));
 });

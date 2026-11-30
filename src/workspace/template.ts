@@ -27,8 +27,13 @@ const fullModules: string[] = resolveModules({ preset: 'full' });
  */
 const CSS_SOURCE: string = `
 /* @module:base */
-      /* 滚动条：Chrome / Firefox 由根元素继承的 scrollbar-color 控制（applyScrollbarTheme）；
-         Safari 等只认 ::-webkit-scrollbar 的浏览器在此给出同色细滑块 + 透明轨道 */
+      /* 滚动条全工程单一真源（与大单透视左侧栏一致）：细滑块 + 透明轨道。
+         scrollbar-color 由 applyScrollbarTheme 写在主题根元素、可继承；
+         scrollbar-width 用 :where() 降低优先级统一为 thin —— 刻意隐藏滚动条的
+         虚拟列表（.cover-scroll / .pano-list / .hist-tape-scroll / depth-book / trade-tape .view）
+         有更高优先级的 none，保持隐藏、不产生滚动条，故不参与样式差异。
+         Safari 等只认 ::-webkit-scrollbar 的浏览器由下方同色细滑块规则兜底。 */
+      stock-workspace, :where(stock-workspace *) { scrollbar-width: thin; }
       stock-workspace ::-webkit-scrollbar { width: 8px; height: 8px; }
       stock-workspace ::-webkit-scrollbar-track,
       stock-workspace ::-webkit-scrollbar-corner { background: transparent; }
@@ -40,6 +45,31 @@ const CSS_SOURCE: string = `
       stock-workspace ::-webkit-scrollbar-thumb:hover {
         background: color-mix(in srgb, var(--sw-muted, #6B7280) 70%, transparent) padding-box;
       }
+      /* 侧栏区间统计卡片（分时 / K 线共用，窄栏 210px 适配）：属全局组件样式，
+         放 base 段无条件加载；统计面板在 stock-chart 内部，与工具栏模块是否启用无关 */
+      .sc-irange-stats .irs-card { font: 11px/1.5 system-ui, -apple-system, "PingFang SC", sans-serif; color: var(--sw-text, #1F2329); }
+      .sc-irange-stats .irs-head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--sw-line, #ECEEF1); font-weight: 600; }
+      .sc-irange-stats .irs-head span { font-weight: 400; color: var(--sw-muted, #6B7280); font-size: 10px; }
+      .sc-irange-stats .irs-main { display: flex; flex-direction: column; gap: 2px; padding: 10px 0 8px; }
+      .sc-irange-stats .irs-main span { color: var(--sw-muted, #6B7280); font-size: 10px; }
+      .sc-irange-stats .irs-main b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .sc-irange-stats .up { color: var(--sw-up, #E24B4A); }
+      .sc-irange-stats .down { color: var(--sw-down, #1D9E75); }
+      .sc-irange-stats .flat { color: var(--sw-muted, #6B7280); }
+      .sc-irange-stats .irs-tiers { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 10px; border-bottom: 1px solid var(--sw-line, #ECEEF1); }
+      .sc-irange-stats .irs-tier { display: grid; grid-template-columns: 52px 1fr 54px; align-items: center; gap: 4px; }
+      .sc-irange-stats .irs-tier-label { color: var(--sw-muted, #6B7280); font-size: 10px; white-space: nowrap; }
+      .sc-irange-stats .irs-tier b { text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sc-irange-stats .irs-bars { display: flex; align-items: center; height: 8px; gap: 1px; }
+      .sc-irange-stats .irs-bars i { height: 8px; display: block; }
+      .sc-irange-stats .irs-bars .sell { margin-left: auto; background: var(--sw-down, #1D9E75); border-radius: 2px 0 0 2px; }
+      .sc-irange-stats .irs-bars .mid { width: 1px; height: 10px; background: var(--sw-line, #ECEEF1); }
+      .sc-irange-stats .irs-bars .buy { background: var(--sw-up, #E24B4A); border-radius: 0 2px 2px 0; }
+      .sc-irange-stats .irs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; padding: 10px 0; }
+      .sc-irange-stats .irs-grid div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .sc-irange-stats .irs-grid span { color: var(--sw-muted, #6B7280); font-size: 10px; }
+      .sc-irange-stats .irs-grid b { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sc-irange-stats .irs-foot { color: var(--sw-muted, #6B7280); font-size: 10px; border-top: 1px solid var(--sw-line, #ECEEF1); padding-top: 8px; }
       .bar {
         display: flex;
         flex-wrap: wrap;
@@ -116,20 +146,16 @@ const CSS_SOURCE: string = `
         line-height: 16px;
       }
 /* @module:toolbar */
-      button.active {
-        background: color-mix(
-          in srgb,
-          var(--sw-link, #1b5fbf) 12%,
-          var(--sw-panel, #F7F8FA)
-        );
-        background: color-mix(
-          in srgb,
-          var(--sw-link, #1b5fbf) 14%,
-          var(--sw-panel, #F7F8FA)
-        );
+      /* 分时 / K 线选中态与工具栏下拉同款：淡底 + 细边，选中不再靠系统蓝框强调 */
+      button.active,
+      .chart-tools select {
+        background: color-mix(in srgb, var(--sw-link, #1b5fbf) 14%, var(--sw-panel, #F7F8FA));
         border-color: var(--sw-link, #85b7eb);
         color: var(--sw-link, #0c447c);
       }
+      /* 所有下拉框同步：聚焦 / 选中不出现系统 focus ring，保持轻量外观 */
+      select:focus,
+      select:focus-visible { outline: none; box-shadow: none; }
 /* @module:base */
       .tag {
         padding: 4px 8px;
@@ -334,37 +360,6 @@ const CSS_SOURCE: string = `
       }
       .chart-tools .tool-group[hidden] {
         display: none;
-      }
-      /* 多日分时：tab 式分段控件，点击即时切换，active 复用全局 button.active */
-      .chart-tools .seg {
-        display: inline-flex;
-        align-items: center;
-        border: 1px solid var(--sw-line, #ECEEF1);
-        border-radius: 6px;
-        overflow: hidden;
-        background: var(--sw-panel, #F7F8FA);
-      }
-      .chart-tools .seg button {
-        border: 0;
-        border-right: 1px solid var(--sw-line, #ECEEF1);
-        border-radius: 0;
-        padding: 5px 9px;
-        font: 11px/1.2 system-ui;
-        background: transparent;
-        white-space: nowrap;
-      }
-      .chart-tools .seg button:last-child {
-        border-right: 0;
-      }
-      .chart-tools .seg button:hover:not(.active) {
-        background: color-mix(
-          in srgb,
-          var(--sw-link, #1b5fbf) 8%,
-          var(--sw-panel, #F7F8FA)
-        );
-      }
-      .chart-tools .seg button.active {
-        border-color: transparent;
       }
       /* 显隐由 hidden 属性控制：作者样式里的 display 不得盖过它 */
       .chart-tools [hidden] {
@@ -1229,16 +1224,19 @@ const CSS_SOURCE: string = `
         gap: 6px;
         flex: 0 0 auto;
       }
-      /* 行情条：居中占剩余宽度；定宽项按行换行、第二行被裁掉 → 窄屏整项隐藏而不是截半 */
+      /* 行情条：居中占剩余宽度；定宽项逐行换行，追加涨停 / 跌停后允许两行完整显示 */
       .detail-cover .hist-quote {
         flex: 1 1 0;
         min-width: 0;
-        height: 20px;
+        min-height: 20px;
+        max-height: 40px;
+        height: auto;
         overflow: hidden;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
         align-items: center;
+        align-content: center;
         column-gap: 14px;
         margin: 0 12px;
         font: 12px/20px system-ui, -apple-system, "PingFang SC", sans-serif;
@@ -1507,7 +1505,7 @@ const CSS_SOURCE: string = `
         flex: 1 1 auto;
         min-height: 0;
         overflow: auto;
-        scrollbar-width: thin;
+        /* 滚动条宽度由 base 段全局单一真源统一提供 */
       }
       .detail-cover .bo-row {
         height: 26px;
@@ -1564,6 +1562,8 @@ const CSS_SOURCE: string = `
         flex-direction: column;
         min-width: 0;
         min-height: 0;
+        /* 统计条按自身可用宽度自适应，而不是按浏览器视口 */
+        container-type: inline-size;
       }
       .detail-cover .bo-stats {
         flex: 0 0 auto;
@@ -1573,6 +1573,15 @@ const CSS_SOURCE: string = `
         align-items: center;
         padding: 10px 16px;
         box-shadow: inset 0 -1px 0 var(--sw-line, #ECEEF1);
+      }
+      /* 各列都不允许内容把栅格撑破；窄容器下后两列会被压成 0px 导致文字重叠 */
+      .detail-cover .bo-stats > * { min-width: 0; }
+      @container (max-width: 760px) {
+        .detail-cover .bo-stats {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 8px 14px;
+          padding: 8px 12px;
+        }
       }
       .detail-cover .bo-net-label {
         display: flex;
@@ -1996,31 +2005,20 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
               <!-- ②③ 模式专属组：时间范围 + 行情叠加，随模式整组显示 -->
 `, owners: ['toolbar'] },
   { id: 'intraday-tools', text: `              <span class="tool-group" id="intraday-only" data-group="intraday" title="② 分时时间范围 + ③ 行情叠加">
-                <label style="color: var(--sw-muted, #6B7280)">多日</label>
-                <span
-                  class="seg"
-                  id="intraday-days-seg"
-                  role="group"
-                  aria-label="分时天数"
-                >
-                  <button type="button" data-days="1" class="active">
-                    1 日
-                  </button>
-                  <button type="button" data-days="2">2 日</button>
-                  <button type="button" data-days="3">3 日</button>
-                  <button type="button" data-days="4">4 日</button>
-                  <button type="button" data-days="5">5 日</button>
-                </span>
-                <span
-                  id="intraday-provenance"
-                  style="color: var(--sw-muted, #6B7280); font-size: 10px"
-                ></span>
-                <span class="sep"></span>
+                <label id="lbl-intraday-days" style="color: var(--sw-muted, #6B7280)">多日</label>
+                <select id="sel-intraday-days" aria-label="分时天数">
+                  <option value="1">1 日</option>
+                  <option value="2">2 日</option>
+                  <option value="3">3 日</option>
+                  <option value="4">4 日</option>
+                  <option value="5">5 日</option>
+                </select>
                 <span id="auction-toggle-wrap"
                   ><button id="btn-auction" class="active">
                     竞价：开
                   </button></span
                 >
+                <button id="btn-intraday-range" type="button" title="框选分时区间查看资金统计">分时统计</button>
               </span>
 `, owners: ['price-intraday'] },
   { id: 'candle-tools', text: `              <span class="tool-group" id="candle-only" hidden data-group="candle" title="② K 线时间范围 + ③ 行情叠加">

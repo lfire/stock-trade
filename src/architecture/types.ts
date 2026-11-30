@@ -54,6 +54,8 @@ export interface LayoutInput {
     mode: ChartMode;
     auctionEnabled: boolean;
     chipsEnabled: boolean;
+    /** 区间统计激活：右列整列让位给统计面板，筹码峰不参与布局，且与 chipsEnabled 解耦 */
+    sideStatsActive?: boolean;
     isMultiDay: boolean;
     openAuctionCount: number;
     closeAuctionCount: number;
