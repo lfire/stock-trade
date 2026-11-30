@@ -137,6 +137,8 @@ export class ChartContext {
   declare sideRect: SideRect | null;
   declare frame: number;
   declare dirty: boolean;
+  declare overlayHTML: string;
+  declare popupHTML: string;
   declare layoutSnapshot: LayoutSnapshot | null;
   private readonly canvasLayout = new MainCanvasLayout();
   constructor(host: StockChart) {
@@ -179,6 +181,8 @@ export class ChartContext {
     this.sideRect = null;
     this.frame = 0;
     this.dirty = false;
+    this.overlayHTML = '';
+    this.popupHTML = '';
     this.layoutSnapshot = null;
   }
 
@@ -616,9 +620,24 @@ export class ChartContext {
   }
 
   layout(width: number, height: number) {
+    const changed = !this.size || this.size.w !== width || this.size.h !== height;
     this.size = { w: width, h: height };
     this.renderer!.resize(width, height);
     this.applyLayout();
+    // resize 已清空 WebGL 缓冲：必须在同一个 JS 任务内同步补绘一帧，
+    // 否则浏览器会先合成一帧空画布（宽度连续拖动时表现为持续的明暗闪动）。
+    // 尺寸未变时跳过，避免重复绘制。
+    if (changed) this.renderNow();
+  }
+
+  /** 同步渲染当前帧并撤销已排队的 rAF，保证 resize 后不留空帧 */
+  renderNow(): void {
+    if (this.dirty) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.dirty = false;
+    }
+    this.render();
   }
 
   applyLayout() {
@@ -693,6 +712,12 @@ export class ChartContext {
     this.requestRender();
   }
 
+  /** 容器侧直接写入 overlay（如错误提示）后调用：使内容签名失效，保证下一帧必定重绘 */
+  invalidateOverlay(): void {
+    this.overlayHTML = '';
+    this.popupHTML = '';
+  }
+
   requestRender() {
     if (this.dirty) return;
     this.dirty = true;
@@ -741,6 +766,8 @@ export class ChartContext {
     }
     this.renderer!.render(geometries as Array<{ rect: Rect; vertices: number[] }>);
     this.renderOverlay(active);
+    // price-pane 已在上面写入 priceScale；通知浮层按稳定布局补重绘，避免切视图后坐标停留在过渡态
+    this.emit(CHART_EVENTS.FRAME_RENDERED, { mode: this.mode });
   }
 
   renderOverlay(panes: PaneElementLike[]) {
@@ -823,10 +850,12 @@ export class ChartContext {
         }
       }
     }
-    this.overlay.innerHTML = parts.join('');
+    const html = parts.join('');
+    if (html !== this.overlayHTML) { this.overlay.innerHTML = html; this.overlayHTML = html; }
     // 竞价 hover 卡片单独写入顶层容器，层级高于画线层与画线面板，不会被画线穿过
     const top = this.host.hoverTop;
-    if (top) top.innerHTML = popups.join('');
+    const popup = popups.join('');
+    if (top && popup !== this.popupHTML) { top.innerHTML = popup; this.popupHTML = popup; }
   }
 
   destroy() {

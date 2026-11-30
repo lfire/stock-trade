@@ -663,6 +663,12 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const date = ctx.config().historicalIntradayDate;
   const map = historicalMap(ctx);
   const series = date ? map?.[date] ?? null : null;
+  // 顶部信息条由各视角共用：切到历史分时必须改写，否则停留在上一个工具（如大单透视）的内容
+  const count = coverRegion(ctx, 'cover-count');
+  if (count) {
+    count.textContent = `历史分时 · ${date ?? '未选择交易日'}${series ? '' : ' · 无数据'}`;
+    count.title = count.textContent;
+  }
 
   // 同一交易日且 mini 已渲染：只同步竞价开关 / 展开态，避免反复创建销毁 WebGL context
   if (s.intradayMini && s.renderedIntradayDate === date && series) {
@@ -995,13 +1001,15 @@ function applyDetailMode(ctx: WorkspaceContext): void {
     ?.querySelectorAll<HTMLButtonElement>('button')
     .forEach((b) => b.classList.toggle('on', b.dataset.set === set));
   syncTradeViewToggle(ctx);
+  // 离开大单透视时统一释放 RO / 监听 / rAF；历史分时分支同样需要，
+  // 否则旧视图仍持有状态并可能继续改写共用的顶部信息条。
+  if (set !== 'bigorder') disposeBigOrder(ctx);
   if (set === 'intraday') renderHistoricalIntraday(ctx);
   else {
     // 切离历史分时：清空 cover-intraday 内残留 DOM（hist-tape-panel 的 scroll 监听已绑
     // coverAbort.signal，此处只清 DOM 节点，避免隐藏视图残留）
     coverRegion(ctx, 'cover-intraday')?.replaceChildren();
     disposeIntradayMini(ctx);
-    if (set !== 'bigorder') disposeBigOrder(ctx);
     if (set === 'panorama') renderPanorama(ctx);
     else if (set === 'bigorder') renderBigOrderView(ctx);
     else buildDetailGroups(ctx);

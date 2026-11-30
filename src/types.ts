@@ -252,7 +252,7 @@ export interface RangeSelectionDetail {
 
 /** 画线工具（本轮仅分时；supportedModes 为后续 K 线预留） */
 export type DrawingTool = 'line' | 'hline' | 'segment' | 'ray' | 'arrow' | 'vline' | 'parallel'
-  | 'channel' | 'fib' | 'support' | 'rect' | 'circle';
+  | 'channel' | 'fib' | 'support' | 'rect' | 'circle' | 'text';
 
 /** 画线锚点：tradeDate + time 为稳定键，index 为当前序列的绘制缓存 */
 export interface DrawingAnchor {
@@ -276,13 +276,15 @@ export interface Drawing {
   lineWidth: number;
   /** 线型，缺省 solid */
   dash?: DrawingDash;
+  /** 文本工具的文字内容 */
+  text?: string;
   /** 单条线锁定：锁定后不可拖动 / 改属性 / 删除 */
   locked?: boolean;
   hidden?: boolean;
 }
 
 /** 当前编辑中画线可修改的属性 */
-export type DrawingPatch = Partial<Pick<Drawing, 'color' | 'lineWidth' | 'dash' | 'locked'>>;
+export type DrawingPatch = Partial<Pick<Drawing, 'color' | 'lineWidth' | 'dash' | 'locked' | 'text'>>;
 
 /** 画线层当前状态，随 drawing-change 派发 */
 export interface DrawingState {
@@ -491,6 +493,8 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   'drawing-change': CustomEvent<{ state: DrawingState }>;
   /** 当前画线工具变化（面板与快捷栏同步用） */
   'drawing-tool-change': CustomEvent<{ tool: DrawingTool | null }>;
+  /** 一帧画布渲染完成，浮层据此按稳定布局补重绘 */
+  'frame-rendered': CustomEvent<{ mode: ChartMode }>;
   /** renderer.ts 经 emitEvent 派发的是 CustomEvent（detail 为空对象），与原生 Event 不同 */
   'webglcontext-lost': CustomEvent<Record<string, never>>;
   'webglcontext-restored': CustomEvent<Record<string, never>>;

@@ -319,10 +319,13 @@ const CSS_SOURCE: string = `
       }
       .chart-tools .sep {
         width: 1px;
-        height: var(--sw-row-h, 18px);
-        background: var(--sw-line, #ECEEF1);
-        margin: 0 2px;
+        height: 16px;
+        /* 组间分隔比普通线条略深，让「决策链分组」在浅色 / 暗色下都看得出来 */
+        background: color-mix(in srgb, var(--sw-text, #1F2329) 22%, transparent);
+        margin: 0 5px;
       }
+      /* 分组靠统一间距 + 组间分隔线表达层级，hover title 说明该组的编排依据 */
+      .chart-tools .tool-group[data-group] { gap: 6px; }
       /* 分时 / K 线各自的功能组：按当前模式整组显示，不再置灰 */
       .chart-tools .tool-group {
         display: inline-flex;
@@ -1848,6 +1851,7 @@ const CSS_SOURCE: string = `
       .draw-dock { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); display:flex; gap:4px;
         padding:4px; border:1px solid var(--sw-line,#ECEEF1); border-radius:6px; background:var(--sw-panel,#F7F8FA);
         box-shadow:0 3px 12px rgba(31,35,41,.1); }
+      .draw-dock[hidden] { display:none; }
       .draw-dock button { padding:3px 8px; border:1px solid var(--sw-line,#ECEEF1); border-radius:4px;
         background:var(--sw-bg,#fff); color:var(--sw-text,#1F2329); font:11px/16px system-ui,sans-serif; cursor:pointer; }
       .draw-dock button:disabled { opacity:.4; cursor:default; }
@@ -1980,13 +1984,18 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
 `, owners: ['header'] },
   // 原 header+toolbar 大切片按功能域拆成 6 段（顺序拼接逐字符 = 原文）：
   // toolbar 外壳 + 共用控件 / 分时专属 / K 线周期筹码均线 / 历史分时入口 / ma-panel 收尾。
+  // 标题栏编排依据（从左到右）：用户决策链 + 作用范围
+  // ① 视图模式（全局，最先决定后续控件集合） → ②③ 模式专属的时间范围与行情叠加（整组显隐）
+  // → ④ 主动分析工具（跨模式） → ⑤ 布局 → ⑥ 外观（全局低频）。组间用统一分隔线，组内只用间距。
   { id: 'toolbar', text: `            <div class="chart-tools">
-              <button id="btn-intraday" class="active">分时</button>
-              <button id="btn-candle">K 线</button>
+              <span class="tool-group" data-group="mode" title="① 视图模式：分时 / K 线">
+                <button id="btn-intraday" class="active">分时</button>
+                <button id="btn-candle">K 线</button>
+              </span>
               <span class="sep"></span>
-              <!-- 分时专属：多日分时段控件（tab 式即时切换）+ 竞价开关（多日时禁用并说明原因） -->
+              <!-- ②③ 模式专属组：时间范围 + 行情叠加，随模式整组显示 -->
 `, owners: ['toolbar'] },
-  { id: 'intraday-tools', text: `              <span class="tool-group" id="intraday-only">
+  { id: 'intraday-tools', text: `              <span class="tool-group" id="intraday-only" data-group="intraday" title="② 分时时间范围 + ③ 行情叠加">
                 <label style="color: var(--sw-muted, #6B7280)">多日</label>
                 <span
                   class="seg"
@@ -2014,27 +2023,17 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 >
               </span>
 `, owners: ['price-intraday'] },
-  // 画线按钮独立成组：分时与 K 线都要可见，不能被 #intraday-only 连带隐藏
-  { id: 'drawing-tools', text: `              <span class="tool-group" id="drawing-only">
-                <span class="sep"></span>
-                <button id="btn-drawing" title="画线：直线 / 水平线 / 线段 / 射线 / 箭头 / 垂直线 / 平行线 / 通道线 / 黄金分割（K 线另有智能撑压）">画线</button>
-              </span>
-`, owners: ['toolbar'] },
-  { id: 'candle-tools', text: `              <!-- K 线专属：周期 / 筹码峰 / 均线设置 -->
-              <span class="tool-group" id="candle-only" hidden>
+  { id: 'candle-tools', text: `              <span class="tool-group" id="candle-only" hidden data-group="candle" title="② K 线时间范围 + ③ 行情叠加">
                 <label id="lbl-period" style="color: var(--sw-muted, #6B7280)">周期</label>
                 <select id="sel-period"></select>
-                <span class="sep"></span>
-                <button id="btn-chips" class="active">筹码峰：开</button>
-                <span class="sep"></span>
-                <button id="btn-ma">均线设置</button>
-                <button id="btn-range" title="在 K 线上框选区间，统计区间涨跌、最高最低、振幅、换手、量额与大单净额">区间统计</button>
-                <span class="sep"></span>
                 <label id="lbl-historical-intraday" style="color: var(--sw-muted, #6B7280)">历史分时</label>
 `, owners: ['price-candle'] },
   { id: 'hist-intraday-tools', text: `                <select id="sel-historical-intraday"></select>
 `, owners: ['historical-intraday'] },
-  { id: 'candle-tools-tail', text: `                <div id="ma-panel" style="display: none">
+  { id: 'candle-tools-tail', text: `                <button id="btn-chips" class="active">筹码峰：开</button>
+                <button id="btn-ma">均线设置</button>
+                <button id="btn-range" title="在 K 线上框选区间，统计区间涨跌、最高最低、振幅、换手、量额与大单净额">区间统计</button>
+                <div id="ma-panel" style="display: none">
                   <h3>
                     K 线均线设置
                     <button id="ma-close" type="button">关闭</button>
@@ -2072,12 +2071,17 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 </div>
               </span>
 `, owners: ['price-candle'] },
-  { id: 'big-order-tools', text: `              <span class="sep"></span>
-              <button id="btn-big-order" type="button" title="查看当日 / 历史大单透视">大单透视</button>
+  // ④ 分析工具（跨模式）：画线 + 大单透视相邻，位于模式专属组之后
+  { id: 'drawing-tools', text: `              <span class="sep"></span>
+              <span class="tool-group" id="drawing-only" data-group="analysis" title="④ 分析工具：画线">
+                <button id="btn-drawing" title="画线：直线 / 水平线 / 线段 / 射线 / 箭头 / 垂直线 / 平行线 / 通道线 / 黄金分割（K 线另有智能撑压）">画线</button>
+              </span>
+`, owners: ['toolbar'] },
+  { id: 'big-order-tools', text: `              <button id="btn-big-order" type="button" data-group="analysis" title="④ 分析工具：大单透视（查看当日 / 历史）">大单透视</button>
 `, owners: ['big-order'] },
   { id: 'toolbar-tail', text: `              <span class="sep"></span>
               <!-- 两种模式共用 -->
-              <span class="tool-group" id="subplots-wrap">
+              <span class="tool-group" id="subplots-wrap" data-group="layout" title="⑤ 布局：副图数量">
                 <label style="color: var(--sw-muted, #6B7280)">副图数量</label>
                 <select id="sel-subplots">
                   <option value="1">1 个</option>
@@ -2088,7 +2092,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 </select>
               </span>
               <span class="sep"></span>
-              <button id="btn-theme" type="button" class="theme-toggle" aria-label="切换明暗主题" title="切换明暗主题">暗色</button>
+              <button id="btn-theme" type="button" class="theme-toggle" data-group="appearance" aria-label="切换明暗主题" title="⑥ 外观：明暗主题">暗色</button>
             </div>
 `, owners: ['toolbar'] },
   { id: 'header-tail', text: `          </div>
@@ -2144,8 +2148,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           <div class="draw-group"><h4>最近使用</h4><div class="draw-items" id="draw-recent"></div></div>
           <div class="draw-group"><h4>智能画线</h4><div class="draw-items" id="draw-smart"></div></div>
           <div class="draw-group"><h4>趋势线</h4><div class="draw-items" id="draw-trend"></div></div>
-          <div class="draw-group"><h4>其他</h4><div class="draw-items" id="draw-other"></div></div>
-          <div class="draw-group"><h4>其他</h4><div class="draw-items" id="draw-other"></div></div>
+          <div class="draw-group"><h4>几何</h4><div class="draw-items" id="draw-geometry"></div></div>
+          <div class="draw-group"><h4>标注</h4><div class="draw-items" id="draw-annotation"></div></div>
         </div>
         <div class="draw-side">
           <button type="button" id="draw-continuous" title="连续画线：画完一条后保持工具">连续</button>
@@ -2155,7 +2159,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           <button type="button" id="draw-help" title="画线说明">说明</button>
           <button type="button" id="draw-done" class="primary" title="完成画线（Esc）">完成</button>
         </div>
-        <div class="draw-dock">
+        <div class="draw-dock" id="draw-dock" hidden>
           <span class="draw-current" id="draw-current">未选中画线</span>
           <span class="draw-dock-sep"></span>
           <button type="button" id="draw-undo" title="撤销（Ctrl+Z）">撤销</button>
@@ -2175,6 +2179,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           </span>
           <span class="draw-dock-sep"></span>
           <button type="button" id="draw-lock" title="锁定当前画线，锁定后不可拖动 / 改属性 / 删除">锁定</button>
+          <button type="button" id="draw-text-edit" title="编辑选中文本（也可双击文本或按 Enter）">编辑文字</button>
           <button type="button" id="draw-del" title="删除当前画线（Delete）">删除</button>
         </div>
         <div class="draw-help-box" id="draw-help-box" hidden>

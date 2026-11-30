@@ -8,6 +8,7 @@
 export const WORKSPACE_SHELL_CSS: string = `
       /* 页面壳自有静态明暗主题：与组件内部主题完全解耦，仅由 URL ?theme 驱动 */
       :root {
+        color-scheme: light;
         --page-bg: #fff;
         --page-panel: #f7f8fa;
         --page-line: #eceef1;
@@ -18,6 +19,7 @@ export const WORKSPACE_SHELL_CSS: string = `
         --page-link: #185fa5;
       }
       html[data-theme="dark"] {
+        color-scheme: dark;
         --page-bg: #14181e;
         --page-panel: #1c222b;
         --page-line: #2c3440;
@@ -29,6 +31,7 @@ export const WORKSPACE_SHELL_CSS: string = `
       }
       /* 组件自驱动：组件自身带 data-theme="dark" 时同步切换页面壳，无需页面脚本 */
       :root:has(stock-workspace[data-theme="dark"]) {
+        color-scheme: dark;
         --page-bg: #14181e;
         --page-panel: #1c222b;
         --page-line: #2c3440;

@@ -47,5 +47,8 @@ test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；�
   assert.equal(pkg.name, '@lfire/stock-chart', '包名须避开与 stockchart 的相似度规则');
   assert.ok(!readFileSync(join(root, 'src/modules/index.ts'), 'utf8').includes("'stock-chart/modules/"),
     '模块子路径映射须跟随包名');
-  assert.equal(pkg.version, '1.0.0');
+  // 版本不硬编码：发版后只校验 semver 合法且与 lock 同步，避免每次升版都要改测试
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/, '版本须为合法 semver');
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
+  assert.equal(pkg.version, lock.version, 'package.json 与 package-lock.json 版本须一致');
 });

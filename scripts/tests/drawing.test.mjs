@@ -16,15 +16,15 @@ const rect = { x: 10, y: 20, w: 400, h: 200 };
 const p = (x, y) => ({ x, y });
 
 test('工具清单：9 项分时 / K 线共用，智能撑压仅 K 线，由 supportedModes 过滤', () => {
-  assert.equal(DRAWING_TOOLS.length, 12);
+  assert.equal(DRAWING_TOOLS.length, 13);
   assert.deepEqual(DRAWING_TOOLS.slice(0, 9).map((t) => t.id), [
     'line', 'ray', 'segment', 'arrow', 'hline', 'vline', 'parallel', 'channel', 'fib',
   ]);
   assert.ok(DRAWING_TOOLS.slice(0, 9).every(
     (t) => t.supportedModes.includes('intraday') && t.supportedModes.includes('candle'),
   ), '9 种基础工具两种模式共用同一实现');
-  assert.equal(toolsForMode('intraday').length, 11);
-  assert.equal(toolsForMode('candle').length, 12);
+  assert.equal(toolsForMode('intraday').length, 12);
+  assert.equal(toolsForMode('candle').length, 13);
   assert.deepEqual(DRAWING_TOOL_MAP.support.supportedModes, ['candle'], '智能撑压只在 K 线');
   assert.equal(DRAWING_TOOL_MAP.support.points, 1);
   assert.ok(!toolsForMode('intraday').some((t) => t.id === 'support'));
@@ -34,11 +34,13 @@ test('工具清单：9 项分时 / K 线共用，智能撑压仅 K 线，由 sup
   assert.equal(DRAWING_TOOL_MAP.parallel.points, 3);
   assert.equal(DRAWING_TOOL_MAP.channel.points, 3);
   assert.equal(DRAWING_TOOL_MAP.fib.group, 'smart');
-  assert.deepEqual(DRAWING_TOOLS.filter((t) => t.group === 'other').map((t) => t.id), ['rect', 'circle'],
-    '【其他】分组只含矩形 / 圆形');
-  assert.ok(DRAWING_TOOLS.filter((t) => t.group === 'other').every(
+  assert.deepEqual(DRAWING_TOOLS.filter((t) => t.group === 'geometry').map((t) => t.id), ['rect', 'circle'],
+    '【几何】分组只含矩形 / 圆形');
+  assert.ok(DRAWING_TOOLS.filter((t) => t.group === 'geometry').every(
     (t) => t.supportedModes.includes('intraday') && t.supportedModes.includes('candle'),
   ), '两种几何图形分时 / K 线都可用');
+  assert.deepEqual(DRAWING_TOOLS.filter((t) => t.group === 'annotation').map((t) => t.id), ['text'],
+    '【标注】分组只含文本');
 });
 
 test('几何：直线贯穿、线段不延长、射线从起点出发、箭头带头部', () => {
@@ -126,7 +128,7 @@ test('接入契约：分时单日 / K 线全周期启用、历史分时关闭、
   const ctl = src('src/workspace/controls.ts');
   assert.ok(ctl.includes("show('btn-drawing', (config.mode === 'candle'") && ctl.includes('renderDrawTools(ctx, config.mode)'));
   const tpl = src('src/workspace/template.ts');
-  for (const id of ['draw-recent', 'draw-smart', 'draw-trend', 'draw-other', 'draw-continuous', 'draw-clear', 'draw-snap', 'draw-hidden', 'draw-help', 'draw-done', 'draw-undo', 'draw-redo', 'draw-del', 'draw-lock']) {
+  for (const id of ['draw-recent', 'draw-smart', 'draw-trend', 'draw-geometry', 'draw-annotation', 'draw-text-edit', 'draw-continuous', 'draw-clear', 'draw-snap', 'draw-hidden', 'draw-help', 'draw-done', 'draw-undo', 'draw-redo', 'draw-del', 'draw-lock']) {
     assert.ok(tpl.includes(`id="${id}"`), `面板缺少 ${id}`);
   }
   assert.ok(src('src/types.ts').includes('export interface DrawingState'));
@@ -156,14 +158,16 @@ test('单线属性与完成后只读：颜色 / 线型 / 线宽 / 锁定作用�
   assert.ok(layer.includes('if (!this.editable) return;') && layer.includes('if (id && !this.editable) return;'));
   assert.ok(layer.includes("d.dash === 'dashed'") && layer.includes("d.dash === 'dotted'"));
   assert.ok(layer.includes('lineWidth: DEFAULT_DRAWING_WIDTH'), '默认线宽用单一常量');
-  assert.ok(layer.includes('刚完成的线保持选中'), '完成后立即可改属性');
+  assert.ok(layer.includes('画完保持激活') && layer.includes('this.selectedId = drawing.id;'),
+    '画完自动激活，可直接改属性');
   const ctl = src('src/workspace/controls.ts');
   assert.ok(ctl.includes('function setDrawUi(') && ctl.includes('setDrawingEditable?.(open)'));
   assert.ok(ctl.includes('updateSelectedDrawing?.') && ctl.includes("setGroup('[data-color]'")
     && ctl.includes("setGroup('[data-dash]'") && ctl.includes("setGroup('[data-width]'"));
-  assert.equal((ctl.match(/setDrawUi\(ctx,/g) || []).length, 3, '打开 / 关闭 / 配置失效三条路径');
+  assert.equal((ctl.match(/setDrawUi\(ctx,/g) || []).length, 4,
+    '打开 / 关闭 / 配置失效 / 视图恢复四条路径');
   const tpl = src('src/workspace/template.ts');
-  for (const q of ['data-dash="solid"', 'data-width="1.2"', 'id="draw-current"', 'id="draw-colors"', 'id="draw-other"']) {
+  for (const q of ['data-dash="solid"', 'data-width="1.2"', 'id="draw-current"', 'id="draw-colors"', 'id="draw-geometry"', 'id="draw-annotation"']) {
     assert.ok(tpl.includes(q), `浮动条缺少 ${q}`);
   }
   assert.ok(!tpl.includes('data-color="#1B5FBF"'), '色块须由 controls 动态渲染，不在模板写死');
@@ -208,8 +212,8 @@ test('K 线复用：同一浮层按模式切价格轴 / 吸附 / 锚点映射，
     '一次只生成一组，并按当前价分侧');
   assert.ok(layer.includes('mode: this.mode'), '状态带当前模式');
   const ctl = src('src/workspace/controls.ts');
-  assert.ok(ctl.includes('function renderDrawTools(') && ctl.includes('toolsForMode(mode)'),
-    '面板按模式过滤工具，复用同一份 DOM');
+  assert.ok(ctl.includes('function renderDrawTools(') && ctl.includes('toolsForMode(mode)')
+    && ctl.includes("t.group === 'annotation'"), '面板按模式过滤工具，复用同一份 DOM');
   assert.ok(src('src/types.ts').includes('mode: ChartMode'));
   assert.ok(!src('src/elements/stock-chart.ts').includes('drawingLayerCandle'), '不新增第二套 K 线浮层');
   const tpl = src('src/workspace/template.ts');
@@ -224,11 +228,15 @@ test('默认样式：细线 + 线与触点光晕 + 8 色单一真源', () => {
   const layer = src('src/elements/drawing-layer.ts');
   const ctl = src('src/workspace/controls.ts');
   assert.ok(layer.includes('lineWidth: DEFAULT_DRAWING_WIDTH'), '默认线宽引用常量');
-  assert.ok(layer.includes('feGaussianBlur') && layer.includes('filter="url(#${this.glowId})"'),
-    '光晕用 SVG 滤镜（CSS blur 对 SVG 子元素不稳）');
-  assert.ok(layer.includes('if (sel) parts.push(`<path class="halo"') && layer.includes('circle class="halo"'),
-    '光晕只在选中态渲染，覆盖线段与操作触点');
-  assert.ok(layer.includes('let layerSeq = 0'), '每个浮层实例一个滤镜 id，避免多实例冲突');
+  assert.ok(!layer.includes('feGaussianBlur') && !layer.includes('filter="url('),
+    '光晕不使用高斯模糊滤镜');
+  assert.ok(layer.includes('class="halo"') && layer.includes('opacity="0.10"') && layer.includes('opacity="0.24"'),
+    '光晕用更宽 + 带透明度的双层背景描边');
+  assert.ok(layer.includes('if (sel) parts.push(') && layer.includes('class="halo"')
+    && layer.includes('circle class="halo"'), '光晕只在选中态渲染，覆盖线段与操作触点');
+  assert.ok(!layer.includes('feGaussianBlur') && !layer.includes('<filter')
+    && layer.includes('<clipPath'),
+    '不再使用高斯模糊滤镜；defs 仅用于统一裁剪的 clipPath');
   assert.ok(ctl.includes('DRAWING_COLORS.map((c)'), '色块与默认循环色共用同一份清单');
   assert.ok(src('src/algorithms/drawing.ts').includes('export const DRAWING_COLORS'));
 });
@@ -237,8 +245,8 @@ test('选中态光晕：只作用于当前编辑中的画线，取消 / 完成�
   const layer = src('src/elements/drawing-layer.ts');
   assert.ok(!layer.includes('if (!preview) parts.push'), '不得给所有线默认光晕');
   assert.ok(layer.includes('if (sel) parts.push'), '只有当前选中线才画光晕');
-  assert.ok(layer.includes('filterUnits="userSpaceOnUse"'),
-    '水平 / 垂直 / 黄金分割线包围盒宽或高为 0，滤镜须用用户坐标固定区域，否则光晕被裁空');
+  assert.ok(!layer.includes('filterUnits') && !layer.includes('feGaussianBlur'),
+    '纯描边不依赖滤镜区域，零包围盒的水平 / 垂直 / 黄金分割线也有光晕');
   assert.ok(layer.includes('if (sel && this.editable && !d.locked)'), '手柄光晕同属选中态');
   assert.ok(layer.includes('const sel = !preview && this.editable && this.selected?.id === d.id'),
     '选中判定与工具类型无关，所有画线类型共用');
@@ -252,8 +260,8 @@ test('选中态光晕：只作用于当前编辑中的画线，取消 / 完成�
 test('黄金分割与水平 / 垂直线：选中光晕可见、边界实线中间虚线', () => {
   const layer = src('src/elements/drawing-layer.ts');
   const algo = src('src/algorithms/drawing.ts');
-  assert.ok(layer.includes('width="${(m.rect.w + 40).toFixed(1)}"'), '滤镜区域覆盖整个绘图区');
-  assert.ok(!layer.includes('x="-50%"'), '不再使用按包围盒计算的滤镜区域');
+  assert.ok(!layer.includes('feGaussianBlur') && !layer.includes('<filter'), '不再生成 SVG 模糊滤镜');
+  assert.ok(layer.includes('opacity="0.10"'), '水平 / 垂直线用半透明宽描边形成光晕');
   assert.ok(algo.includes('FIB_BOUNDARY.has(ratio)') && algo.includes('new Set([0, 1])'),
     '只有 0% / 100% 两条边界为实线');
   assert.ok(!algo.includes('FIB_STRONG'), '旧的 0.382/0.618 实线规则已移除');
@@ -261,7 +269,7 @@ test('黄金分割与水平 / 垂直线：选中光晕可见、边界实线中�
   const v = drawingGeometry('vline', [{ x: 50, y: 0 }], rect);
   assert.equal(h.segments.length, 1);
   assert.equal(v.segments.length, 1);
-  // 零高度 / 零宽度几何同样能生成光晕层（渲染层由 userSpaceOnUse 保证不被裁掉）
+  // 零高度 / 零宽度几何同样能生成光晕层（纯描边不依赖元素包围盒）
   assert.equal(h.segments[0].a.y, h.segments[0].b.y);
   assert.equal(v.segments[0].a.x, v.segments[0].b.x);
 });
@@ -279,9 +287,9 @@ test('画线按分时 / K 线分别关联：数据与撤销栈独立，切换模
   assert.ok(layer.includes('hiddenByMode'), '隐藏开关也按模式独立，切模式不会让另一模式的线看起来消失');
 });
 
-test('矩形 / 圆形（【其他】分组）：两点定外接框，复用线段渲染', () => {
-  assert.equal(DRAWING_TOOL_MAP.rect.group, 'other');
-  assert.equal(DRAWING_TOOL_MAP.circle.group, 'other');
+test('矩形 / 圆形（【几何】分组）：两点定外接框，复用线段渲染', () => {
+  assert.equal(DRAWING_TOOL_MAP.rect.group, 'geometry');
+  assert.equal(DRAWING_TOOL_MAP.circle.group, 'geometry');
   assert.equal(DRAWING_TOOL_MAP.rect.points, 2);
   assert.equal(DRAWING_TOOL_MAP.circle.points, 2);
   const pts = [{ x: 10, y: 20 }, { x: 80, y: 90 }];
@@ -290,13 +298,155 @@ test('矩形 / 圆形（【其他】分组）：两点定外接框，复用线�
   assert.equal(box.segments[0].a.x, 10);
   assert.equal(box.segments[3].b.y, box.segments[0].a.y, '首尾闭合');
   assert.deepEqual(box.handles, pts, '两个锚点都可拖动');
-  const circle = drawingGeometry('circle', pts, rect);
-  assert.equal(circle.segments.length, 36, '圆形用 36 段折线近似闭合曲线');
-  const first = circle.segments[0].a, last = circle.segments.at(-1).b;
-  assert.ok(Math.abs(first.x - last.x) < 1 && Math.abs(first.y - last.y) < 1, '首尾闭合');
-  assert.deepEqual(circle.handles, pts);
+  // 圆形：原生 arc 平滑曲线，半径按两点距离（超界部分由浮层统一裁剪隐藏）
+  const cp = [{ x: 100, y: 100 }, { x: 130, y: 140 }];
+  const circle = drawingGeometry('circle', cp, rect);
+  assert.equal(circle.segments.length, 0, '圆形不再用折线近似');
+  assert.ok(circle.arc && circle.arc.r === 50, 'arc.r = 两点像素距离');
+  assert.deepEqual(circle.arc.c, cp[0]);
+  assert.deepEqual(circle.handles, cp);
+  assert.equal(circle.guides?.length, 1, '圆心 → 圆周点的半径辅助线');
+  assert.deepEqual(circle.guides[0].a, cp[0]);
+  assert.deepEqual(circle.guides[0].b, cp[1]);
+  assert.equal(circle.guides[0].kind, 'dashed');
+  // 第二点拖出绘图区：半径仍按原始距离，不钳制；超出部分由渲染层 clipPath 隐藏
+  const big = drawingGeometry('circle', [{ x: 100, y: 100 }, { x: 395, y: 215 }], rect);
+  assert.equal(big.arc?.r, Math.hypot(295, 115), '半径不做边界钳制');
+  assert.deepEqual(big.guides[0].b, { x: 395, y: 215 }, '半径虚线终点为原始圆周锚点');
   assert.equal(drawingGeometry('rect', [pts[0]], rect).segments.length, 0, '点数不足不出图');
   const ctl = src('src/workspace/controls.ts');
-  assert.ok(ctl.includes("t.group === 'other'") && ctl.includes("el(ctx, 'draw-other')"),
-    '面板按分组渲染【其他】');
+  assert.ok(ctl.includes("t.group === 'geometry'") && ctl.includes("el(ctx, 'draw-geometry')"),
+    '面板按分组渲染【几何】');
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(!layer.includes('circleGlow') && layer.includes('NO_LINE_GLOW_TOOLS')
+    && layer.includes("new Set(['circle', 'rect'])") && layer.includes('!NO_LINE_GLOW_TOOLS.has(d.tool)'),
+    '矩形 / 圆形按降级方案不加任何线光晕，只保留操作句柄的光晕');
+  assert.ok(layer.includes('if (sel && this.editable && !d.locked)')
+    && layer.includes('circle class="halo"'), '圆心 / 圆周两个操作句柄的光晕仍保留');
+});
+
+test('画圆交互：圆心 + 半径生成正圆，选中显示半径虚线与圆心实心点，拖圆心整体平移', () => {
+  const algo = src('src/algorithms/drawing.ts');
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(algo.includes('第一点定圆心，第二点定半径') && algo.includes('Math.hypot(dx, dy)'));
+  assert.ok(algo.includes('guides.push'), '半径辅助线由几何层提供');
+  assert.ok(layer.includes('geo.guides') && layer.includes('class="guide"') && layer.includes('class="center"'),
+    '选中 / 预览态显示半径虚线与圆心实心点');
+  assert.ok(layer.includes('circleCenter'), '拖圆心须整体平移而非改变半径');
+  // 整体平移：两个锚点同量位移后像素距离不变，半径保持
+  const a = { x: 10, y: 20 }, b = { x: 80, y: 90 };
+  const r = Math.hypot(b.x - a.x, b.y - a.y);
+  const c = { x: 15, y: 28 }, d = { x: 85, y: 98 };
+  assert.equal(Math.hypot(d.x - c.x, d.y - c.y), r);
+  assert.ok(src('README.md').includes('第一点定圆心'));
+});
+
+test('视图切换后画线按稳定布局恢复：帧渲染完成补绘 + 被动关闭的面板自动恢复', () => {
+  const events = src('src/events.ts');
+  const core = src('src/core/chart-context.ts');
+  const layer = src('src/elements/drawing-layer.ts');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(events.includes("FRAME_RENDERED: 'frame-rendered'"));
+  assert.ok(src('src/types.ts').includes("'frame-rendered': CustomEvent"));
+  assert.ok(core.includes('this.emit(CHART_EVENTS.FRAME_RENDERED'),
+    '须在 renderFrame 末尾（priceScale 由 price-pane 写入后）派发');
+  assert.ok(layer.includes('CHART_EVENTS.FRAME_RENDERED') && layer.includes('layoutSignature')
+    && layer.includes('this.currentSignature() !== this.layoutSignature'),
+    '浮层按布局签名比对，避免停留于过渡态坐标');
+  assert.ok(ctl.includes('drawAutoClosed') && ctl.includes('setDrawUi(ctx, true)'),
+    '视图失效时被动收起的面板须在视图恢复时重新打开（主动点完成不算）');
+  assert.ok(src('README.md').includes('frame-rendered'));
+});
+
+test('文本工具（【标注】分组）：点击内联输入、单锚点、可拖动改色双击编辑', () => {
+  assert.equal(DRAWING_TOOL_MAP.text.group, 'annotation');
+  assert.equal(DRAWING_TOOL_MAP.text.points, 1);
+  assert.ok(DRAWING_TOOL_MAP.text.supportedModes.includes('intraday')
+    && DRAWING_TOOL_MAP.text.supportedModes.includes('candle'));
+  const geo = drawingGeometry('text', [{ x: 10, y: 20 }], rect);
+  assert.equal(geo.segments.length, 0, '文本不产生线段');
+  assert.deepEqual(geo.handles, [{ x: 10, y: 20 }], '一个锚点手柄用于拖动位置');
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(layer.includes('draw-text-input') && layer.includes('private beginText(')
+    && layer.includes('private commitText(') && layer.includes('private cancelText('),
+    '内联输入框与创建 / 编辑 / 取消流程');
+  assert.ok(layer.includes('class="draw-label"') && layer.includes('addDrawing('),
+    '文本按锚点渲染并复用统一提交');
+  assert.ok(layer.includes('pointToAnchor(draft.x, draft.y, m, false)'), '文本落点不吸附价格');
+  assert.ok(src('src/types.ts').includes('text?: string') && src('src/types.ts').includes("'locked' | 'text'"));
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(ctl.includes("t.group === 'annotation'") && ctl.includes("el(ctx, 'draw-annotation')"));
+  assert.ok(src('src/workspace/template.ts').includes('<h4>标注</h4>'));
+  assert.ok(src('README.md').includes('| 标注 |'));
+});
+
+test('激活状态只由外部点击取消：hover 编辑控件不取消，底部控件按激活态显隐', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  const ctl = src('src/workspace/controls.ts');
+  const tpl = src('src/workspace/template.ts');
+  assert.ok(layer.includes('this.selectedId = drawing.id;') && layer.includes('画完保持激活'),
+    'addDrawing 画完自动激活新线');
+  assert.ok(layer.includes("doc.addEventListener('pointerdown'") && layer.includes('ui.contains(target)')
+    && layer.includes('composedPath().includes(this.root)'),
+    '只有点击且既不在画线浮层、也不在编辑控件上才取消激活（路径快照）');
+  assert.ok(!layer.includes("'pointerleave'"), '鼠标移出图表 / hover 到面板按钮不得取消激活');
+  assert.ok(ctl.includes('dock.hidden = !sel') && tpl.includes('.draw-dock[hidden]')
+    && tpl.includes('id="draw-dock"'), '底部编辑控件仅在有激活画线时展示');
+  assert.ok(layer.includes('if (!next) { this.selectedId = null;'), '完成画线（编辑态关闭）清空选中');
+  assert.ok(src('README.md').includes('画完自动激活'));
+});
+
+test('文本编辑入口与美化：二次点击 / Enter / 按钮均可编辑，标签带底板与描边', () => {
+  const layer = src('src/elements/drawing-layer.ts');
+  const chart = src('src/elements/stock-chart.ts');
+  const ctl = src('src/workspace/controls.ts');
+  assert.ok(layer.includes('editSelectedText()') && layer.includes('lastTextTap'),
+    '按文本 id 判定二次点击，不依赖会被 SVG 重建打断的浏览器 dblclick');
+  assert.ok(layer.includes("e.key === 'Enter' && !this.tool") && layer.includes('this.editSelectedText()'),
+    'Enter 快捷键进入编辑');
+  assert.ok(chart.includes('editSelectedText() { this.drawingLayer?.editSelectedText(); }'));
+  assert.ok(ctl.includes("bind('draw-text-edit'") && ctl.includes("sel.tool !== 'text'"),
+    '浮动条编辑按钮仅对选中文本可用');
+  assert.ok(src('src/workspace/template.ts').includes('id="draw-text-edit"'));
+  // 美化：常驻圆角底板、文字描边、输入框占位提示与聚焦光环
+  assert.ok(layer.includes('class="draw-label-bg"') && layer.includes('stroke-opacity="0.38"'));
+  assert.ok(layer.includes('measureCtx') && layer.includes('value.length * 0.3'),
+    '按实际字形 + CSS 字距测量宽度，避免长文本两端留白不一致');
+  assert.ok(layer.includes('this.labelWidth(label) + 20') && layer.includes('x="${(t.x + 10)'),
+    '底板左右各 10px 内边距，文字右移避让操作点');
+  assert.ok(layer.includes("d.tool === 'text' ? p.x - 10 : p.x")
+    && layer.includes("d.tool === 'text' ? p.y - 5 : p.y"),
+    '文本操作点移到底板左侧外并与底板垂直中心对齐，不遮挡文字');
+  assert.ok(layer.includes('paint-order:stroke') && layer.includes('letter-spacing:.3px'));
+  assert.ok(layer.includes("placeholder = '输入文字，回车确认'") && layer.includes('fitTextInput()')
+    && layer.includes('setSelectionRange(initial.length, initial.length)')
+    && layer.includes('this.textDraft?.id === d.id'),
+    '就地编辑：宽度自适应、光标落末尾不全选、隐藏原标签避免重影');
+  assert.ok(layer.includes('color-mix(in srgb,var(--sw-bg') && !layer.includes('.draw-text-input:focus'),
+    '轻量胶囊输入框，与标签视觉连续');
+  assert.ok(layer.includes('e.stopPropagation()') && layer.includes('e.target === this.textInput'),
+    '输入框内按键不冒泡到全局快捷键，退格不会误删画线、Enter 不会重复打开编辑');
+  assert.ok(layer.includes('this.textDraft && e.target !== this.textInput'), '点击输入框之外即提交');
+  assert.ok(layer.includes('e.stopPropagation()') && layer.includes('e.target === this.textInput'),
+    '输入框内按键不冒泡到全局快捷键，退格不会误删画线、Enter 不会重复打开编辑');
+  assert.ok(layer.includes('this.textDraft && e.target !== this.textInput'), '点击输入框之外即提交');
+  assert.ok(src('README.md').includes('编辑文字'));
+});
+
+test('统一裁剪与越界句柄：线层裁剪到绘图区，句柄层不裁剪且边界外仍可编辑', () => {
+  const algo = src('src/algorithms/drawing.ts');
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(algo.includes('arc?: { c: DrawPoint; r: number }') && algo.includes('arc = { c: p0, r }'));
+  assert.ok(!algo.includes('const N = 36') && !algo.includes('Math.max(0, maxR)'),
+    '圆为原生曲线且半径不钳制（允许超界，超出部分由裁剪隐藏）');
+  assert.ok(layer.includes('clipId') && layer.includes('<clipPath id="${this.clipId}">')
+    && layer.includes('<g clip-path="url(#${this.clipId})">'),
+    '所有线层（圆 / 矩形 / 文本 / 光晕 / 命中区）统一裁剪到绘图区');
+  assert.ok(layer.includes('handleParts') && layer.includes("${handleParts.join('')}"),
+    '句柄层放在裁剪组之外，锚点越界后仍可见');
+  assert.ok(layer.includes('!inRect && !hasId') && layer.includes('overflow:visible'),
+    '绘图区外点击已有句柄仍可拖动编辑，浮层不裁掉句柄');
+  assert.ok(layer.includes('circle class="draw-arc"') && layer.includes('circle class="hit"'),
+    '渲染层用原生 <circle> 曲线与独立命中环');
+  assert.ok(src('README.md').includes('统一裁剪'));
 });

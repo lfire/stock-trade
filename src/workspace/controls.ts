@@ -175,7 +175,15 @@ export function syncControls(ctx: WorkspaceContext): void {
   // 分时画线：仅当日单日、覆盖视图关闭时可用；模式 / 天数 / 覆盖变化自动收起面板并退出工具
   const drawOk = !cover && (config.mode === 'candle' || (intraday && config.intradayDays === 1));
   renderDrawTools(ctx, config.mode);
-  if (!drawOk) setDrawUi(ctx, false);
+  if (!drawOk) {
+    // 视图临时不可用（多日分时 / 覆盖视图）时自动收起；记住是「被动关闭」，切回来再恢复
+    const ui = el(ctx, 'draw-ui');
+    if (ui && !ui.hidden) drawAutoClosed.set(ctx.root, true);
+    setDrawUi(ctx, false);
+  } else if (drawAutoClosed.get(ctx.root)) {
+    drawAutoClosed.set(ctx.root, false);
+    setDrawUi(ctx, true);
+  }
   syncDrawButton(ctx);
 
   syncHistoricalIntraday(ctx);
@@ -630,6 +638,8 @@ function syncDrawButton(ctx: WorkspaceContext): void {
 const drawToolButton = (tool: DrawingTool): string =>
   `<button type="button" data-tool="${tool}" title="${DRAWING_TOOL_MAP[tool].hint}">${DRAWING_TOOL_MAP[tool].label}</button>`;
 const drawToolsMode = new WeakMap<HTMLElement, string>();
+/** 画线面板是否因视图临时不可用而被自动关闭（主动点「完成」不算） */
+const drawAutoClosed = new WeakMap<HTMLElement, boolean>();
 
 function renderDrawTools(ctx: WorkspaceContext, mode: 'candle' | 'intraday'): void {
   if (drawToolsMode.get(ctx.root) === mode) return;
@@ -639,9 +649,10 @@ function renderDrawTools(ctx: WorkspaceContext, mode: 'candle' | 'intraday'): vo
   const smart = el(ctx, 'draw-smart');
   if (trend) trend.innerHTML = tools.filter((t) => t.group === 'trend').map((t) => drawToolButton(t.id)).join('');
   if (smart) smart.innerHTML = tools.filter((t) => t.group === 'smart').map((t) => drawToolButton(t.id)).join('');
-  const other = el(ctx, 'draw-other');
-  if (other) other.innerHTML = tools.filter((t) => t.group === 'other').map((t) => drawToolButton(t.id)).join('');
-  if (other) other.innerHTML = tools.filter((t) => t.group === 'other').map((t) => drawToolButton(t.id)).join('');
+  const geometry = el(ctx, 'draw-geometry');
+  if (geometry) geometry.innerHTML = tools.filter((t) => t.group === 'geometry').map((t) => drawToolButton(t.id)).join('');
+  const annotation = el(ctx, 'draw-annotation');
+  if (annotation) annotation.innerHTML = tools.filter((t) => t.group === 'annotation').map((t) => drawToolButton(t.id)).join('');
 }
 
 /** 画线面板开关：同时切换编辑态（关闭后已画好的线只读）与工具栏按钮态 */
@@ -676,6 +687,7 @@ interface DrawChartApi {
   toggleDrawContinuous?(value?: boolean): void;
   setDrawingEditable?(on: boolean): void;
   updateSelectedDrawing?(patch: DrawingPatch): void;
+  editSelectedText?(): void;
 }
 
 /** 分时画线：面板工具、竖排快捷栏、底部浮动条与状态同步（数据只在内存） */
@@ -712,6 +724,7 @@ function bindDrawingTools(ctx: WorkspaceContext, signal: AbortSignal): void {
   bind('draw-hidden', () => chart.toggleDrawings?.());
   bind('draw-undo', () => chart.undoDrawing?.());
   bind('draw-redo', () => chart.redoDrawing?.());
+  bind('draw-text-edit', () => chart.editSelectedText?.());
   bind('draw-del', () => chart.deleteDrawing?.());
   bind('draw-lock', () => chart.toggleDrawLock?.());
   bind('draw-help', () => {
@@ -778,6 +791,11 @@ function bindDrawingTools(ctx: WorkspaceContext, signal: AbortSignal): void {
       const b = el<HTMLButtonElement>(ctx, id);
       if (b) b.disabled = !ok;
     }
+    const editBtn = el<HTMLButtonElement>(ctx, 'draw-text-edit');
+    if (editBtn) editBtn.disabled = !sel || sel.tool !== 'text' || !!sel.locked;
+    // 底部编辑控件只在有激活中的画线时展示
+    const dock = el(ctx, 'draw-dock');
+    if (dock) dock.hidden = !sel;
   };
   ctx.chart.addEventListener(CHART_EVENTS.DRAWING_CHANGE, sync, { signal });
   ctx.chart.addEventListener(CHART_EVENTS.DRAWING_TOOL_CHANGE, sync, { signal });

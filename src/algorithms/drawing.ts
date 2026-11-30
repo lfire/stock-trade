@@ -32,12 +32,16 @@ export interface DrawGeometry {
   labels: DrawLabel[];
   /** 锚点手柄位置（编辑态） */
   handles: DrawPoint[];
+  /** 编辑辅助线（如圆的半径虚线）：仅选中 / 预览态显示，不参与命中与光晕 */
+  guides?: DrawSegment[];
+  /** 原生圆弧（圆形工具）：渲染层画 <circle> 曲线，避免折线近似 */
+  arc?: { c: DrawPoint; r: number };
 }
 
 export interface DrawingToolMeta {
   id: DrawingTool;
   label: string;
-  group: 'trend' | 'smart' | 'other';
+  group: 'trend' | 'smart' | 'geometry' | 'annotation';
   /** 完成一条线需要的点击次数 */
   points: number;
   supportedModes: readonly ChartMode[];
@@ -58,9 +62,11 @@ export const DRAWING_TOOLS: readonly DrawingToolMeta[] = Object.freeze([
   { id: 'fib', label: '黄金分割', group: 'smart', points: 2, supportedModes: BOTH, hint: '两点定波段，画 7 条比例线' },
   // 智能撑压只在 K 线：点击后自动识别近期压力位 / 支撑位，生成可拖动的水平线
   { id: 'support', label: '智能撑压', group: 'smart', points: 1, supportedModes: ['candle'], hint: '自动识别近期压力位 / 支撑位，生成可拖动水平线' },
-  // 其他：两点定外接框的几何图形，分时 / K 线共用
-  { id: 'rect', label: '矩形', group: 'other', points: 2, supportedModes: BOTH, hint: '两点定外接矩形' },
-  { id: 'circle', label: '圆形', group: 'other', points: 2, supportedModes: BOTH, hint: '两点定外接框画圆 / 椭圆' },
+  // 几何：矩形 / 圆形，分时 / K 线共用
+  { id: 'rect', label: '矩形', group: 'geometry', points: 2, supportedModes: BOTH, hint: '两点定外接矩形' },
+  { id: 'circle', label: '圆形', group: 'geometry', points: 2, supportedModes: BOTH, hint: '第一点定圆心，第二点定半径（圆周），生成正圆' },
+  // 标注：点击后内联输入文字，生成一个可拖动 / 改色 / 双击编辑的文本锚点
+  { id: 'text', label: '文本', group: 'annotation', points: 1, supportedModes: BOTH, hint: '点击位置输入文字，可拖动 / 改色 / 双击编辑' },
 ]);
 
 export const DRAWING_TOOL_MAP: Readonly<Record<DrawingTool, DrawingToolMeta>> = Object.freeze(
@@ -180,7 +186,9 @@ export function drawingGeometry(
   }
 
   const segs: DrawSegment[] = [];
+  const guides: DrawSegment[] = [];
   const labels: DrawLabel[] = [];
+  let arc: { c: DrawPoint; r: number } | undefined;
   const push = (s: DrawSegment | null): void => { if (s) segs.push(s); };
 
   switch (tool) {
@@ -216,6 +224,10 @@ export function drawingGeometry(
       }
       break;
     }
+    case 'text': {
+      // 文本没有线段：由浮层按锚点位置渲染 <text>，几何层只提供手柄位置
+      break;
+    }
     case 'rect': {
       const x1 = Math.min(p0.x, pts[1].x), x2 = Math.max(p0.x, pts[1].x);
       const y1 = Math.min(p0.y, pts[1].y), y2 = Math.max(p0.y, pts[1].y);
@@ -224,16 +236,12 @@ export function drawingGeometry(
       break;
     }
     case 'circle': {
-      // 用折线近似闭合椭圆：复用线段渲染，线型 / 光晕 / 命中区 / 手柄全部自动生效
-      const cx = (p0.x + pts[1].x) / 2, cy = (p0.y + pts[1].y) / 2;
-      const rx = Math.abs(pts[1].x - p0.x) / 2, ry = Math.abs(pts[1].y - p0.y) / 2;
-      if (rx < EPS || ry < EPS) break;
-      const N = 36;
-      const ring: DrawPoint[] = Array.from({ length: N }, (_, i) => ({
-        x: cx + rx * Math.cos((2 * Math.PI * i) / N),
-        y: cy + ry * Math.sin((2 * Math.PI * i) / N),
-      }));
-      for (let i = 0; i < N; i += 1) segs.push({ a: ring[i], b: ring[(i + 1) % N] });
+      // 第一点定圆心、第二点定半径：原生 <circle> 平滑曲线（不再用折线近似）。
+      // 半径按两点像素距离，不做钳制——超出绘图区的部分由浮层统一 clipPath 裁剪隐藏。
+      const r = Math.hypot(pts[1].x - p0.x, pts[1].y - p0.y);
+      if (r < EPS) break;
+      arc = { c: p0, r };
+      guides.push({ a: p0, b: pts[1], kind: 'dashed' });
       break;
     }
     case 'support': {
@@ -261,7 +269,10 @@ export function drawingGeometry(
       break;
     }
   }
-  return { segments: segs, labels, handles: [...pts] };
+  return {
+    segments: segs, labels, handles: [...pts],
+    ...(guides.length ? { guides } : {}), ...(arc ? { arc } : {}),
+  };
 }
 
 /** 吸附候选：返回与 value 距离在 tol 内、最近的一个；无候选返回原值 */

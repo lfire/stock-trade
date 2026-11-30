@@ -97,13 +97,17 @@ export class WebGL2Renderer {
   }
 
   resize(width: number, height: number, dpr: number = window.devicePixelRatio || 1) {
-    this.width = Math.max(1, width);
-    this.height = Math.max(1, height);
+    const w = Math.max(1, width), h = Math.max(1, height);
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    // 设置 canvas.width/height 会清空 WebGL 缓冲；尺寸未变时不要无谓清空（宽度拖动时减少闪动）
+    if (this.canvas.width === pw && this.canvas.height === ph && this.dpr === dpr) return;
+    this.width = w;
+    this.height = h;
     this.dpr = dpr;
-    this.canvas.width = Math.round(this.width * dpr);
-    this.canvas.height = Math.round(this.height * dpr);
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
+    this.canvas.width = pw;
+    this.canvas.height = ph;
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
   }
 
   /** @param {{rect:{x:number,y:number,w:number,h:number}, vertices:number[]}[]} panes */

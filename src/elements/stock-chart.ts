@@ -76,6 +76,7 @@ export class StockChart extends BaseElement {
   declare overlay: HTMLDivElement | null;
   declare hoverTop: HTMLDivElement | null;
   declare ro: ResizeObserver | null;
+  declare resizeFrame: number;
   declare _abort: AbortController | null;
   declare _sideMo: MutationObserver | null;
   declare _defaultMA: DefaultMAItem[];
@@ -111,6 +112,7 @@ export class StockChart extends BaseElement {
     this.overlay = null;
     this.hoverTop = null;
     this.ro = null;
+    this.resizeFrame = 0;
     this._abort = null;          // 每次连接一组 AbortController，断开时统一撤销所有监听
     this._sideMo = null;         // 侧栏底部条 hidden 变化时重算 4 条行均分
     this._defaultMA = [];        // maConfig 中由组件默认分配颜色的项（主题切换后需刷新）
@@ -238,7 +240,7 @@ export class StockChart extends BaseElement {
       })));
     }
     this.querySelectorAll(PANE_SELECTOR).forEach((p: Element) => (p as PaneElementLike).connect?.(this.ctx));
-    this.ro = new ResizeObserver(() => this.layout());
+    this.ro = new ResizeObserver(() => this.scheduleLayout());
     this.ro.observe(this);
     this.bindEvents();
     this.layout();
@@ -269,9 +271,19 @@ export class StockChart extends BaseElement {
     }
   }
 
+  /** ResizeObserver 可能一帧内触发多次：合并到同一帧，只做一次布局 + 一次补绘 */
+  private scheduleLayout(): void {
+    if (this.resizeFrame) return;
+    this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = 0;
+      this.layout();
+    });
+  }
+
   disconnectedCallback() {
     this.ro?.disconnect();
     this.ro = null;
+    if (this.resizeFrame) { cancelAnimationFrame(this.resizeFrame); this.resizeFrame = 0; }
     this._sideMo?.disconnect();
     this._sideMo = null;
     this._abort?.abort();       // 一次撤销宿主/canvas/window 上的全部监听
@@ -309,7 +321,11 @@ export class StockChart extends BaseElement {
   }
 
   showError(msg: string) {
-    if (this.overlay) this.overlay.innerHTML = `<div style="padding:12px;color:var(--sw-up,currentColor);font:13px system-ui">${msg}</div>`;
+    if (this.overlay) {
+      this.overlay.innerHTML = `<div style="padding:12px;color:var(--sw-up,currentColor);font:13px system-ui">${msg}</div>`;
+      // 内容签名与直接写入同步：否则后续 renderOverlay 命中缓存会跳过，错误提示残留
+      this.ctx?.invalidateOverlay();
+    }
     emitEvent(this, CHART_EVENTS.CHART_ERROR, { message: msg });
   }
 
@@ -699,12 +715,19 @@ export class StockChart extends BaseElement {
     }
   }
 
+  /** 副图信息栏结构签名：结构不变时只更新位置，不重建 DOM（避免宽度拖动时内容清空再生成） */
+  private paneBarsStructure = '';
+
   renderPaneBars() {
     if (!this.ctx?.dataset || !this.paneBars) return;
     const layout = this.getSubplotLayout();
-    this.paneBars.innerHTML = layout.map((b: SubplotLayout, i: number) => {
-      const locked = i === 0;   // 第一个副图恒为成交量，不提供修改
-      return `<div class="pane-bar" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">
+    const structure = `${this.ctx.mode}|${layout.map((b: SubplotLayout) => `${b.index}:${b.indicator}`).join('|')}`;
+    // 组件重连会换新容器（内容为空），仅比结构会漏重建
+    if (structure !== this.paneBarsStructure || this.paneBars.children.length !== layout.length) {
+      this.paneBarsStructure = structure;
+      this.paneBars.innerHTML = layout.map((b: SubplotLayout, i: number) => {
+        const locked = i === 0;   // 第一个副图恒为成交量，不提供修改
+        return `<div class="pane-bar">
         <select data-pane="${b.index}"${locked ? ' disabled title="第一个副图固定为成交量，不可修改"' : ''}>
           ${subplotIndicatorIds().map((n) => {
             // 当前模式不可用的扩展指标（如成交对比仅分时）：选项置灰并标注；已选中的保留可见
@@ -715,8 +738,19 @@ export class StockChart extends BaseElement {
           }).join('')}
         </select>
         <span class="vals" data-vals="${b.index}"></span>
-      </div>`;
-    }).join('');
+        </div>`;
+      }).join('');
+    }
+    // 位置单独更新：宽度 / 高度变化不销毁 select 等交互 DOM
+    const bars = this.paneBars.querySelectorAll<HTMLElement>('.pane-bar');
+    layout.forEach((b: SubplotLayout, i: number) => {
+      const el = bars[i];
+      if (!el) return;
+      el.style.left = `${b.x}px`;
+      el.style.top = `${b.y}px`;
+      el.style.width = `${b.w}px`;
+      el.style.height = `${b.h}px`;
+    });
     this.updatePaneValues();
   }
 
@@ -826,6 +860,8 @@ export class StockChart extends BaseElement {
   toggleDrawContinuous(value?: boolean) { this.drawingLayer?.toggleContinuous(value); }
   /** 画线面板开关：关闭后已画好的线只读，不能选中 / 编辑 */
   setDrawingEditable(on: boolean) { this.drawingLayer?.setEditable(on); }
+  /** 编辑当前选中的文本标注（等价于双击文本 / Enter） */
+  editSelectedText() { this.drawingLayer?.editSelectedText(); }
   /** 改当前编辑中画线的颜色 / 线型 / 线宽 / 锁定（进入撤销栈） */
   updateSelectedDrawing(patch: DrawingPatch) { this.drawingLayer?.updateSelected(patch); }
   /**

@@ -14,6 +14,7 @@ export const CHART_EVENTS = Object.freeze({
   DEPTH_UNIT_REQUEST: 'depth-unit-request',   // 子组件请求改单位，由根容器统一派发 CHANGE
   CROSSHAIR_CHANGE: 'crosshair-change',
   VIEWPORT_CHANGE: 'viewport-change',
+  FRAME_RENDERED: 'frame-rendered',   // 一帧画布渲染完成（priceScale / 布局已稳定）
   LAYOUT_CHANGE: 'layout-change',
   PERIOD_CHANGE: 'period-change',
   CHIP_MODE_CHANGE: 'chip-mode-change',

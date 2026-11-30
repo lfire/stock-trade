@@ -293,6 +293,70 @@ test('集合竞价 hover 弹层位于最顶层：独立容器 z-index 12，不�
   assert.ok(ctx.includes('function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string'));
   assert.ok(ctx.includes("return popup.join('')") && ctx.includes("return '';"), '弹层 HTML 由 segmentOverlay 返回');
   assert.equal((ctx.match(/popups\.push\(segmentOverlay\(/g) || []).length, 2, '开盘 + 尾盘竞价两段都要分流');
-  assert.ok(ctx.includes('const top = this.host.hoverTop;') && ctx.includes("top.innerHTML = popups.join('')"));
+  assert.ok(ctx.includes('const top = this.host.hoverTop;') && ctx.includes('top.innerHTML = popup')
+    && ctx.includes('popupHTML'), '竞价弹层写入顶层容器且按内容签名避免重复重建');
   assert.ok(ctx.includes('popup.push(`<div style="position:absolute;left:${bx}px'), '弹层不再写进 overlay 的 parts');
+});
+
+test('宽度拖动不闪动：resize 尺寸去重，layout 在同一任务内同步补绘', () => {
+  const renderer = src('src/gl/renderer.ts');
+  const core = src('src/core/chart-context.ts');
+  assert.ok(renderer.includes('if (this.canvas.width === pw && this.canvas.height === ph && this.dpr === dpr) return;'),
+    '尺寸未变时不要清空 WebGL 缓冲');
+  assert.ok(core.includes('this.renderNow();') && core.includes('renderNow(): void'),
+    'resize 后须在同一 JS 任务内重绘，避免合成一帧空画布露出底层背景');
+  assert.ok(core.includes('cancelAnimationFrame(this.frame)') && core.includes('this.dirty = false'),
+    '撤销已排队的 rAF，避免重复绘制');
+  assert.ok(!src('index.html').includes('addEventListener("resize"'), '页面壳不应因 resize 反复切换主题');
+});
+
+test('窗口尺寸变化不反复重建：resize 合并到帧、DOM 结构缓存、每帧内容完整', () => {
+  const sc = src('src/elements/stock-chart.ts');
+  const core = src('src/core/chart-context.ts');
+  const layer = src('src/elements/drawing-layer.ts');
+  assert.ok(sc.includes('new ResizeObserver(() => this.scheduleLayout())')
+    && sc.includes('private scheduleLayout()') && sc.includes('cancelAnimationFrame(this.resizeFrame)'),
+    'ResizeObserver 合并到同一帧，最多一次布局 + 一次补绘');
+  assert.ok(sc.includes('paneBarsStructure') && sc.includes('el.style.left ='),
+    '副图信息栏结构不变时只更新位置，不销毁 select 等 DOM');
+  assert.ok(core.includes('overlayHTML') && core.includes('popupHTML'),
+    'overlay / 竞价弹层按内容签名写入，避免全量替换');
+  assert.ok(core.includes('const changed = !this.size') && core.includes('if (changed) this.renderNow()'),
+    '尺寸未变时跳过同步补绘');
+  assert.ok(sc.includes('invalidateOverlay()') && core.includes('invalidateOverlay()'),
+    'showError 经受控方法使 overlay 内容签名失效，错误提示不会残留');
+  assert.ok(sc.includes('this.paneBars.children.length !== layout.length'),
+    '组件重连换容器后副图信息栏仍能重建');
+  assert.ok(layer.includes('svgHTML') && layer.includes("this.svgHTML = ''"),
+    '画线 SVG 按内容签名写入，提前清空时同步签名');
+});
+
+test('标题栏按决策链分组：模式 → 时间范围/叠加 → 分析 → 布局 → 外观', () => {
+  const tpl = src('src/workspace/template.ts');
+  const ids = [...tpl.matchAll(/\{ id: '([a-z-]+)', text:/g)].map((m) => m[1]);
+  const chain = ['toolbar', 'intraday-tools', 'candle-tools', 'hist-intraday-tools',
+    'candle-tools-tail', 'drawing-tools', 'big-order-tools', 'toolbar-tail'];
+  const pos = chain.map((id) => ids.indexOf(id));
+  assert.ok(pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])),
+    '模板切片按决策链顺序拼接，模式专属组连续、分析工具在其后');
+  for (const g of ['mode', 'intraday', 'candle', 'analysis', 'layout', 'appearance']) {
+    assert.ok(tpl.includes(`data-group="${g}"`), `缺少分组标记 ${g}`);
+  }
+  assert.ok(tpl.includes('标题栏编排依据'), '编排依据须写在模板注释里');
+  assert.ok(!/\{ id: 'big-order-tools', text: `\s*<span class="sep"/.test(tpl),
+    '大单透视与画线同属分析组，组前不再插分隔线');
+  assert.ok(src('README.md').includes('### 标题栏编排依据'));
+});
+
+test('覆盖视图切换视角：共用信息条随视角更新，离开大单透视统一释放资源', () => {
+  const d = src('src/workspace/detail.ts');
+  const dispose = "if (set !== 'bigorder') disposeBigOrder(ctx);";
+  const intraday = "if (set === 'intraday') renderHistoricalIntraday(ctx);";
+  assert.ok(d.includes(dispose) && d.indexOf(dispose) < d.indexOf(intraday),
+    '释放大单透视 RO / 监听须在分支外，切到历史分时时同样执行');
+  assert.ok(d.includes("count.textContent = `历史分时 · ${date ?? '未选择交易日'}"),
+    '历史分时必须改写各视角共用的 cover-count，否则停留在上一个工具的内容');
+  assert.ok(d.includes('全景盘口 · ${p.time}') && d.includes('${detailLabel(ctx)} · 共 ${total} 条')
+    && src('src/workspace/big-order.ts').includes('大单透视 · ${day.date}'),
+    '逐笔 / 全景 / 大单三个视角各有自己的信息条内容');
 });
