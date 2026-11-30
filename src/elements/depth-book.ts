@@ -45,7 +45,19 @@ export class DepthBook extends BaseElement {
 
   render() {
     const s = this.snap;
-    if (!s) { this.shadowRoot!.innerHTML = ''; return; }
+    if (!s) {
+      // 缺 Level-2 盘口快照：保留侧栏结构并给出原因，不留空白区域
+      this.shadowRoot!.innerHTML = `
+        <style>
+          :host{display:block;background:var(--sw-bg,transparent);font:11px/1.35 system-ui,-apple-system,sans-serif;color:var(--sw-text)}
+          .db-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
+                     height:100%;min-height:88px;padding:12px;box-sizing:border-box;text-align:center;color:var(--sw-muted,#6B7280)}
+          .db-empty b{color:var(--sw-text,#1F2329);font-weight:500}
+          .db-empty small{font-size:10px;line-height:1.5}
+        </style>
+        <div class="db-empty"><b>十档盘口需 Level-2 行情</b><small>当前数据源未提供 L2 盘口快照</small></div>`;
+      return;
+    }
     this.classList.toggle('five', this.levels === 5);
     this.classList.toggle('compact', this.compact);
     const rows: string[] = [];

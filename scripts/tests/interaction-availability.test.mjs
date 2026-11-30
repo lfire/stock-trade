@@ -62,8 +62,10 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
   assert.ok(det.includes('export function isCoverOpen') && det.includes('const open = isCoverOpen(ctx);')
     && det.includes("return cfg.tapePlacement === 'detail';"),
     '覆盖视图开合须与模式无关且与工具栏判断同源');
-  assert.ok(det.includes('function syncCoverTabs') && det.includes("b.title = empty ? '暂无数据' : ''"),
-    '覆盖视图 tab：模块未启用隐藏、无数据置灰');
+  assert.ok(det.includes('function syncCoverTabs') && det.includes('b.disabled = empty')
+    && det.includes('b.title = empty') && det.includes('需 Level-2 逐笔委托数据')
+    && det.includes('需 Level-2 十档全景数据'),
+    '覆盖视图 tab：模块未启用隐藏、L2 缺数据置灰并说明原因');
   assert.ok(det.includes('historicalDates(ctx).at(-1)'), '未选日期进入历史分时须默认最近一日');
   assert.ok(det.includes("setAttribute?.('panorama', moduleOn(ctx, 'panorama') ? 'on' : 'off')"));
   assert.ok(src('src/elements/depth-book.ts').includes("this.getAttribute('panorama') === 'off'"));

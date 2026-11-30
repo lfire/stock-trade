@@ -46,7 +46,7 @@ import { assignTradeOrderNos, buildOrderRuns } from '../algorithms/trade-order-r
 import { createDateNav } from './date-nav';
 import { el, moduleOn } from './context-utils';
 import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen, bigOrderViewDate } from './view-state';
-import { notifyNoHistoricalData, clearNotice } from './notice';
+import { notifyNoHistoricalData, clearNotice, showNotice } from './notice';
 import { setHeadOverride } from './head';
 import { historicalDayHead, renderHistQuote, intradayCloseHead, dayHeadAs } from './historical-summary';
 import { renderBigOrder, disposeBigOrder, mountBigOrderEntry } from './big-order';
@@ -346,11 +346,16 @@ function syncCoverTabs(ctx: WorkspaceContext): void {
       b.classList.toggle('on', set === s.detailSet);
       const owner = TAB_MODULE[set];
       b.hidden = !!owner && !moduleOn(ctx, owner);
+      const ds = ctx.data();
       const empty = set === 'intraday' ? historicalDates(ctx).length === 0
-        : set === 'orders' ? !(ctx.data()?.orders?.length)
-          : set === 'trades' || set === 'bigorder' ? !(ctx.data()?.trades?.length) : false;
+        : set === 'orders' ? !(ds?.orders?.length)
+          : set === 'panorama' ? !ds?.depthFull
+            : set === 'trades' || set === 'bigorder' ? !(ds?.trades?.length) : false;
       b.disabled = empty;
-      b.title = empty ? '暂无数据' : '';
+      b.title = empty
+        ? (set === 'orders' ? '需 Level-2 逐笔委托数据'
+          : set === 'panorama' ? '需 Level-2 十档全景数据' : '暂无数据')
+        : '';
     });
 }
 
@@ -1222,9 +1227,19 @@ export function syncDetail(ctx: WorkspaceContext): void {
   // 读不到数据时组件内给一次「无数据」提示，不打开覆盖视图、不切到该 tab。
   const requestedDate = config.historicalIntradayDate;
   const histActive = hasHistoricalSeries(ctx, requestedDate);
+  // Level-2 数据缺失：依赖委托流 / 十档全景的视图不可用，回退到逐笔明细并给轻提示，
+  // 与「历史分时无数据」同一套前置拦截，避免出现「共 0 条」的空界面。
+  const ds = ctx.data();
+  const l2Blocked = config.tapeSet === 'orders' ? !(ds?.orders?.length)
+    : config.tapeSet === 'panorama' ? !ds?.depthFull : false;
   if (requestedDate && !histActive) notifyNoHistoricalData(ctx, requestedDate);
+  else if (l2Blocked) showNotice(ctx, `l2-${config.tapeSet}`,
+    config.tapeSet === 'orders'
+      ? '需 Level-2 逐笔委托数据 · 已返回逐笔明细'
+      : '需 Level-2 十档全景数据 · 已返回逐笔明细');
   else clearNotice(ctx);
-  const effectiveSet = config.tapeSet === 'intraday' && !histActive ? 'trades' : config.tapeSet;
+  const effectiveSet = (config.tapeSet === 'intraday' && !histActive) || l2Blocked
+    ? 'trades' : config.tapeSet;
   if (histActive) {
     applyHistoricalViewState(ctx);
     // 首次打开落在「历史分时」tab；已打开时保留用户当前 tab（不重复强制 set，避免 tab 切换被打回）。

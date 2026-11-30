@@ -263,6 +263,8 @@ const BUY_SELL_TOTAL: SubplotIndicatorDef = {
   axisUnit: 'VOL',
   series: buySellSeries,
   valueText(ctx, index, fmt) {
+    // 委托流属于 Level-2：缺失时曲线留空，并在信息栏说明原因，避免误读为「无成交」
+    if (!(ctx.dataset?.orders?.length)) return '总买总卖（需 L2 委托数据）';
     const s = buySellSeries(ctx);
     const at = s.values[Math.max(0, Math.min(s.values.length - 1, index))];
     const text = (v: number | null | undefined) => (v == null ? '—' : fmt.shortNum(v));
