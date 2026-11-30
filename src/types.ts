@@ -196,7 +196,11 @@ export interface MACDParams { fast: number; slow: number; signal: number; }
 /** height 取自 DOM 属性，运行时为字符串（或空串），不是 number */
 export interface SubplotConfig { index: number; indicator: string; height: string; hidden: boolean; }
 export interface SubplotLayout { x: number; y: number; w: number; h: number; index: number; indicator: string; }
-export interface LayoutHints { auctionWidth: number; chipWidth: number; sideWidth: number; }
+export interface LayoutHints {
+  auctionWidth: number; chipWidth: number; sideWidth: number;
+  /** 左侧主 / 副图列底部预留高度（px，如历史分时播放条）；右侧栏不受影响、仍占满全高 */
+  bottomInset?: number;
+}
 export interface SideRect {
   x: number; y: number; w: number; h: number;
   content: 'depth' | 'chips';

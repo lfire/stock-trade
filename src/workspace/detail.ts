@@ -47,6 +47,10 @@ import { createDateNav } from './date-nav';
 import { el, moduleOn } from './context-utils';
 import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen, bigOrderViewDate } from './view-state';
 import { notifyNoHistoricalData, clearNotice, showNotice } from './notice';
+import { orderBookAt } from '../algorithms/order-book';
+import { createIntradayReplay } from '../algorithms/intraday-replay';
+import { createHistPlayback } from './hist-playback';
+import type { HistPlayback, PlayableChart } from './hist-playback';
 import { setHeadOverride } from './head';
 import { historicalDayHead, renderHistQuote, intradayCloseHead, dayHeadAs } from './historical-summary';
 import { renderBigOrder, disposeBigOrder, mountBigOrderEntry } from './big-order';
@@ -85,6 +89,8 @@ interface TapeApi extends HTMLElement {
   visibleRows(): number;
   readonly viewHeight: number;
   paint(): void;
+  /** 把首个匹配分钟（'HH:MM'）的行滚到视口中央；首行时即滚到顶部 */
+  scrollToTime?(time: string): void;
 }
 
 /** <depth-book> 用到的公开方法 */
@@ -111,6 +117,9 @@ interface CoverTape { head: HTMLElement; tape: TapeApi; }
 /** 覆盖视图内独立 <stock-chart> 实例的窄接口（setDataset 由组件提供，其余由 HTMLElement 继承） */
 interface IntradayMini extends HTMLElement {
   getSubplotConfig?(): Array<{ indicator: string; hidden: boolean }>;
+  /** 与分时主图同一套右侧栏机制：明细卡片挂入 tradeHost、一级展开 */
+  attachDetailCard?(card: HTMLElement): void;
+  setSideExpanded?(on: boolean): void;
   setTheme(theme: string | Record<string, string> | null): void;
   getTheme?(): { theme: string; palette: Record<string, string> } | null;
   setDataset(dataset: {
@@ -154,6 +163,7 @@ interface State {
   allOrders: OrderRecord[];
   orderMix: string;
   histDateNav: DateNav | null;        // 历史分时工具栏的共享日期控件
+  histPlayback: HistPlayback | null;  // 历史分时播放控制条（切离视图时销毁）
   /**
    * 历史分时副图的当前组合（个数与种类）：切换交易日重建迷你图时沿用，不回到默认。
    * base 记录生成时主图配置的副图数量 / 指标，主图配置改变后以新配置为准；关闭覆盖视图时清空。
@@ -219,6 +229,7 @@ function createState(): State {
     histRows: [],
     histFrom: 0,
     histDateNav: null,
+    histPlayback: null,
     histSubplots: null,
     renderedTradeView: null,
     histViewKey: null,
@@ -284,6 +295,8 @@ function disposeIntradayMini(ctx: WorkspaceContext): void {
     ctx.root.ownerDocument.defaultView?.cancelAnimationFrame?.(s.histRaf);
     s.histRaf = null;
   }
+  s.histPlayback?.destroy();
+  s.histPlayback = null;
   const mini = s.intradayMini;
   s.intradayMini = null;
   s.renderedIntradayDate = null;
@@ -723,7 +736,12 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   tapeBtn.addEventListener('click', () => ctx.patchConfig({
     historicalTapeExpanded: !ctx.config().historicalTapeExpanded,
   }), { signal: s.coverAbort?.signal });
-  actions.append(auctionBtn, tapeBtn);
+  const playBtn = doc.createElement('button');
+  playBtn.type = 'button';
+  playBtn.id = 'hist-play-btn';
+  playBtn.textContent = '播放';
+  playBtn.title = '按时间回放该交易日分时';
+  actions.append(auctionBtn, tapeBtn, playBtn);
   if (moduleOn(ctx, 'big-order')) {
     const boBtn = doc.createElement('button');
     boBtn.type = 'button';
@@ -779,12 +797,44 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
     pane.setAttribute('height', '12');
     mini.appendChild(pane);
   }
-  // 逐笔明细侧栏：用 trade-tape 占据 [slot=side]，不挂 depth-book → 不显示十档盘口
+  // 右侧栏与分时主图完全同构：<depth-book> 作 slot=side，逐笔放进同款 .card.tape-in-side
+  // 卡片经 attachDetailCard 挂入 mini 的 tradeHost；由 mini 自身 syncSideBars() 按主图同一算法
+  // 把余数均分给 4 条标题 / 表头行（--sw-bar-h），保证底部明细恰为整数行、不露半行。
+  // 盘口隐藏全景入口，避免历史视图里跳到不存在的全景盘口。
+  const depthBox = doc.createElement('depth-book') as unknown as HTMLElement & {
+    setData: (snapshots: unknown[] | null) => void;
+    setUnit: (unit: string) => void;
+  };
+  depthBox.setAttribute('slot', 'side');
+  depthBox.setAttribute('levels', '5');
+  depthBox.setAttribute('panorama', 'off');
+  mini.appendChild(depthBox);
+  const tapeCard = doc.createElement('div');
+  tapeCard.className = 'card tape-in-side hist-tape-card';
+  const tapeTitle = doc.createElement('h2');
+  tapeTitle.textContent = '交易明细';
+  const tapeHint = doc.createElement('span');
+  tapeHint.className = 'tape-hint';
+  tapeHint.textContent = '点击展开';
+  tapeTitle.appendChild(tapeHint);
   const tape = doc.createElement('trade-tape') as unknown as HistTape;
-  tape.setAttribute('slot', 'side');
   tape.setAttribute('order', 'desc');
   tape.setAttribute('follow-crosshair', '');
-  mini.appendChild(tape);
+  tapeCard.append(tapeTitle, tape);
+  // 与主图一致：点击明细卡片切换一级展开（盘口收为卖1 / 买1，明细占满剩余高度）
+  let sideOpen = false;
+  tapeCard.addEventListener('click', () => {
+    sideOpen = !sideOpen;
+    mini.setSideExpanded?.(sideOpen);
+    tapeCard.classList.toggle('side-open', sideOpen);
+    tapeHint.textContent = sideOpen ? '点击收起' : '点击展开';
+  }, { signal: s.coverAbort?.signal });
+  // 盘口组件的「量 / 额」切换只发 request、由宿主回写；mini 的事件被 isolate 隔离，
+  // 因此在这里直接回传给历史分时的盘口组件（不冒泡到主图）。
+  mini.addEventListener(CHART_EVENTS.DEPTH_UNIT_REQUEST, (e: Event) => {
+    const u = (e as CustomEvent<{ unit?: string }>).detail?.unit;
+    depthBox.setUnit(u === 'amount' ? 'amount' : 'volume');
+  }, { signal: s.coverAbort?.signal });
   body.appendChild(mini);
   // 多栏逐笔面板：与侧栏共享同一份该日逐笔，展开后全宽覆盖内容区
   const panel = doc.createElement('div');
@@ -816,6 +866,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   panel.append(view, foot);
   body.appendChild(panel);
   host.appendChild(body);
+  mini.attachDetailCard?.(tapeCard);   // mini 已连接、tradeHost 已创建后再挂入
   s.intradayMini = mini;
   s.renderedIntradayDate = date;
 
@@ -831,14 +882,69 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const dates = historicalDates(ctx);
   const di = dates.indexOf(date ?? '');
   const prevSeries = di > 0 ? historicalMap(ctx)?.[dates[di - 1]] : undefined;
+  const histOrders = deriveHistoricalOrderFlow(series, base?.bars ?? [], base?.manifest ?? ({} as Manifest));
   mini.setDataset({
     manifest: dayView.manifest, bars: dayView.dayBars, intraday: series.points,
     prevIntraday: prevSeries?.points ?? [],
-    // 该日逐笔委托：供「总买总卖」副图回放委托簿（不挂盘口组件，depth 仍为空）
-    auction: dayView.auction, trades, depth: [],
-    orders: deriveHistoricalOrderFlow(series, base?.bars ?? [], base?.manifest ?? ({} as Manifest)),
+    // 该日逐笔委托：供「总买总卖」副图与播放时的五档盘口回放
+    auction: dayView.auction, trades, depth: [], orders: histOrders,
   });
-  tape.setData(trades);
+  // 分钟内回放（每 3 秒一帧）：播放时价格线 / 量柱 / 行情条 / 盘口 / 逐笔都按秒级时刻推进
+  const replay = createIntradayReplay(series.points, trades);
+  // 盘口按时刻回放并按该时刻现价撮合（algorithms/order-book.orderBookAt），播放与 hover 共用并缓存
+  const priceAt = new Map((series?.points ?? []).map((p) => [p.time.slice(0, 5), p.price] as const));
+  const closePrice = series?.points?.[series.points.length - 1]?.price;
+  const depthCache = new Map<string, ReturnType<typeof orderBookAt>>();
+  let shownDepthAt = '';
+  /** time 为 'HH:MM'（hover 整分钟）或 'HH:MM:SS'（播放 3 秒帧） */
+  const setDepthAt = (time: string, lastPrice?: number): void => {
+    if (time === shownDepthAt) return;
+    shownDepthAt = time;
+    let snap = depthCache.get(time);
+    if (!snap) {
+      // 回放 10 档：depth-book 按当前「五档 / 十档」自行截取，切到十档时不出现空行
+      snap = { ...orderBookAt(histOrders, time, lastPrice ?? closePrice, 10), preClose: series?.preClose };
+      depthCache.set(time, snap);
+    }
+    depthBox.setData([snap]);
+  };
+  // 逐笔按时刻截断：trades 已按时间升序，条数不变时不重设（每秒最多 40 帧也不抖）
+  let shownTapeCount = -1;
+  const setTapeUntil = (time: string | null): void => {
+    let n = trades.length;
+    if (time) {
+      n = 0;
+      while (n < trades.length && (trades[n].time || '') <= time) n += 1;
+    }
+    if (n === shownTapeCount) return;
+    shownTapeCount = n;
+    tape.setData(n === trades.length ? trades : trades.slice(0, n));
+  };
+  const syncSideAt = (i: number | null, step?: number): void => {
+    if (i == null) {
+      setTapeUntil(null);
+      setDepthAt('15:00', closePrice);
+      return;
+    }
+    const k = step ?? replay.steps;
+    const time = replay.timeOf(i, k);
+    setTapeUntil(time);
+    // 播放中逐笔倒序、最新一笔在最上：每帧回到最新一笔。否则往回拖进度时，
+    // 十字线联动先按截断前的数据滚动定位，换成截断后的数据后会停在旧位置（如 10:30 时首行仍是 09:35）
+    const newest = trades[shownTapeCount - 1]?.time;
+    if (newest) tape.scrollToTime?.(newest.slice(0, 5));
+    setDepthAt(time, replay.snapshot(i, k)?.price);
+  };
+  syncSideAt(null);   // 初始：收盘盘口 + 全量逐笔
+  // 鼠标划过：盘口随划过的时间点回放该时刻挂单簿；移出回到收盘。
+  // 播放期间光标由播放头独占（hover 不改变 crosshair），盘口由播放帧驱动，这里跳过。
+  mini.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, (e: Event) => {
+    if (s.histPlayback?.isActive()) return;
+    const item = (e as CustomEvent<{ item?: { time?: string } | null }>).detail?.item;
+    const hhmm = item?.time ? item.time.slice(0, 5) : '';
+    const t = hhmm && hhmm <= '15:00' ? hhmm : '15:00';
+    setDepthAt(t, priceAt.get(t) ?? closePrice);
+  }, { signal: s.coverAbort?.signal });
   tape.setViewConfig({
     heads: ['时间', '价格', '成交量', '方向'],
     labelKey: 'side',
@@ -851,9 +957,62 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   s.histFrom = 0;
   s.histGroups = [];
   applyHistoricalViewState(ctx);
+  // 播放控制条：底部独立一条，驱动 mini 的播放头；切离历史分时由 disposeIntradayMini 销毁
+  const playback = createHistPlayback({
+    ctx,
+    signal: s.coverAbort?.signal ?? new AbortController().signal,
+    mini: () => s.intradayMini as unknown as PlayableChart | null,
+    count: () => series?.points?.length ?? 0,
+    steps: replay.steps,
+    timeOf: (i: number, k: number) => replay.timeOf(i, k) || '15:00:00',
+    snapshot: (i: number, k: number) => replay.snapshot(i, k),
+    onFrame: syncSideAt,
+    // 进度条两端对齐分时图时间轴（绘图区左右端），进度与图上竖线同位
+    axis: () => (s.intradayMini as unknown as { getTimeAxisRect?: () => { left: number; width: number } | null } | null)
+      ?.getTimeAxisRect?.() ?? null,
+    // 控制条只占左侧主 / 副图列：图表在左列底部预留高度，右侧盘口 / 明细栏保持全高
+    reserve: (px: number) => (s.intradayMini as unknown as { setBottomInset?: (v: number) => void } | null)
+      ?.setBottomInset?.(px),
+    area: () => (s.intradayMini as unknown as {
+      getBottomInsetRect?: () => { left: number; top: number; width: number; height: number } | null;
+    } | null)?.getBottomInsetRect?.() ?? null,
+    // 播放不涉及竞价：开始时关闭竞价段并禁用竞价按钮，退出播放后恢复原状态
+    onStart: () => {
+      auctionBeforePlay = ctx.config().historicalAuctionEnabled !== false;
+      if (auctionBeforePlay) ctx.patchConfig({ historicalAuctionEnabled: false });
+      auctionBtn.disabled = true;
+      auctionBtn.title = '播放时不涉及集合竞价';
+    },
+    onDestroy: () => restoreAuction(),
+    onExit: () => {
+      playback.stop();
+      playBtn.disabled = false;
+      auctionBtn.disabled = false;
+      auctionBtn.title = '';
+      if (auctionBeforePlay) ctx.patchConfig({ historicalAuctionEnabled: true });
+      auctionBeforePlay = false;
+    },
+  });
+  let auctionBeforePlay = false;
+  // 播放中换交易日 / 关闭视图：销毁发生在同步渲染链路内，下一微任务再恢复竞价，避免重入
+  const restoreAuction = (): void => {
+    if (!auctionBeforePlay) return;
+    auctionBeforePlay = false;
+    queueMicrotask(() => ctx.patchConfig({ historicalAuctionEnabled: true }));
+  };
+  // 竞价开关 / 尺寸变化都会改变主图绘图区：随布局重新对齐进度条
+  mini.addEventListener(CHART_EVENTS.LAYOUT_CHANGE, () => {
+    if (playback.isActive()) playback.align();
+  }, { signal: s.coverAbort?.signal });
+  body.appendChild(playback.el);   // 放进 .hist-body（定位上下文），由 align() 定位到左列底部预留区
+  s.histPlayback = playback;
+  playBtn.addEventListener('click', () => {
+    playback.start();
+    playBtn.disabled = true;
+  }, { signal: s.coverAbort?.signal });
   // 侧栏 tape 自身高度不受 --sw-view-extra 影响，观察它可在布局稳定后自动校准；
   // 配合 fitHistoricalSideTape 的自校正基准，重复触发会收敛到唯一稳定值。
-  const sideTape = mini.querySelector('trade-tape[slot="side"]');
+  const sideTape = mini.querySelector('.hist-tape-card trade-tape');
   const win = ctx.root.ownerDocument.defaultView;
   if (sideTape && win) {
     s.sideRO?.disconnect();
@@ -947,7 +1106,7 @@ function renderHistoricalTapeWindow(ctx: WorkspaceContext): void {
 /** 收起态侧栏：取 mini 的 [slot=side] tape 交给 fitTapeView 校准 */
 function fitHistoricalSideTape(ctx: WorkspaceContext): void {
   const tape = getState(ctx).intradayMini
-    ?.querySelector('trade-tape[slot="side"]') as HistTape | null;
+    ?.querySelector('.hist-tape-card trade-tape') as HistTape | null;
   if (tape) fitTapeView(tape);
 }
 

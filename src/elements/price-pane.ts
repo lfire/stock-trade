@@ -103,11 +103,18 @@ export class PricePane extends PaneElement {
       }
 
       const pricePts: number[][] = [], avgPts: number[][] = [], dayKeys: string[] = [];
-      (visible as IntradayPoint[]).forEach((p, i) => {
-        const x = ctx.xForIndex(ctx.viewport.start + i, r);
+      // 历史分时播放：只绘制到播放头（右侧留白，x 轴仍覆盖全日）；
+      // 纵轴 dev 仍按完整 visible 计算，播放推进时价格轴不跳动。
+      const ph = ctx!.playhead;
+      (visible as IntradayPoint[]).forEach((p0, i) => {
+        const gi = ctx!.viewport.start + i;
+        if (ph != null && gi > ph) return;
+        // 播放头所在分钟用分钟内快照（每 3 秒一帧），价格线末端逐帧推进
+        const p = gi === ph ? (ctx!.pointAt(gi) ?? p0) : p0;
+        const x = ctx!.xForIndex(gi, r);
         pricePts.push([x, y(p.price)]);
         avgPts.push([x, y(p.avgPrice)]);
-        dayKeys.push(p.tradeDate || ctx.dataset!.manifest.tradeDate);
+        dayKeys.push(p.tradeDate || ctx!.dataset!.manifest.tradeDate);
       });
       // 多日：日界处断开折线，避免把「前日收盘 → 次日开盘」画成一根垂直连线
       const drawSegments = (pts: number[][], width: number, color: readonly number[]) => {
@@ -206,7 +213,8 @@ export class PricePane extends PaneElement {
       m.preCloseByDate?.[date] ?? ctx!.intradayBasePrice ?? m.preClose;
     // hover 优先；无 hover 时回落到「单击定住的 K 线」，都没有则由 last 显示最新一根
     const idx = ctx!.crosshair ?? ctx!.pinnedCandle ?? null;
-    const item = idx != null ? ctx!.getSeries()[idx] as Bar & IntradayPoint & { label?: string } : null;
+    // 播放头处取分钟内快照（时间带秒），页头 / 行情条随每 3 秒一帧联动
+    const item = idx != null ? ctx!.pointAt(idx) as unknown as Bar & IntradayPoint & { label?: string } : null;
     const last = ctx!.getSeries()[ctx!.viewport.end - 1] as Bar & IntradayPoint & { label?: string };
     const shown = item || last;
     // 竞价段（集合竞价 / 尾盘竞价）悬停时页头不联动：竞价数据已由竞价气泡展示，页头保持收盘状态

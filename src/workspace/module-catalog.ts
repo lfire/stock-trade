@@ -207,7 +207,8 @@ const BUILTIN_MODULES: WorkspaceModuleDef[] = [
     presets: ['full', 'candle-full'],
     templateKeys: ['toolbar', 'tapeCard'],
     templateSlices: ['historical-intraday-tools'],
-    cssKeys: ['historicalIntraday', 'dateNav'],
+    // 右侧栏复用主图盘口宿主（depthBook 段含 .card / depth-book）与明细卡片（tapeCard）样式
+    cssKeys: ['historicalIntraday', 'dateNav', 'depthBook', 'tapeCard'],
     lifecycle: 'detail',
   },
   {

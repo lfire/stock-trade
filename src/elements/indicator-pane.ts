@@ -53,11 +53,23 @@ export class IndicatorPane extends PaneElement {
       for (const m of ctx.halfHourMarks(r)) line(out, m.x, r.y, m.x, r.y + r.h, 1, gc);
     }
     let res: IndicatorResult, vis: IndicatorPoint[];
+    let liveExt = false;   // 扩展副图提供了当前分钟的实时值（见 SubplotIndicatorDef.livePoint）
 
     if (ext) {
       // 扩展指标：描述符给出与主图序列等长的 series，副图只做视口裁剪与通用绘制
       res = ext.series(ctx) as IndicatorResult;
       vis = res.values.slice(ctx.viewport.start, ctx.viewport.end);
+      // 播放中当前分钟未走完：描述符提供分钟内实时值时用它替换该点，曲线随每 3 秒一帧推进
+      const ph0 = ctx.playhead;
+      if (isIntraday && ext.livePoint && ctx.playheadLive && ctx.playheadPartial && ph0 != null
+        && ph0 >= ctx.viewport.start && ph0 < ctx.viewport.end) {
+        const lp = ext.livePoint(ctx, ph0, ctx.playheadPartial);
+        if (lp) {
+          vis = vis.slice();
+          vis[ph0 - ctx.viewport.start] = { ...vis[ph0 - ctx.viewport.start], ...lp } as IndicatorPoint;
+          liveExt = true;
+        }
+      }
     } else if (isIntraday && name === 'VOL_RATIO') {
       // 分时量比曲线：逐点按当日累计开市分钟归一化，不再拿日线序列末 N 个凑数
       const pts = ctx.getSeries() as IntradayPoint[];
@@ -68,7 +80,10 @@ export class IndicatorPane extends PaneElement {
       res = { type: 'line', values: intradayVolumeRatioSeries(pts, avg5Daily) };
       vis = res.values.slice(ctx.viewport.start, ctx.viewport.end);
     } else if (isIntraday && (name === 'VOL' || name === 'AMOUNT')) {
-      const pts = ctx.getSeries() as IntradayPoint[];
+      // 播放中当前分钟的量额柱用分钟内快照逐帧增长
+      const pts = (ctx.playheadPartial
+        ? ctx.getSeries().map((_, i) => ctx.pointAt(i)!)
+        : ctx.getSeries()) as IntradayPoint[];
       const key = name === 'VOL' ? 'volume' : 'amount';
       const pre = ctx.intradayBasePrice ?? ctx.dataset.manifest.preClose;
       res = { type: 'bar', values: pts.map((p, i) => {
@@ -87,6 +102,16 @@ export class IndicatorPane extends PaneElement {
         : res.values.slice(ctx.viewport.start, ctx.viewport.end);
     }
     if (!vis.length) return out;
+    // 历史分时播放：纵轴仍按完整 vis 计算（不随播放跳动），只跳过播放头之后的绘制。
+    const ph = ctx.playhead;
+    // 当前分钟尚未走完（有分钟内快照）时，只有量额柱能逐帧增长；
+    // 其余指标按已完成分钟绘制，避免用整分钟数据提前「泄露」未来值。
+    const liveBar = isIntraday && (name === 'VOL' || name === 'AMOUNT' || liveExt);
+    const shown = (i: number): boolean => {
+      if (ph == null || !isIntraday) return true;
+      const gi = ctx.viewport.start + i;
+      return gi < ph || (gi === ph && (!ctx.playheadLive || liveBar));
+    };
 
     const top = r.y + 12, bottom = r.y + r.h - 8;
     const pr = ctx.plotRect(r);       // 数据只画在中间绘图区
@@ -119,6 +144,7 @@ export class IndicatorPane extends PaneElement {
       this.axis = { lo: 0, hi: hi || 1, name, top, bottom, pad: 0.02 };
       line(out, pr.x, bottom, pr.x + pr.w, bottom, 1, rgba(PALETTE.grid));   // 0 值基线，与竞价量区底线同高
       vis.forEach((v, i) => {
+        if (!shown(i)) return;
         const x = xAt(i);
         rect(out, x - bw / 2, y(v.value!), x + bw / 2, bottom, rgba(v.up ? PALETTE.up : PALETTE.down, 0.85));
       });
@@ -145,13 +171,15 @@ export class IndicatorPane extends PaneElement {
       const zero = y(0);
       line(out, pr.x, zero, pr.x + pr.w, zero, 1, rgba(PALETTE.grid));
       vis.forEach((v, i) => {
+        if (!shown(i)) return;
         if (v.macd == null) return;
         const x = xAt(i);
         rect(out, x - bw / 2, Math.min(zero, y(v.macd)), x + bw / 2, Math.max(zero, y(v.macd)), rgba(v.macd >= 0 ? PALETTE.up : PALETTE.down));
       });
       for (const key of ['dif', 'dea']) {
         const pts: number[][] = [];
-        vis.forEach((v, i) => { if (v[key] != null) pts.push([xAt(i), y(v[key] as number)]); });
+        vis.forEach((v, i) => {
+        if (!shown(i)) return; if (v[key] != null) pts.push([xAt(i), y(v[key] as number)]); });
         polyline(out, pts, 1.3, rgba(key === 'dif' ? PALETTE.avg : PALETTE.chipLoss));
       }
     } else if (res.type === 'multi-line') {
@@ -161,7 +189,7 @@ export class IndicatorPane extends PaneElement {
       this.axis = { lo, hi, name: 'KDJ', top, bottom, pad: 0.08 };
       const colors: Record<string, string> = { k: PALETTE.avg, d: PALETTE.chipLoss, j: PALETTE.up };
       for (const key of ['k', 'd', 'j']) {
-        const pts = vis.map((v, i) => [xAt(i), y(v[key] as number)]);
+        const pts = vis.flatMap((v, i) => shown(i) ? [[xAt(i), y(v[key] as number)]] : []);
         polyline(out, pts, 1.3, rgba(colors[key]));
       }
     } else if (res.type === 'compare') {
@@ -173,6 +201,7 @@ export class IndicatorPane extends PaneElement {
       line(out, pr.x, bottom, pr.x + pr.w, bottom, 1, rgba(PALETTE.grid));
       const curPts: number[][] = [], prevPts: number[][] = [];
       vis.forEach((v, i) => {
+        if (!shown(i)) return;
         const x = xAt(i);
         if (v.value != null) curPts.push([x, y(v.value)]);
         prevPts.push([x, y(v.prev ?? 0)]);
@@ -194,6 +223,7 @@ export class IndicatorPane extends PaneElement {
       const up = rgba(PALETTE.up), down = rgba(PALETTE.down);
       if (res.type === 'net-bar') {
         vis.forEach((v, i) => {
+        if (!shown(i)) return;
           if (v.value == null || v.value === 0) return;
           const x = xAt(i);
           rect(out, x - bw / 2, Math.min(zero, y(v.value)), x + bw / 2, Math.max(zero, y(v.value)),
@@ -202,6 +232,7 @@ export class IndicatorPane extends PaneElement {
       } else {
         // 折线按 0 轴分段着色：跨越 0 轴的线段在交点处拆成两段；缺值处断开
         for (let i = 1; i < vis.length; i += 1) {
+          if (!shown(i)) break;   // 播放头之后不画（此前漏裁剪：大单净额播放时整天曲线一直显示）
           const a0 = vis[i - 1].value, a1 = vis[i].value;
           if (a0 == null || a1 == null) continue;
           const x0 = xAt(i - 1), x1 = xAt(i);
@@ -226,6 +257,7 @@ export class IndicatorPane extends PaneElement {
       this.axis = { lo, hi, name: ext?.axisUnit ?? name, top, bottom, pad: 0.08 };
       const a: number[][] = [], b: number[][] = [];
       vis.forEach((v, i) => {
+        if (!shown(i)) return;
         if (v.value != null) a.push([xAt(i), y(v.value)]);
         if (v.alt != null) b.push([xAt(i), y(v.alt)]);
       });
@@ -246,6 +278,7 @@ export class IndicatorPane extends PaneElement {
       for (let k = 0; k < colors.length; k += 1) {
         const pts: number[][] = [];
         vis.forEach((v, i) => {
+        if (!shown(i)) return;
           const x = v.lines?.[k];
           if (x != null) pts.push([xAt(i), y(x)]);
         });
@@ -259,7 +292,8 @@ export class IndicatorPane extends PaneElement {
       const y = makeScale(lo, hi, top, bottom);
       this.axis = { lo, hi, name: ext.axisUnit ?? name, top, bottom, pad: 0.08 };
       const pts: number[][] = [];
-      vis.forEach((v, i) => { if (v.value != null) pts.push([xAt(i), y(v.value)]); });
+      vis.forEach((v, i) => {
+        if (!shown(i)) return; if (v.value != null) pts.push([xAt(i), y(v.value)]); });
       polyline(out, pts, 1.5, rgba(PALETTE.avg));
     } else {
       let lo = Infinity, hi = -Infinity;
@@ -269,7 +303,7 @@ export class IndicatorPane extends PaneElement {
       this.axis = { lo, hi, name: 'VOL_RATIO', top, bottom, pad: 0.08 };
       const one = y(1);
       line(out, pr.x, one, pr.x + pr.w, one, 1, rgba(PALETTE.grid));
-      polyline(out, vis.map((v, i) => [xAt(i), y(v.value!)]), 1.5, rgba(PALETTE.chipLoss));
+      polyline(out, vis.flatMap((v, i) => shown(i) ? [[xAt(i), y(v.value!)]] : []), 1.5, rgba(PALETTE.chipLoss));
     }
 
     // 与主图同源：hover 虚线 + 定住实线，延展到每个指标副图

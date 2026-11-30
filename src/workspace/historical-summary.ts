@@ -25,7 +25,8 @@ export function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): voi
     `<span class="hq-item"><i>${label}</i><b class="${cls}" style="width:${w}ch">${value}</b></span>`;
   el.classList.toggle('active', !!d.active);
   el.title = d.active ? '' : '鼠标划过分时图查看各分钟数据';
-  el.innerHTML = item(d.active ? '时间' : '收盘', time, 5)
+  // 时间槽固定按 HH:MM:SS 留宽：播放（带秒）/ hover（整分钟）/ 收盘切换时相邻项不被推动
+  el.innerHTML = item(d.active ? '时间' : '收盘', time, 8)
     + item('价格', q.price, 7, tone)
     + item('涨跌', `${sign}${q.change.toFixed(2)}`, 6, tone)
     + item('幅', `${sign}${q.pct.toFixed(2)}%`, 6, tone)

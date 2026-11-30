@@ -125,5 +125,7 @@ test('注册式副图 BUYSELL：仅分时，K 线下不参与布局（通用规�
     '模式不适用的副图须退出布局');
   assert.ok(src('src/elements/indicator-pane.ts').includes("res.type === 'pair-line'"), '通用双线渲染器');
   assert.ok(src('src/workspace/template.ts').includes('id="pane-fifth" indicator="BUYSELL"'));
-  assert.ok(src('src/workspace/detail.ts').includes('orders: deriveHistoricalOrderFlow(series,'), '历史分时迷你图须带该日委托流');
+  const det = src('src/workspace/detail.ts');
+  assert.ok(det.includes('const histOrders = deriveHistoricalOrderFlow(series,') && det.includes('orders: histOrders'),
+    '历史分时迷你图须带该日委托流');
 });

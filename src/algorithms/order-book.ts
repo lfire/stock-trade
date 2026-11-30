@@ -337,6 +337,52 @@ export function reduceOrderBook(
 }
 
 /**
+ * 盘中任意时刻的挂单簿（历史分时 hover / 播放用）：回放 HH:MM 及之前的委托事件
+ * （与 stepOrderBook 同语义：NEW 挂单 / FILL 扣减 / CANCEL 撤销），再按该时刻现价撮合——
+ * 价格已越过现价的挂单（卖价 ≤ 现价、买价 > 现价）在真实行情中早已成交，予以剔除，
+ * 保证卖 1 > 买 1、不出现交叉盘口。
+ * 说明：示例委托流只保证收盘簿一致（盘中越价委托到 15:00 才以 CANCEL 收尾），
+ * 因此盘中回放必须做这一步撮合，否则几乎每分钟都会出现卖 1 < 买 1。
+ * @param orders 按时间升序的委托事件
+ * @param hhmm   截止时刻（含）：'HH:MM' 整分钟，或 'HH:MM:SS' 秒级（播放 3 秒帧）
+ * @param lastPrice 该分钟现价；缺省时不做撮合剔除
+ * @param levels 每侧档数（默认 5）
+ */
+export function orderBookAt(
+  orders: readonly OrderRecord[], hhmm: string, lastPrice?: number, levels = 5,
+): DepthBookSnapshot {
+  const book: LiveBook = new Map();
+  const cut = hhmm.length;   // 按传入精度截断比较：'HH:MM' 或 'HH:MM:SS'
+  for (const o of orders) {
+    if ((o.time || '').slice(0, cut) > hhmm) break;
+    stepOrderBook(book, o);
+  }
+  const EPS = 0.005;
+  const agg = new Map<string, AggEntry>();
+  for (const x of book.values()) {
+    if (x.remain <= 0) continue;
+    const { side, price } = x.rec;
+    if (lastPrice != null && lastPrice > 0) {
+      if (side === 'S' && !(price > lastPrice + EPS)) continue;   // 卖价不高于现价：已成交
+      if (side === 'B' && !(price <= lastPrice + EPS)) continue;  // 买价高于现价：已成交
+    }
+    const k = `${side}:${price.toFixed(2)}`;
+    const cur = agg.get(k) || { side, price, volume: 0, orderCount: 0 };
+    cur.volume += x.remain;
+    cur.orderCount += 1;
+    agg.set(k, cur);
+  }
+  const lv = (x: AggEntry): DepthLevel => ({ price: x.price, volume: x.volume, orderCount: x.orderCount });
+  const bids = [...agg.values()].filter((x) => x.side === 'B').sort((a, b) => b.price - a.price).slice(0, levels);
+  const asks = [...agg.values()].filter((x) => x.side === 'S').sort((a, b) => a.price - b.price).slice(0, levels);
+  return {
+    bids: bids.map(lv), asks: asks.map(lv), time: hhmm,
+    source: 'mock', license: 'public-demo', requiresAuthorization: true,
+    ...(lastPrice != null ? { mid: lastPrice } : {}),
+  };
+}
+
+/**
  * 合并分笔 ↔ 委托号关联（脚本 :292-307）：把同分钟部分成交的委托号去重后挂到分笔上。
  * 纯函数：返回新数组、不改动入参；重复调用结果一致（幂等）。
  */

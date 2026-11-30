@@ -11,7 +11,7 @@
  * 本模块无 DOM 依赖：只 import 类型与算法层纯函数，SSR 安全。
  */
 import { buildVolumeCompare, volumeComparePrevious } from '../algorithms/volume-compare';
-import {
+import { bigTradeContribution,
   BIG_TRADE_AMOUNT, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from '../algorithms/big-trade-flow';
 import { deriveHistoricalDayView, deriveHistoricalOrderFlow } from '../algorithms/historical-intraday';
@@ -84,6 +84,11 @@ export interface SubplotIndicatorDef {
   series(ctx: ChartContext): SubplotSeries;
   /** 十字光标所在下标（全序列下标）的信息栏文案，可含 <b> 标签 */
   valueText(ctx: ChartContext, index: number, fmt: SubplotFormat): string;
+  /**
+   * 历史分时播放时，播放头所在分钟「尚未走完」的实时值（可选）：partial 为分钟内快照（time 含秒）。
+   * 提供后该副图在当前分钟随每 3 秒一帧推进；不提供则当前分钟走完才绘制，避免泄露整分钟数据。
+   */
+  livePoint?(ctx: ChartContext, index: number, partial: IntradayPoint): SubplotPoint | null;
 }
 
 /** 成交对比：当天与前一交易日累计成交量（市面常用口径），仅分时可用 */
@@ -195,9 +200,14 @@ const BIG_TRADE_NET: SubplotIndicatorDef = {
   label: '大单净额',
   axisUnit: 'AMOUNT',
   series: bigNetSeries,
+  livePoint: bigNetLivePoint,
   valueText(ctx, index, fmt) {
     const s = bigNetSeries(ctx);
-    const v = s.values[Math.max(0, Math.min(s.values.length - 1, index))]?.value ?? null;
+    // 播放中当前分钟未走完：信息栏取分钟内实时累计值，与曲线末端一致
+    const live = index === ctx.playhead && ctx.playheadLive && ctx.playheadPartial
+      ? bigNetLivePoint(ctx, index, ctx.playheadPartial) : null;
+    const v = live ? live.value ?? null
+      : (s.values[Math.max(0, Math.min(s.values.length - 1, index))]?.value ?? null);
     const text = v == null ? '—' : `${v > 0 ? '+' : ''}${fmt.shortNum(v)}`;
     const color = v == null || v === 0 ? 'text' : v > 0 ? 'up' : 'down';
     const label = ctx.mode === 'intraday' ? '累计净额' : '净额';
@@ -206,6 +216,38 @@ const BIG_TRADE_NET: SubplotIndicatorDef = {
     return `${note} ${label} ${fmt.b(text)}`;
   },
 };
+
+/**
+ * 大单净额的分钟内实时值（历史分时播放每 3 秒一帧）：上一分钟的当日累计 + 本分钟内
+ * 截至快照秒的大单贡献。逐笔归属与 bigTradeNetByMinute 完全一致（按 HH:MM 归入同名分钟，
+ * 早于当日首个分时点的成交（集合竞价）归入首点，晚于末点的归入末点），因此第 20 帧与整分钟值相同。
+ */
+function bigNetLivePoint(ctx: ChartContext, index: number, partial: IntradayPoint): SubplotPoint | null {
+  const ds = ctx.dataset as ChartDataset | null;
+  if (!ds || ctx.mode !== 'intraday') return null;
+  const pts = ctx.getSeries() as IntradayPoint[];
+  const p = pts[index];
+  if (!p) return null;
+  const date = p.tradeDate || ds.manifest.tradeDate;
+  const trades = tradesOf(ds, date);
+  if (!trades) return null;
+  const dayOf = (q: IntradayPoint | undefined) => q?.tradeDate || ds.manifest.tradeDate;
+  let first = index, last = index;
+  while (first > 0 && dayOf(pts[first - 1]) === date) first -= 1;
+  while (last < pts.length - 1 && dayOf(pts[last + 1]) === date) last += 1;
+  const minute = p.time.slice(0, 5);
+  const firstMin = pts[first].time.slice(0, 5), lastMin = pts[last].time.slice(0, 5);
+  const cutoff = partial.time.length > 5 ? partial.time : `${partial.time}:59`;
+  const prev = index > first ? (bigNetSeries(ctx).values[index - 1]?.value ?? 0) : 0;
+  let add = 0;
+  for (const t of trades) {
+    const m = t.time.slice(0, 5);
+    const inMinute = m === minute
+      || (index === first && m < firstMin) || (index === last && m > lastMin);
+    if (inMinute && t.time <= cutoff) add += bigTradeContribution(t);
+  }
+  return { value: prev + add };
+}
 
 /** 各数据集按交易日缓存的逐笔委托（当日取 dataset.orders，历史日按示例口径生成或取授权注入） */
 const ordersCache = new WeakMap<object, Map<string, OrderRecord[] | null>>();

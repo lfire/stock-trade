@@ -92,6 +92,8 @@ export class StockChart extends BaseElement {
   declare detailData: DetailData | null;
   /** 当前盘口场景的全景盘口：与 dataset.depthFull（原始 L1 派生全景）分离，场景切换不污染原始数据 */
   declare scenarioPano: DepthBookSnapshot | null;
+  /** 左侧主副图列底部预留高度（setBottomInset） */
+  _bottomInset = 0;
   declare paneBars: HTMLElement | null;
   declare rangeLayer: RangeSelectionLayer | null;
   declare intradayRangeLayer: IntradayRangeLayer | null;
@@ -679,6 +681,7 @@ export class StockChart extends BaseElement {
       auctionWidth: parseFloat(auctionEl?.getAttribute('width') || '') || 150,
       chipWidth: parseFloat(chip?.getAttribute('width') || '') || 170,
       sideWidth: parseFloat(sideEl?.getAttribute('width') || '') || 210,
+      bottomInset: this._bottomInset,
     };
   }
 
@@ -715,7 +718,7 @@ export class StockChart extends BaseElement {
       if (intraday) {
         // 分时副图只画量柱（不叠加日线均线），信息栏也只给当根量额，按该柱涨跌着色
         const pts = ctx.getSeries() as IntradayPoint[];
-        const p = pts[i];
+        const p = ctx.pointAt(i) ?? pts[i];   // 播放中当前分钟取分钟内快照
         const prev = i > 0 ? pts[i - 1] : null;
         const pre = ctx.intradayBasePrice ?? ctx.dataset?.manifest.preClose ?? 0;
         const sameDay = !!prev && (!p?.tradeDate || !prev.tradeDate || p.tradeDate === prev.tradeDate);
@@ -904,6 +907,41 @@ export class StockChart extends BaseElement {
   }
   /** 兼容分时统计早期命名 */
   setIntradayStats(html: string | null): void { this.setSideStats(html); }
+
+  /** 历史分时播放头（分时点下标；null 退出播放） */
+  setPlayhead(index: number | null, partial: IntradayPoint | null = null, live = partial != null): void {
+    this.ctx?.setPlayhead(index, partial, live);
+  }
+  /**
+   * 左侧主 / 副图列底部预留高度（px）：仅压缩左侧主副图，右侧栏保持全高。
+   * 供外部控件（如历史分时播放条）占用左列底部而不覆盖右侧栏；0 取消预留。
+   */
+  setBottomInset(px: number): void {
+    const v = Math.max(0, Math.round(Number(px) || 0));
+    if (v === this._bottomInset) return;
+    this._bottomInset = v;
+    this.ctx?.applyLayout();
+  }
+  /** 预留区域（视口坐标）：左侧主副图列底部，宽度止于右侧栏左缘；未预留时返回 null */
+  getBottomInsetRect(): { left: number; top: number; width: number; height: number } | null {
+    const c = this.canvas?.getBoundingClientRect();
+    if (!c || !this._bottomInset) return null;
+    const side = this.ctx?.sideRect;
+    return {
+      left: c.left, top: c.top + c.height - this._bottomInset,
+      width: side ? side.x : c.width, height: this._bottomInset,
+    };
+  }
+  /** 主图时间轴（绘图区）水平范围，视口坐标；供外部控件（如播放进度条）与时间轴左右端对齐 */
+  getTimeAxisRect(): { left: number; width: number } | null {
+    const ctx = this.ctx;
+    const r = ctx?.mainRect();
+    const c = this.canvas?.getBoundingClientRect();
+    if (!ctx || !r || !c) return null;
+    const pr = ctx.plotRect(r);
+    return { left: c.left + pr.x, width: pr.w };
+  }
+  getPlayhead(): number | null { return this.ctx?.playhead ?? null; }
 
   // ---- 分时画线（公开 API；数据只存内存，变化派发 drawing-change）----
   setDrawingTool(tool: DrawingTool | null) { this.drawingLayer?.setTool(tool); }

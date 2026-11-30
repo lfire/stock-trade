@@ -137,7 +137,7 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
   },
   'order-book': {
     id: 'order-book', concept: '委托流生成 / 回放聚合 / 成交关联',
-    inputs: '委托事件、分时曲线、十档快照', outputs: 'OrderRecord[]、全景委托簿、TradeTick[]',
+    inputs: '委托事件、分时曲线、十档快照', outputs: 'OrderRecord[]、全景委托簿、盘中任意时刻挂单簿、TradeTick[]',
     sharedBy: ['runtime', 'build'], pure: true,
   },
   'trade-order-runs': {
@@ -190,5 +190,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     inputs: '分时点、当日逐笔、流通股本', outputs: '主力净额 / 四档资金 / 区间指标',
     sharedBy: ['runtime'], pure: true,
   },
+  'intraday-replay': {
+    id: 'intraday-replay', concept: '分钟内 3 秒快照回放（历史分时播放）',
+    inputs: '分时点、当日逐笔', outputs: '每分钟 20 帧的最新价 / 累计量额 / 均价快照',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
+export * from './intraday-replay';

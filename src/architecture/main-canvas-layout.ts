@@ -47,6 +47,9 @@ export class MainCanvasLayout implements Layout {
     const chipsOn = chipsEnabled && !isIntraday && !sideStatsActive;
 
     const auctionW = auctionOn ? (hints.auctionWidth || 150) : 0;
+    // 左侧主 / 副图列可用高度：扣除底部预留（右侧栏仍按全高 height 布局）
+    const inset = Math.max(0, Math.min(height - 40, Math.round(hints.bottomInset || 0)));
+    const plotH = height - inset;
     const chipW = hints.chipWidth || 170;
     const depthW = hints.sideWidth || 210;
     const rightW = isIntraday || sideStatsActive ? depthW : (chipsOn ? chipW : 0);
@@ -58,8 +61,8 @@ export class MainCanvasLayout implements Layout {
     // 无副图模块时主图占满画布高度（避免只装分时图时下半留白）；
     // 只要存在可绘制的 indicator-pane，就维持原 50% / 50% 划分，保证全量场景逐字段不变。
     const mainH = panes.some((p) => p.kind === 'indicator' && p.drawable)
-      ? Math.round(height * 0.5) : height;
-    const subH = height - mainH;
+      ? Math.round(plotH * 0.5) : plotH;
+    const subH = plotH - mainH;
 
     // pane 槽位：主图 + 可见副图（chip 单独成 Region，不占中列）
     const drawables = panes.map((p, i) => ({ p, i })).filter(({ p }) => p.drawable);
@@ -86,9 +89,9 @@ export class MainCanvasLayout implements Layout {
     const infoBars: SubplotLayout[] = [];
     let y = mainH;
     subs.forEach(({ p, i }, idx) => {
-      const slotH = idx === subs.length - 1 ? height - y : (subH * p.height) / pctSum;
+      const slotH = idx === subs.length - 1 ? plotH - y : (subH * p.height) / pctSum;
       const r = clampRect({ x: mainX, y: y + SUBPLOT_INFO_H, w: mainW,
-        h: Math.max(1, Math.min(slotH - SUBPLOT_INFO_H, height - y - SUBPLOT_INFO_H)) }, width, height);
+        h: Math.max(1, Math.min(slotH - SUBPLOT_INFO_H, plotH - y - SUBPLOT_INFO_H)) }, width, height);
       paneRects[i] = r;
       regions[`subplot-${idx}`] = region(`subplot-${idx}`, r, 'webgl', true, 1,
         `副图 ${idx} 按 height 比例分配`);
@@ -137,10 +140,10 @@ export class MainCanvasLayout implements Layout {
 
     // 画布级装饰槽位（原 renderFrame 里的「无主批次」）
     regions.gutter = region('gutter',
-      clampRect({ x: 0, y: 0, w: AXIS_GUTTER_L, h: height }, width, height), 'webgl', isIntraday, 0,
+      clampRect({ x: 0, y: 0, w: AXIS_GUTTER_L, h: plotH }, width, height), 'webgl', isIntraday, 0,
       '分时模式全局左坐标栏');
-    const tlY = Math.max(0, Math.min(mainH - 18, height - 18));
-    const tlH = Math.max(1, Math.min(18, height - tlY));
+    const tlY = Math.max(0, Math.min(mainH - 18, plotH - 18));
+    const tlH = Math.max(1, Math.min(18, plotH - tlY));
     regions.timeline = region('timeline',
       clampRect({ x: mainX, y: tlY, w: mainW, h: tlH }, width, height), 'webgl', true, 0, '时间轴带');
     const dvY = Math.max(0, Math.min(mainH, height - 1));
@@ -149,7 +152,7 @@ export class MainCanvasLayout implements Layout {
     if (auctionVolumeRect) {
       regions['auction-tail'] = region('auction-tail',
         clampRect({ x: leftBar, y: mainH + firstSlotH, w: auctionW,
-          h: Math.max(0, height - mainH - firstSlotH) }, width, height),
+          h: Math.max(0, plotH - mainH - firstSlotH) }, width, height),
         'webgl', true, 0, '竞价列下半部灰底');
     }
 

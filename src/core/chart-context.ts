@@ -126,6 +126,12 @@ export class ChartContext {
   declare auctionEnabled: boolean;
   declare chipsEnabled: boolean;
   declare sideStatsActive: boolean;
+  /** 历史分时播放头（分时点下标；null = 未播放） */
+  declare playhead: number | null;
+  /** 播放头所在分钟的分钟内快照（每 3 秒一帧）；null 表示该分钟已完整 */
+  declare playheadPartial: IntradayPoint | null;
+  /** 播放头所在分钟是否仍在推进（未走完）：未走完时非量额副图只画已完成分钟 */
+  declare playheadLive: boolean;
   declare intradayDays: number;
   declare isMultiDay: boolean;
   declare intradayBasePrice: number | null;
@@ -172,6 +178,9 @@ export class ChartContext {
     this.auctionEnabled = true;       // 同时控制开盘 / 尾盘两段竞价
     this.chipsEnabled = true;
     this.sideStatsActive = false;
+    this.playhead = null;
+    this.playheadPartial = null;
+    this.playheadLive = false;
     this.intradayDays = 1;            // 分时天数：1 = 单日（默认），>1 = 多日拼接
     this.isMultiDay = false;          // 多日场景：竞价段不展示
     this.intradayBasePrice = null;    // 分时价格轴基准：单日昨收 / 多日当前显示（末）交易日昨收
@@ -408,6 +417,32 @@ export class ChartContext {
     this.applyLayout();
   }
 
+  /** 历史分时播放头：推进光标联动（行情条 / 逐笔明细），绘制裁剪由各 pane 读取 playhead */
+  setPlayhead(index: number | null, partial: IntradayPoint | null = null, live = partial != null): void {
+    const n = this.getSeries().length;
+    const next = index == null ? null : Math.max(0, Math.min(n - 1, Math.floor(index)));
+    const part = next == null ? null : partial;
+    const prev = this.playheadPartial;
+    const samePart = part === prev
+      || (!!part && !!prev && part.time === prev.time && part.price === prev.price && part.volume === prev.volume);
+    if (next === this.playhead && samePart) return;
+    this.playhead = next;
+    this.playheadPartial = part;
+    this.playheadLive = !!part && live;
+    this.crosshair = next;
+    // 光标 item 用分钟内快照：行情条 / 逐笔 / 页头随每 3 秒一帧联动
+    const full = next == null ? null : (this.getSeries()[next] || null);
+    this.emit(CHART_EVENTS.CROSSHAIR_CHANGE,
+      { index: next, item: part ? { ...full, ...part } : full, mode: this.mode });
+    // 播放本身在 rAF 中推进：同步渲染当前帧，让价格线 / 页头行情条与控制条时钟同帧更新
+    this.renderNow();
+  }
+  /** 播放头处应显示的数据点：有分钟内快照时以快照覆盖（供各 pane 统一取值） */
+  pointAt(index: number): IntradayPoint | undefined {
+    const p = this.getSeries()[index] as IntradayPoint | undefined;
+    return index === this.playhead && this.playheadPartial && p ? { ...p, ...this.playheadPartial } : p;
+  }
+
   /** 区间统计侧栏占用状态：独立于筹码峰开关，变更后重算布局并派发 LAYOUT_CHANGE */
   setSideStatsActive(on: boolean): void {
     const next = !!on;
@@ -596,6 +631,8 @@ export class ChartContext {
   }
 
   setCrosshair(index: number | null) {
+    // 播放期间由播放头独占光标，鼠标 hover 不覆盖回放时刻
+    if (this.playhead != null && index !== this.playhead) return;
     if (index === this.crosshair) return;
     this.crosshair = index;
     const item = this.getSeries()[index!] || null;

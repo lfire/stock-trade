@@ -1293,6 +1293,7 @@ const CSS_SOURCE: string = `
         font: 11px/1.4 system-ui, sans-serif;
         cursor: pointer;
       }
+      .detail-cover .hist-actions button:disabled { opacity: .5; cursor: default; }
       .detail-cover .hist-actions button.active {
         border-color: var(--sw-link, #185FA5);
         color: var(--sw-link, #185FA5);
@@ -1386,11 +1387,130 @@ const CSS_SOURCE: string = `
         background: var(--sw-bg, #FFFFFF);
       }
       /* 逐笔明细侧栏（替代十档盘口）：占满右列，不显示档位表 */
-      .cover-intraday trade-tape[slot="side"] {
-        display: block;
+      /* 历史分时右侧栏与分时主图同构（depth-book + .card.tape-in-side），样式完全复用主图规则；
+         这里只放开覆盖视图对逐笔表头的固定高度，让 mini 的 syncSideBars 余数分配生效 */
+      .detail-cover .card.tape-in-side trade-tape { --sw-bar-h: inherit; }
+      /* 历史分时播放控制条：只占左侧主 / 副图列（图表左列底部预留 --hp-h，右侧栏保持全高）。
+         .hp-inner 由 JS 对齐到分时图时间轴左右端：上行进度条，下行左「播放 + 时间」、右「倍速 + 退出」 */
+      .detail-cover .hist-play {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        z-index: 4;
         width: 100%;
-        height: 100%;
-        overflow: hidden;
+        height: var(--hp-h, 64px);
+        box-sizing: border-box;
+        background: var(--sw-bg, #FFFFFF);
+        border-top: 1px solid var(--sw-line, #ECEEF1);
+        font: 12px/1.4 system-ui, -apple-system, "PingFang SC", sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: var(--sw-text, #1F2329);
+      }
+      .detail-cover .hist-play[hidden],
+      .cover-intraday.hist-tape-expanded .hist-play { display: none; }
+      .detail-cover .hist-play .hp-inner {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 16px;
+        width: calc(100% - 32px);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 6px;
+        container-type: inline-size;
+      }
+      .detail-cover .hist-play button {
+        font: inherit;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .detail-cover .hist-play button:focus { outline: none; }
+      .detail-cover .hist-play button:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--sw-up, #E24B4A) 45%, transparent);
+        outline-offset: 1px;
+      }
+      /* 进度轨道：range 两侧各外扩半个 thumb（6px），thumb 中心行程恰为时间轴宽度 */
+      .detail-cover .hist-play .hp-track { position: relative; height: 14px; }
+      .detail-cover .hist-play .hp-range {
+        position: absolute; top: 0; left: -6px; width: calc(100% + 12px);
+        height: 14px; margin: 0; padding: 0; background: transparent;
+        -webkit-appearance: none; appearance: none; cursor: pointer;
+      }
+      .detail-cover .hist-play .hp-range:focus { outline: none; }
+      .detail-cover .hist-play .hp-range::-webkit-slider-runnable-track {
+        height: 4px; border-radius: 2px;
+        background: linear-gradient(to right,
+          var(--sw-up, #E24B4A) 0 calc(6px + (100% - 12px) * var(--hp-p, 0)),
+          color-mix(in srgb, var(--sw-muted, #6B7280) 22%, transparent) 0);
+        transition: height .12s;
+      }
+      .detail-cover .hist-play .hp-range:hover::-webkit-slider-runnable-track { height: 6px; }
+      .detail-cover .hist-play .hp-range::-moz-range-track {
+        height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--sw-muted, #6B7280) 22%, transparent);
+      }
+      .detail-cover .hist-play .hp-range::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--sw-up, #E24B4A); }
+      .detail-cover .hist-play .hp-range::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px;
+        border-radius: 50%; background: var(--sw-bg, #fff); border: 2px solid var(--sw-up, #E24B4A);
+        box-sizing: border-box; box-shadow: 0 1px 3px rgba(31, 35, 41, .25); transition: transform .12s;
+      }
+      .detail-cover .hist-play .hp-range:hover::-webkit-slider-thumb { margin-top: -3px; transform: scale(1.2); }
+      .detail-cover .hist-play .hp-range::-moz-range-thumb {
+        width: 12px; height: 12px; border-radius: 50%; background: var(--sw-bg, #fff);
+        border: 2px solid var(--sw-up, #E24B4A); box-sizing: border-box;
+      }
+      /* 悬停时间提示：位于轨道上方，指向指针所在时刻 */
+      .detail-cover .hist-play .hp-tip {
+        position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%);
+        padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none;
+        background: var(--sw-text, #1F2329); color: var(--sw-bg, #fff); font-size: 11px; line-height: 16px;
+      }
+      .detail-cover .hist-play .hp-tip[hidden] { display: none; }
+      .detail-cover .hist-play .hp-controls {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0;
+      }
+      .detail-cover .hist-play .hp-left,
+      .detail-cover .hist-play .hp-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .detail-cover .hist-play .hp-toggle {
+        flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+        border: 0; border-radius: 50%; background: var(--sw-up, #E24B4A); color: #fff;
+        box-shadow: 0 1px 4px color-mix(in srgb, var(--sw-up, #E24B4A) 40%, transparent);
+        transition: transform .12s, filter .12s;
+      }
+      .detail-cover .hist-play .hp-toggle:hover { filter: brightness(1.06); transform: scale(1.05); }
+      .detail-cover .hist-play .hp-toggle svg { width: 14px; height: 14px; fill: currentColor; }
+      .detail-cover .hist-play .hp-clock { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+      .detail-cover .hist-play .hp-now { display: inline-block; width: 8ch; font-weight: 600; font-size: 13px; }
+      .detail-cover .hist-play .hp-end { color: var(--sw-muted, #6B7280); }
+      /* 倍速：分段按钮，一键切换 */
+      .detail-cover .hist-play .hp-speeds {
+        display: inline-flex; padding: 2px; gap: 2px; border-radius: 6px;
+        background: color-mix(in srgb, var(--sw-muted, #6B7280) 12%, transparent);
+      }
+      .detail-cover .hist-play .hp-speeds button {
+        min-width: 34px; height: 22px; padding: 0 6px; border: 0; border-radius: 4px;
+        background: transparent; color: var(--sw-muted, #6B7280); font-size: 11px;
+      }
+      .detail-cover .hist-play .hp-speeds button:hover { color: var(--sw-text, #1F2329); }
+      .detail-cover .hist-play .hp-speeds button.on {
+        background: var(--sw-bg, #fff); color: var(--sw-up, #E24B4A); font-weight: 600;
+        box-shadow: 0 1px 2px rgba(31, 35, 41, .12);
+      }
+      .detail-cover .hist-play .hp-exit {
+        flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+        border: 1px solid var(--sw-line, #ECEEF1); border-radius: 6px;
+        background: var(--sw-bg, #fff); color: var(--sw-text, #1F2329);
+      }
+      .detail-cover .hist-play .hp-exit:hover {
+        color: var(--sw-up, #E24B4A); border-color: color-mix(in srgb, var(--sw-up, #E24B4A) 40%, transparent);
+      }
+      .detail-cover .hist-play .hp-exit svg { width: 12px; height: 12px; fill: currentColor; }
+      /* 窄宽度：先收起终点时间，再收起退出文字，保证一行放下 */
+      @container (max-width: 560px) {
+        .detail-cover .hist-play .hp-end { display: none; }
+        .detail-cover .hist-play .hp-exit span { display: none; }
+        .detail-cover .hist-play .hp-speeds button { min-width: 28px; padding: 0 4px; }
       }
 /* @module:bigOrder */
       /* 大单透视：与其它视角互斥 */
