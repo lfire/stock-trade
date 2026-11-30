@@ -468,6 +468,8 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   /** 子组件请求改单位；由 <stock-chart> 统一转成 depth-unit-change，避免双派发 */
   'depth-unit-request': CustomEvent<{ unit: DepthUnit }>;
   'crosshair-change': CustomEvent<{ index: number | null; item: unknown | null; mode: ChartMode }>;
+  /** K 线单击定住的数据点；划出图表后页头 / 副图数值回落到它 */
+  'pinned-candle-change': CustomEvent<{ index: number | null }>;
   'viewport-change': CustomEvent<{ start: number; end: number; mode?: ChartMode }>;
   'layout-change': CustomEvent<{ bars: SubplotLayout[] }>;
   'period-change': CustomEvent<{ period: string; label: string; count: number }>;

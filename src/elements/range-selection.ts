@@ -15,8 +15,8 @@ import { bigNetPerBar } from '../core/subplot-indicators';
 
 export type { RangeSelectionDetail };
 
-/** 默认选区：可视区最后 20 根 */
-export const DEFAULT_RANGE_BARS = 20;
+/** 无定位时，从当日最新 K 线向前推的周期数 */
+export const DEFAULT_RANGE_BARS = 5;
 
 export const RANGE_CSS = `
 .sc-range{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -126,12 +126,16 @@ export class RangeSelectionLayer {
     if (!same) emitEvent(this.host, CHART_EVENTS.RANGE_CHANGE, { range: this.get() });
   }
 
-  /** 以可视区末尾 count 根作为默认选区 */
+  /** 默认选区：终点恒为当日最新 K 线；无定位向前推 count 个周期，有定位则从定位柱统计到当日 */
   startDefault(count = DEFAULT_RANGE_BARS): void {
     const ctx = this.getCtx();
     if (!ctx || ctx.mode !== 'candle') return;
-    const end = ctx.viewport.end - 1;
-    this.set({ start: Math.max(ctx.viewport.start, end - count + 1), end });
+    const end = ctx.getSeries().length - 1;
+    const pinned = ctx.pinnedCandle;
+    const start = pinned != null
+      ? Math.min(Math.max(0, pinned), end)
+      : Math.max(0, end - count + 1);
+    this.set({ start, end });
   }
 
   destroy(): void {

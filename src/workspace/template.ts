@@ -2026,10 +2026,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
   { id: 'candle-tools', text: `              <span class="tool-group" id="candle-only" hidden data-group="candle" title="② K 线时间范围 + ③ 行情叠加">
                 <label id="lbl-period" style="color: var(--sw-muted, #6B7280)">周期</label>
                 <select id="sel-period"></select>
-                <label id="lbl-historical-intraday" style="color: var(--sw-muted, #6B7280)">历史分时</label>
 `, owners: ['price-candle'] },
-  { id: 'hist-intraday-tools', text: `                <select id="sel-historical-intraday"></select>
-`, owners: ['historical-intraday'] },
   { id: 'candle-tools-tail', text: `                <button id="btn-chips" class="active">筹码峰：开</button>
                 <button id="btn-ma">均线设置</button>
                 <button id="btn-range" title="在 K 线上框选区间，统计区间涨跌、最高最低、振幅、换手、量额与大单净额">区间统计</button>
@@ -2079,6 +2076,9 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
 `, owners: ['toolbar'] },
   { id: 'big-order-tools', text: `              <button id="btn-big-order" type="button" data-group="analysis" title="④ 分析工具：大单透视（查看当日 / 历史）">大单透视</button>
 `, owners: ['big-order'] },
+  // ④ 分析工具：历史分时与「大单透视」同形态的功能按钮，不再附带日期下拉
+  { id: 'historical-intraday-tools', text: `              <button id="btn-historical-intraday" type="button" data-group="analysis" title="打开当前定位 K 线对应日期的历史分时">历史分时</button>
+`, owners: ['historical-intraday'] },
   { id: 'toolbar-tail', text: `              <span class="sep"></span>
               <!-- 两种模式共用 -->
               <span class="tool-group" id="subplots-wrap" data-group="layout" title="⑤ 布局：副图数量">

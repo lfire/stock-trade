@@ -13,6 +13,7 @@ export const CHART_EVENTS = Object.freeze({
   DEPTH_UNIT_CHANGE: 'depth-unit-change',
   DEPTH_UNIT_REQUEST: 'depth-unit-request',   // 子组件请求改单位，由根容器统一派发 CHANGE
   CROSSHAIR_CHANGE: 'crosshair-change',
+  PINNED_CANDLE_CHANGE: 'pinned-candle-change',   // K 线单击定住的数据点变化
   VIEWPORT_CHANGE: 'viewport-change',
   FRAME_RENDERED: 'frame-rendered',   // 一帧画布渲染完成（priceScale / 布局已稳定）
   LAYOUT_CHANGE: 'layout-change',

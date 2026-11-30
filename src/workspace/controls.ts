@@ -106,24 +106,6 @@ function applyIntradayDays(ctx: WorkspaceContext, days: number): void {
 }
 
 /**
- * 历史分时日期下拉：选项来自 dataset.historicalIntraday 的键（按日期倒序，近 5 日），
- * 选中值按 config.historicalIntradayDate 回填；数据未到达时下拉为空且禁用，不抛错。
- */
-function syncHistoricalIntraday(ctx: WorkspaceContext): void {
-  const sel = el<HTMLSelectElement>(ctx, 'sel-historical-intraday');
-  if (!sel) return;
-  const hist = ctx.data()?.historicalIntraday;
-  const dates = hist ? Object.keys(hist).sort().reverse().slice(0, 5) : [];
-  // 首项为占位：未选中交易日时显示「选择日期」而不是空白；无数据时整体置灰并说明原因
-  sel.innerHTML = `<option value="" disabled>${dates.length ? '选择日期' : '暂无数据'}</option>`
-    + dates.map((d) => `<option value="${d}">${d}</option>`).join('');
-  sel.disabled = dates.length === 0;
-  sel.title = dates.length ? '选择交易日查看历史分时（也可双击日 K 蜡烛）' : '暂无历史分时数据';
-  const selected = ctx.config().historicalIntradayDate;
-  sel.value = selected && dates.includes(selected) ? selected : '';
-}
-
-/**
  * 从 ctx.config() 重渲染所有控件状态：
  * active class / hidden / select value / 均线面板。
  * 对应原 syncToggles(1720-1729) + syncAuctionButton + syncDaysSeg + 各下拉初值。
@@ -186,8 +168,6 @@ export function syncControls(ctx: WorkspaceContext): void {
   }
   syncDrawButton(ctx);
 
-  syncHistoricalIntraday(ctx);
-
   const maPanel = el(ctx, 'ma-panel');
   if (maPanel) maPanel.style.display = config.maPanelOpen && !intraday && !cover ? 'block' : 'none';
   if (!isSkip(ctx)) renderMAPanel(ctx);
@@ -228,13 +208,18 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('btn-ma', !cover);
   show('btn-range', !cover);
   show('btn-drawing', (config.mode === 'candle' || (config.mode === 'intraday' && config.intradayDays === 1)) && !cover);
-  show('lbl-historical-intraday', !!el(ctx, 'sel-historical-intraday'));
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
   if (bo) {
     const on = cover && config.tapeSet === 'bigorder';
     bo.classList.toggle('active', on);
     bo.setAttribute('aria-pressed', String(on));
+  }
+  const histBtn = el(ctx, 'btn-historical-intraday');
+  if (histBtn) {
+    const on = cover && config.tapeSet === 'intraday';
+    histBtn.classList.toggle('active', on);
+    histBtn.setAttribute('aria-pressed', String(on));
   }
   const tools = ctx.root.querySelector<HTMLElement>('.chart-tools');
   if (tools) normalizeSeparators(tools);
@@ -320,10 +305,10 @@ function bindToolbarLayout(ctx: WorkspaceContext, signal: AbortSignal): void {
   signal.addEventListener('abort', () => toolsRO?.disconnect());
 }
 
-/** 历史分时入口：日 K 双击蜡烛 / 工具栏日期下拉 */
+/** 历史分时入口：工具栏功能按钮 / 日 K 双击蜡烛 */
 function bindHistoricalEntry(ctx: WorkspaceContext, signal: AbortSignal): void {
-  // ---- 历史分时（日 K 双击蜡烛 / 工具栏日期下拉）----
-  // 双击与下拉共用同一配置变更：选中交易日 + 明细切到分时集 + 明细停放 detail。
+  // 按钮与双击共用同一配置变更：选中交易日 + 明细切到分时集 + 明细停放 detail。
+  // 按钮默认取「当前定位的 K 线」对应交易日（未定住则最新一根）。
   const applyHistoricalIntraday = (tradeDate: string): void => {
     // 该日无历史分时数据：只给轻提示，不改配置、不打开覆盖视图，界面保持不动
     if (!hasHistoricalSeries(ctx, tradeDate)) {
@@ -343,17 +328,18 @@ function bindHistoricalEntry(ctx: WorkspaceContext, signal: AbortSignal): void {
     },
     { signal },
   );
-  const selHist = el<HTMLSelectElement>(ctx, 'sel-historical-intraday');
-  if (selHist) {
-    selHist.addEventListener(
-      'change',
-      (e: Event) => {
-        const tradeDate = (e.target as HTMLSelectElement).value;
-        if (tradeDate) applyHistoricalIntraday(tradeDate);
-      },
-      { signal },
-    );
-  }
+  const histBtn = el<HTMLButtonElement>(ctx, 'btn-historical-intraday');
+  histBtn?.addEventListener('click', () => {
+    // 已在历史分时中再次点击 = 返回图表（与大单透视按钮一致）
+    if (isCoverOpen(ctx) && ctx.config().tapeSet === 'intraday') {
+      ctx.patchConfig({ tapePlacement: 'side', tapeZoom: 0, historicalIntradayDate: null });
+      return;
+    }
+    const chart = ctx.chart as unknown as { getPinnedTradeDate?(): string | null };
+    const date = chart.getPinnedTradeDate?.() ?? ctx.data()?.manifest?.tradeDate ?? null;
+    // 该日无历史分时数据时 applyHistoricalIntraday 内部给出轻提示，界面保持不动
+    if (date) applyHistoricalIntraday(date);
+  }, { signal });
 }
 
 /** K 线周期下拉 */
@@ -608,7 +594,7 @@ function bindThemeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
   // 初始渲染（对应原 selPeriod.value / syncDaysSeg / syncToggles 的启动时同步）
 }
 
-/** K 线区间统计：按钮开 / 关选区（默认可视区最后 20 根），选区变化时同步按钮态（关闭按钮 / Esc / 切周期都会退出） */
+/** K 线区间统计：按钮开 / 关选区（以当日最新 K 线为终点，无定位前推 5 个周期，有定位从定位柱到当日） */
 function bindRangeToggle(ctx: WorkspaceContext, signal: AbortSignal): void {
   const btn = el<HTMLButtonElement>(ctx, 'btn-range');
   if (!btn) return;

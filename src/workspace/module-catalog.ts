@@ -206,6 +206,7 @@ const BUILTIN_MODULES: WorkspaceModuleDef[] = [
     dependencies: ['core', 'detail-cover'],
     presets: ['full', 'candle-full'],
     templateKeys: ['toolbar', 'tapeCard'],
+    templateSlices: ['historical-intraday-tools'],
     cssKeys: ['historicalIntraday', 'dateNav'],
     lifecycle: 'detail',
   },

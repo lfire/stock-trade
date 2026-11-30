@@ -40,11 +40,11 @@ test('resolveChartMode：只有一种主图模块时模式随之确定（K 线�
 
 test('模板挂钩：可按模块 / 视图隐藏的控件都有独立 id（标签不再孤立残留）', () => {
   const full = buildWorkspaceTemplate(resolveModules({ preset: 'full' }));
-  for (const id of ['lbl-period', 'lbl-historical-intraday', 'subplots-wrap', 'auction-toggle-wrap', 'btn-big-order']) {
+  for (const id of ['lbl-period', 'subplots-wrap', 'auction-toggle-wrap', 'btn-big-order', 'btn-historical-intraday']) {
     assert.ok(full.includes(`id="${id}"`), `缺少 #${id}`);
   }
-  // 历史分时下拉属 historical-intraday 模块：K 线预设没有它，标签由 syncAvailability 隐藏
-  assert.ok(!buildWorkspaceTemplate(resolveModules({ preset: 'candle' })).includes('sel-historical-intraday'));
+  // 历史分时按钮属 historical-intraday 模块：K 线预设没有它
+  assert.ok(!buildWorkspaceTemplate(resolveModules({ preset: 'candle' })).includes('btn-historical-intraday'));
   const css = src('src/workspace/template.ts');
   assert.ok(/\.chart-tools \[hidden\] \{\s*display: none !important;/.test(css), 'hidden 须压过作者样式的 display');
 });
@@ -53,13 +53,12 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
   const ctl = src('src/workspace/controls.ts');
   const det = detailSrc();
   for (const id of ["'btn-intraday', both", "'auction-toggle-wrap', moduleOn(ctx, 'auction')", "'btn-chips', moduleOn(ctx, 'chip') && !cover",
-    "'subplots-wrap', moduleOn(ctx, 'indicator') && !cover", "'lbl-historical-intraday'"]) {
+    "'subplots-wrap', moduleOn(ctx, 'indicator') && !cover"]) {
     assert.ok(ctl.includes(id), `syncAvailability 缺少 ${id}`);
   }
   assert.ok(ctl.includes('normalizeSeparators(tools)'));
   assert.ok(ctl.includes("intradayOnly.hidden = !intraday || cover"), '覆盖视图打开时须隐藏分时专属控件');
   assert.ok(ctl.includes("tapePlacement: 'side', tapeZoom: 0, historicalIntradayDate: null"), '模式按钮须能退出覆盖视图');
-  assert.ok(ctl.includes("'选择日期'") && ctl.includes("'暂无历史分时数据'"), '历史分时下拉须有占位与无数据说明');
   assert.ok(det.includes('export function isCoverOpen') && det.includes('const open = isCoverOpen(ctx);')
     && det.includes("return cfg.tapePlacement === 'detail';"),
     '覆盖视图开合须与模式无关且与工具栏判断同源');
@@ -334,8 +333,8 @@ test('窗口尺寸变化不反复重建：resize 合并到帧、DOM 结构缓存
 test('标题栏按决策链分组：模式 → 时间范围/叠加 → 分析 → 布局 → 外观', () => {
   const tpl = src('src/workspace/template.ts');
   const ids = [...tpl.matchAll(/\{ id: '([a-z-]+)', text:/g)].map((m) => m[1]);
-  const chain = ['toolbar', 'intraday-tools', 'candle-tools', 'hist-intraday-tools',
-    'candle-tools-tail', 'drawing-tools', 'big-order-tools', 'toolbar-tail'];
+  const chain = ['toolbar', 'intraday-tools', 'candle-tools', 'candle-tools-tail',
+    'drawing-tools', 'big-order-tools', 'historical-intraday-tools', 'toolbar-tail'];
   const pos = chain.map((id) => ids.indexOf(id));
   assert.ok(pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])),
     '模板切片按决策链顺序拼接，模式专属组连续、分析工具在其后');
@@ -359,4 +358,63 @@ test('覆盖视图切换视角：共用信息条随视角更新，离开大单�
   assert.ok(d.includes('全景盘口 · ${p.time}') && d.includes('${detailLabel(ctx)} · 共 ${total} 条')
     && src('src/workspace/big-order.ts').includes('大单透视 · ${day.date}'),
     '逐笔 / 全景 / 大单三个视角各有自己的信息条内容');
+});
+
+test('K 线单击定住：hover 优先、划出回落、双击让位历史分时、默认最新', () => {
+  const ctx = src('src/core/chart-context.ts');
+  const price = src('src/elements/price-pane.ts');
+  const chart = src('src/elements/stock-chart.ts');
+  assert.ok(ctx.includes('setPinnedCandle(') && ctx.includes('PINNED_CANDLE_CHANGE')
+    && ctx.includes('this.pinnedCandle = null'), '定住状态由 ChartContext 持有并在模式/周期/换数据时重置');
+  assert.ok(price.includes('ctx!.crosshair ?? ctx!.pinnedCandle ?? null')
+    && price.includes('ctx!.crosshair ?? ctx!.pinnedCandle ?? (maBars.length - 1)'),
+    'hover 优先；划出后页头明细与均线值回落到定住的 K 线');
+  assert.ok(chart.includes('this.ctx.crosshair ?? this.ctx.pinnedCandle ?? null'),
+    '副图信息栏数值同步回落');
+  assert.ok(chart.includes("add(c, 'click'") && chart.includes('e.detail > 1')
+    && chart.includes('clearTimeout(this.pinTimer)'),
+    '单击延迟定住，双击到达时取消；双击仍打开历史分时且不改变定住');
+  assert.ok(src('src/events.ts').includes("PINNED_CANDLE_CHANGE: 'pinned-candle-change'")
+    && src('src/types.ts').includes("'pinned-candle-change': CustomEvent"));
+  assert.ok(src('README.md').includes('单击定住'));
+});
+
+test('历史分时改为功能按钮：无日期下拉，按定位 K 线日期打开、无数据提示', () => {
+  const tpl = src('src/workspace/template.ts');
+  const ctl = src('src/workspace/controls.ts');
+  const chart = src('src/elements/stock-chart.ts');
+  assert.ok(!tpl.includes('sel-historical-intraday') && !tpl.includes('lbl-historical-intraday'),
+    '工具栏不再有日期下拉与孤立标签');
+  assert.ok(tpl.includes('id="btn-historical-intraday"') && tpl.includes("owners: ['historical-intraday']"));
+  assert.ok(chart.includes('getPinnedTradeDate()')
+    && chart.includes('ctx.pinnedCandle ?? ctx.viewport.end - 1'), '默认取定位 K 线，未定住取最新一根');
+  assert.ok(ctl.includes('getPinnedTradeDate?.()') && ctl.includes('hasHistoricalSeries')
+    && ctl.includes('notifyNoHistoricalData'), '按钮取定位日期；无数据沿用轻提示');
+  assert.ok(ctl.includes("tapeSet === 'intraday'") && ctl.includes("tapePlacement: 'side'"),
+    '与大单透视一致：已打开时再次点击返回图表');
+  assert.ok(!ctl.includes('syncHistoricalIntraday') && src('README.md').includes('**历史分时按钮**'));
+});
+
+test('hover 虚线 / 定住实线常驻；区间统计默认 5 周期且从定位 K 柱开始', () => {
+  const geo = src('src/gl/geometry.ts');
+  const price = src('src/elements/price-pane.ts');
+  const range = src('src/elements/range-selection.ts');
+  const helper = src('src/elements/pane-crosshair.ts');
+  const indicator = src('src/elements/indicator-pane.ts');
+  assert.ok(geo.includes('export function dashedV'), '竖向虚线工具与 dashedH 对称');
+  assert.ok(helper.includes('dashedV(out, r.y, r.y + r.h, x')
+    && helper.includes('line(out, x, r.y, x, r.y + r.h')
+    && helper.includes("if (ctx.mode === 'candle' && ctx.pinnedCandle != null)"),
+    '单一真源：hover 虚线与定住实线各自独立绘制，定住线常驻');
+  assert.ok(price.includes('drawPaneCrosshair(out, ctx, r)')
+    && indicator.includes('drawPaneCrosshair(out, ctx, r)')
+    && !indicator.includes('ctx.xForIndex(ctx.crosshair, r)'),
+    '主图与所有指标副图共用同一绘制，两条竖线都延展到副图且线型一致');
+  assert.ok(range.includes('DEFAULT_RANGE_BARS = 5')
+    && range.includes('const end = ctx.getSeries().length - 1')
+    && range.includes('const pinned = ctx.pinnedCandle')
+    && range.includes('end - count + 1')
+    && !range.includes('start + count - 1'),
+    '终点恒为当日最新 K 线；无定位前推 5 个周期，有定位从定位柱统计到当日（不再固定 5 根）');
+  assert.ok(src('README.md').includes('前推 5 个周期'));
 });

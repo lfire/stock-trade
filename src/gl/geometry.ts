@@ -89,6 +89,13 @@ export function dashedH(out: number[], x0: number, x1: number, y: number, width:
   }
 }
 
+/** 竖向虚线（与 dashedH 对称）：hover 十字线用虚线，与定住 K 线的常驻实线区分 */
+export function dashedV(out: number[], y0: number, y1: number, x: number, width: number, color: readonly number[], seg = 9, gap = 4) {
+  for (let y = y0; y < y1; y += seg + gap) {
+    line(out, x, y, x, Math.min(y + seg, y1), width, color);
+  }
+}
+
 /** 背景与水平网格线 */
 export function background(out: number[], w: number, h: number, rows = 4) {
   rect(out, 0, 0, w, h, rgba(PALETTE.background));

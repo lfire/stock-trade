@@ -8,6 +8,7 @@ import { intradayVolumeRatioSeries } from '../compute/indicators';
 import { pickUnit } from '../algorithms/format';
 import { getSubplotIndicator, subplotAvailableIn } from '../core/subplot-indicators';
 import type { ChartContext } from '../core/chart-context';
+import { drawPaneCrosshair } from './pane-crosshair';
 import type { Bar, IntradayPoint, OverlayTextItem } from '../types';
 
 interface IndicatorPoint {
@@ -249,10 +250,8 @@ export class IndicatorPane extends PaneElement {
       polyline(out, vis.map((v, i) => [xAt(i), y(v.value!)]), 1.5, rgba(PALETTE.chipLoss));
     }
 
-    if (ctx.crosshair != null) {
-      const x = ctx.xForIndex(ctx.crosshair, r);
-      line(out, x, r.y, x, r.y + r.h, 1, rgba(PALETTE.crosshair));
-    }
+    // 与主图同源：hover 虚线 + 定住实线，延展到每个指标副图
+    drawPaneCrosshair(out, ctx, r);
     // 鼠标所在副图的水平十字线以鼠标为中心
     if (ctx.pointer && ctx.pointer.y >= r.y && ctx.pointer.y <= r.y + r.h) {
       dashedH(out, pr.x, pr.x + pr.w, ctx.pointer.y, 1, rgba(PALETTE.crosshair), 8, 5);

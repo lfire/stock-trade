@@ -4,6 +4,7 @@
 import { PaneElement, paneBg, axisScaleText } from './pane-base';
 import { CHART_EVENTS } from '../events';
 import { rgba, line, dashedH, polyline, candle, hollowCandle, limitMark, makeScale, hbar } from '../gl/geometry';
+import { drawPaneCrosshair } from './pane-crosshair';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
 import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
 import type { ChartContext } from '../core/chart-context';
@@ -171,10 +172,8 @@ export class PricePane extends PaneElement {
       }
     }
 
-    if (ctx.crosshair != null) {
-      const x = ctx.xForIndex(ctx.crosshair, r);
-      line(out, x, r.y, x, r.y + r.h, 1, rgba(PALETTE.crosshair));   // 竖线（吸附到数据点）
-    }
+    // hover 虚线 + 定住实线（共用 helper，副图同样调用）
+    drawPaneCrosshair(out, ctx, r);
     // 水平十字线以鼠标为中心，与坐标轴定位标签使用同一 y
     if (ctx.pointer && ctx.pointer.y >= r.y && ctx.pointer.y <= r.y + r.h) {
       dashedH(out, pr.x, pr.x + pr.w, ctx.pointer.y, 1, rgba(PALETTE.crosshair), 8, 5);
@@ -204,7 +203,8 @@ export class PricePane extends PaneElement {
     // - 明细报价：按光标 / 末点所属交易日逐日取基准，末日 2026-11-13 → 1410.27 → +1.772%。
     const baseForDate = (date: string): number =>
       m.preCloseByDate?.[date] ?? ctx!.intradayBasePrice ?? m.preClose;
-    const idx = ctx!.crosshair;
+    // hover 优先；无 hover 时回落到「单击定住的 K 线」，都没有则由 last 显示最新一根
+    const idx = ctx!.crosshair ?? ctx!.pinnedCandle ?? null;
     const item = idx != null ? ctx!.getSeries()[idx] as Bar & IntradayPoint & { label?: string } : null;
     const last = ctx!.getSeries()[ctx!.viewport.end - 1] as Bar & IntradayPoint & { label?: string };
     const shown = item || last;
@@ -221,7 +221,7 @@ export class PricePane extends PaneElement {
       : (ctx!.isMultiDay ? `多日分时 · ${ctx!.getIntradayDays()} 日` : '分时');
     // K 线：每条均线在光标处（无光标取最后一根）的实时值，颜色沿用该均线配置
     const maBars = ctx!.getBars();
-    const maAt = ctx!.crosshair ?? (maBars.length - 1);
+    const maAt = ctx!.crosshair ?? ctx!.pinnedCandle ?? (maBars.length - 1);
     const maValues = ctx!.mode === 'candle'
       ? adaptiveMAPeriods(ctx!.maConfig.map((x: MAConfig) => x.period), maBars.length).map((n, i) => {
         const cfg = ctx!.maConfig[i] || {};
@@ -253,7 +253,9 @@ export class PricePane extends PaneElement {
         { label: '量', value: fmtHeadQty(b.volume) },
         { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
       ];
-      note = !item ? '最新 · 划过图表查看明细' : (b.limitState ? LIMIT_LABEL[b.limitState] : '');
+      const pinned = ctx!.pinnedCandle != null && ctx!.crosshair == null;
+      note = pinned ? '已定住 · 单击其他 K 线切换'
+        : !item ? '最新 · 划过图表查看明细' : (b.limitState ? LIMIT_LABEL[b.limitState] : '');
     } else {
       // 分时六项明细：今日最高 / 最低 / 均价 / 成交量 / 成交额 / 换手率（换手按当日累计成交量算）
       const p = item || last;

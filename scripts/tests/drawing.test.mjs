@@ -427,9 +427,6 @@ test('文本编辑入口与美化：二次点击 / Enter / 按钮均可编辑，
   assert.ok(layer.includes('e.stopPropagation()') && layer.includes('e.target === this.textInput'),
     '输入框内按键不冒泡到全局快捷键，退格不会误删画线、Enter 不会重复打开编辑');
   assert.ok(layer.includes('this.textDraft && e.target !== this.textInput'), '点击输入框之外即提交');
-  assert.ok(layer.includes('e.stopPropagation()') && layer.includes('e.target === this.textInput'),
-    '输入框内按键不冒泡到全局快捷键，退格不会误删画线、Enter 不会重复打开编辑');
-  assert.ok(layer.includes('this.textDraft && e.target !== this.textInput'), '点击输入框之外即提交');
   assert.ok(src('README.md').includes('编辑文字'));
 });
 

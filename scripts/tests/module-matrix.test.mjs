@@ -37,7 +37,7 @@ const DOM_MARK = {
   panorama: 'tape-home',
   header: 'hdr-left',
   toolbar: 'chart-tools',
-  'historical-intraday': 'sel-historical-intraday',
+  'historical-intraday': 'btn-historical-intraday',
   'big-order': 'btn-big-order',
 };
 
@@ -82,14 +82,14 @@ test('14 个模块单模块启用：依赖闭包、拓扑序、独占 DOM 与数
 
 test('未启用模块的独占标记不残留（DOM / CSS）', () => {
   // historical-intraday 的下拉只在该模块启用时出现
-  assert.ok(tpl(['core', 'historical-intraday']).includes('sel-historical-intraday'));
+  assert.ok(tpl(['core', 'historical-intraday']).includes('btn-historical-intraday'));
   for (const [label, modules] of [
     ['core+header+toolbar', ['core', 'header', 'toolbar']],
     ['preset:minimal', resolveModules({ preset: 'minimal' })],
     ['preset:intraday', resolveModules({ preset: 'intraday' })],
     ['preset:candle', resolveModules({ preset: 'candle' })],
   ]) {
-    assert.ok(!tpl(modules).includes('sel-historical-intraday'), `${label}: 历史分时下拉残留`);
+    assert.ok(!tpl(modules).includes('btn-historical-intraday'), `${label}: 历史分时按钮残留`);
   }
   // toolbar 未启用时不得带出 chart-tools
   assert.ok(!tpl(['core', 'historical-intraday']).includes('chart-tools'),
@@ -117,8 +117,8 @@ test('5 个预设：candle 真按需，candle-full 才拉起历史分时依赖�
   const fd = deriveDataset(rawBase, { preset: 'candle-full' });
   assert.equal(cd.historicalIntraday, undefined);
   assert.ok(fd.historicalIntraday && Object.keys(fd.historicalIntraday).length === 5);
-  assert.ok(!tpl(candle).includes('sel-historical-intraday'));
-  assert.ok(tpl(full).includes('sel-historical-intraday'));
+  assert.ok(!tpl(candle).includes('btn-historical-intraday'));
+  assert.ok(tpl(full).includes('btn-historical-intraday'));
 });
 
 test('full 向后兼容：模板/CSS 恒等 + 默认与 preset:full 逐字段一致', () => {

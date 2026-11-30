@@ -80,6 +80,8 @@ export class StockChart extends BaseElement {
   declare _abort: AbortController | null;
   declare _sideMo: MutationObserver | null;
   declare _defaultMA: DefaultMAItem[];
+  /** 单击定住延迟：与双击打开历史分时互斥，双击到达时取消 */
+  private pinTimer = 0;
   declare barsStyle: HTMLStyleElement | null;
   declare dragging: boolean;
   declare lastX: number | null;
@@ -202,6 +204,11 @@ export class StockChart extends BaseElement {
     this.addEventListener(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, () => this.renderPaneBars(), sig);
     this.addEventListener(CHART_EVENTS.LAYOUT_CHANGE, () => this.renderPaneBars(), sig);
     this.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, () => this.updatePaneValues(), sig);
+    // 单击定住 K 线后同步刷新副图数值；页头由下一帧 price-pane 的 HEAD_CHANGE 更新
+    this.addEventListener(CHART_EVENTS.PINNED_CANDLE_CHANGE, () => {
+      this.updatePaneValues();
+      if (this.ctx?.mode === 'candle' && this.ctx?.chipsEnabled) this.renderChipStats();
+    }, sig);
     this.addEventListener(CHART_EVENTS.VIEWPORT_CHANGE, () => this.updatePaneValues(), sig);
     this.addEventListener(CHART_EVENTS.DATA_LOADED, () => this.renderPaneBars(), sig);
     // WebGL 资源重建完成后重绘一帧，否则恢复的画布停留在空白
@@ -284,6 +291,7 @@ export class StockChart extends BaseElement {
     this.ro?.disconnect();
     this.ro = null;
     if (this.resizeFrame) { cancelAnimationFrame(this.resizeFrame); this.resizeFrame = 0; }
+    if (this.pinTimer) { clearTimeout(this.pinTimer); this.pinTimer = 0; }
     this._sideMo?.disconnect();
     this._sideMo = null;
     this._abort?.abort();       // 一次撤销宿主/canvas/window 上的全部监听
@@ -491,6 +499,18 @@ export class StockChart extends BaseElement {
       this.ctx!.setAuctionHover(null);
       this.ctx!.setClosingHover(null);
     });
+    // 单击（非双击）定住某根 K 线：稍作延迟，若 dblclick 到达则让位给「打开历史分时」
+    add(c, 'click', (e: MouseEvent) => {
+      if (this.ctx?.mode !== 'candle' || e.detail > 1) return;
+      const x = e.clientX - c.getBoundingClientRect().left;
+      const i = this.ctx.indexAtX(x);
+      if (i == null) return;
+      clearTimeout(this.pinTimer);
+      this.pinTimer = window.setTimeout(() => {
+        this.pinTimer = 0;
+        this.ctx?.setPinnedCandle(i);
+      }, 210);
+    });
     add(c, 'pointerdown', (e: MouseEvent) => { this.dragging = true; this.lastX = e.clientX - c.getBoundingClientRect().left; });
     add(window, 'pointerup', this.onPointerUp!);
     add(c, 'wheel', (e: WheelEvent) => {
@@ -502,6 +522,8 @@ export class StockChart extends BaseElement {
     }, { passive: false });
     // 日 K 双击蜡烛：请求查看该交易日的历史分时（覆盖视图由独立实例承载，主图不切换数据源）
     add(c, 'dblclick', (e: MouseEvent) => {
+      clearTimeout(this.pinTimer);   // 双击不改变定住的 K 线
+      this.pinTimer = 0;
       const ctx = this.ctx;
       if (!ctx || ctx.mode !== 'candle' || ctx.period !== '1d') return;
       const x = e.clientX - c.getBoundingClientRect().left;
@@ -711,7 +733,7 @@ export class StockChart extends BaseElement {
     if (!this.ctx?.dataset || !this.paneBars) return;
     for (const b of this.getSubplotLayout()) {
       const el = this.paneBars.querySelector(`[data-vals="${b.index}"]`);
-      if (el) el.innerHTML = this.paneValueText(b.indicator, this.ctx.crosshair);
+      if (el) el.innerHTML = this.paneValueText(b.indicator, this.ctx.crosshair ?? this.ctx.pinnedCandle ?? null);
     }
   }
 
@@ -862,6 +884,14 @@ export class StockChart extends BaseElement {
   setDrawingEditable(on: boolean) { this.drawingLayer?.setEditable(on); }
   /** 编辑当前选中的文本标注（等价于双击文本 / Enter） */
   editSelectedText() { this.drawingLayer?.editSelectedText(); }
+  /** 当前定位 K 线的交易日：单击定住优先，未定住取最新一根（供历史分时按钮取默认日期） */
+  getPinnedTradeDate(): string | null {
+    const ctx = this.ctx;
+    if (!ctx || ctx.mode !== 'candle') return null;
+    const bars = ctx.getBars();
+    const i = ctx.pinnedCandle ?? ctx.viewport.end - 1;
+    return (bars[i] as { tradeDate?: string } | undefined)?.tradeDate ?? null;
+  }
   /** 改当前编辑中画线的颜色 / 线型 / 线宽 / 锁定（进入撤销栈） */
   updateSelectedDrawing(patch: DrawingPatch) { this.drawingLayer?.updateSelected(patch); }
   /**

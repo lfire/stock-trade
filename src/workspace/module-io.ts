@@ -134,9 +134,9 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     outputs: ['把用户操作写回 config（单向数据流）'],
   },
   'historical-intraday': {
-    summary: '历史分时：日 K 选日后查看该日分时、竞价、逐笔与成交对比',
+    summary: '历史分时：工具栏按钮 / 日 K 双击，按当前定位 K 线日期打开该日分时、竞价、逐笔与成交对比',
     elements: ['detail-canvas', 'stock-chart（独立实例）', 'trade-tape'],
-    api: ['stock-chart.setHistoricalIntradayDate'],
+    api: ['stock-chart.getPinnedTradeDate', 'stock-chart.setHistoricalIntradayDate'],
     config: ['historicalIntradayDate', 'historicalAuctionEnabled', 'historicalTapeExpanded', 'tradeView', 'bigOrderAmount'],
     events: ['historical-intraday-request'],
     optional: [

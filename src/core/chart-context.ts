@@ -113,6 +113,8 @@ export class ChartContext {
   declare viewport: { start: number; end: number };
   declare priceScale: { min: number; max: number; pre?: number; dev?: number; symmetrical?: boolean };
   declare crosshair: number | null;
+  /** K 线单击定住的数据点索引；hover 优先，划出后回落到它，null 表示显示最新一根 */
+  declare pinnedCandle: number | null;
   declare auctionHover: number | null;
   declare closingHover: number | null;
   declare chipMode: ChipMode;
@@ -157,6 +159,7 @@ export class ChartContext {
     this.viewport = { start: 0, end: 0 };
     this.priceScale = { min: 0, max: 0 };
     this.crosshair = null;
+    this.pinnedCandle = null;
     this.auctionHover = null;         // 开盘竞价列 hover 索引
     this.closingHover = null;         // 尾盘竞价段 hover 索引
     this.chipMode = 'histogram';
@@ -281,6 +284,7 @@ export class ChartContext {
 
   setDataset(dataset: ChartDataset) {
     this.dataset = dataset;
+    this.pinnedCandle = null;   // 换数据集后回到默认最新一根
     // 保留原始单日分时，切换回 1 日时无需重新 fetch
     this.dataset.intradaySingle = dataset.intraday || [];
     this.barsCache.clear();
@@ -340,6 +344,7 @@ export class ChartContext {
     }
     this.mode = mode;
     this.crosshair = null;      // 多日/单日点数不同，旧索引可能越界
+    this.pinnedCandle = null;   // 切模式回到「默认展示最新一根」
     this.pointer = null;
     this.resetViewport();
     this.applyLayout();
@@ -459,6 +464,7 @@ export class ChartContext {
     if (p === this.period) return;
     this.period = p;
     this.crosshair = null;
+    this.pinnedCandle = null;   // 周期变化后 K 线序列改变，定住索引失效
     this.pointer = null;
     this.resetViewport();
     this.applyLayout();
@@ -584,6 +590,16 @@ export class ChartContext {
     this.crosshair = index;
     const item = this.getSeries()[index!] || null;
     this.emit(CHART_EVENTS.CROSSHAIR_CHANGE, { index, item, mode: this.mode });
+    this.requestRender();
+  }
+
+  /** 单击 K 线定住某根：hover 时仍显示光标处，划出图表后页头 / 副图数值回落到这根 */
+  setPinnedCandle(index: number | null): void {
+    const s = this.getSeries();
+    if (index != null && (index < 0 || index >= s.length)) index = null;
+    if (index === this.pinnedCandle) return;
+    this.pinnedCandle = index;
+    this.emit(CHART_EVENTS.PINNED_CANDLE_CHANGE, { index });
     this.requestRender();
   }
 

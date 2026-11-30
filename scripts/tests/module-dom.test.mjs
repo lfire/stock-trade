@@ -27,7 +27,7 @@ test('candle-full 预设模板：无 auction-pane / depth-book，有 chip/price/
   for (const absent of ['auction-pane', 'depth-book']) {
     assert.ok(!tpl.includes(absent), `candle 模板仍含 ${absent}`);
   }
-  for (const present of ['chip-pane', 'price-pane', 'indicator-pane', 'sel-historical-intraday']) {
+  for (const present of ['chip-pane', 'price-pane', 'indicator-pane', 'btn-historical-intraday']) {
     assert.ok(tpl.includes(present), `candle 模板缺少 ${present}`);
   }
 });

@@ -211,24 +211,9 @@ defineElements(['stock-chart', 'price-pane', 'indicator-pane']); // 按需注册
 | 序 | 组 | 内容 | 编排依据 |
 |---|---|---|---|
 | ① | 视图模式 | 分时 / K 线 | 最先做的选择，决定后面所有控件的可用集合 |
-| ② | 时间范围 | 分时「多日 1–5 日」；K 线「周期」「历史分时」 | 选完模式后先定看多久 / 什么粒度；K 线把周期与历史分时入口相邻聚合 |
+| ② | 时间范围 | 分时「多日 1–5 日」；K 线「周期」 | 选完模式后先定看多久 / 什么粒度 |
 | ③ | 行情叠加 | 分时「竞价：开」；K 线「筹码峰」「均线设置」「区间统计」 | 在既定时间范围上叠加信息，与 ② 同属模式专属组、整组显隐 |
-| ④ | 主动分析 | 画线、大单透视 | 用户发起的分析动作，与模式无关；放在模式组之后、两者连续相邻 |
-| ⑤ | 布局 | 副图数量 | 跨模式的显示结构调整，频率低于分析 |
-| ⑥ | 外观 | 暗色 / 浅色 | 全局、低频偏好，放最右 |
-
-分隔线由 `normalizeSeparators()` 按当前可见项自动整理，窄屏换行时首尾分隔线自动隐藏；鼠标悬停各组可看到该组在决策链中的定位。
-
-### 标题栏编排依据
-
-第一行标题栏（`.hdr-row`）从左到右按「**用户决策链 + 作用范围**」组织：同作用域控件收成连续组，模式切换时整组显隐、不在中间留空洞；组间用统一分隔线，组内只用间距，`data-group` / `title` 标注每组定位。
-
-| 序 | 组 | 内容 | 编排依据 |
-|---|---|---|---|
-| ① | 视图模式 | 分时 / K 线 | 最先做的选择，决定后面所有控件的可用集合 |
-| ② | 时间范围 | 分时「多日 1–5 日」；K 线「周期」「历史分时」 | 选完模式后先定看多久 / 什么粒度；K 线把周期与历史分时入口相邻聚合 |
-| ③ | 行情叠加 | 分时「竞价：开」；K 线「筹码峰」「均线设置」「区间统计」 | 在既定时间范围上叠加信息，与 ② 同属模式专属组、整组显隐 |
-| ④ | 主动分析 | 画线、大单透视 | 用户发起的分析动作，与模式无关；放在模式组之后、两者连续相邻 |
+| ④ | 主动分析 | 画线、大单透视、历史分时 | 用户发起的分析动作，与模式无关；放在模式组之后、跨模式连续相邻 |
 | ⑤ | 布局 | 副图数量 | 跨模式的显示结构调整，频率低于分析 |
 | ⑥ | 外观 | 暗色 / 浅色 | 全局、低频偏好，放最右 |
 
@@ -303,7 +288,7 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 | 类别 | 事件（`CHART_EVENTS`） |
 |---|---|
 | 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change` |
-| 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`auction-hover`、`closing-hover` |
+| 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`pinned-candle-change`（K 线单击定住的数据点）、`auction-hover`、`closing-hover` |
 | 配置变化 | `viewport-change`、`layout-change`、`period-change`、`chip-mode-change`、`ma-config-change`、`macd-params-change`、`intraday-days-change`、`subplot-config-change`、`theme-change`、`compute-mode-change` |
 | 交互开关 | `auction-toggle`、`chips-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change` |
 | 渲染上下文 | `webglcontext-lost`、`webglcontext-restored` |
@@ -375,7 +360,7 @@ ws.config = { theme: { up: '#D33', down: '#090', bg: '#101418' } };  // 未给�
 
 ## 区间统计
 
-K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线（默认可视区最后 20 根）：两侧手柄可拖动调整起止，顶部显示日期与「N周期」，点 × / 按 Esc / 再点按钮退出，切周期或切到分时自动退出。选区期间页头显示区间汇总：
+K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线，**终点恒为当日最新 K 线**：无定位时**从当日前推 5 个周期**统计，有定位 K 柱时**从定位柱一直统计到当日最新 K 线**（周期数随定位位置变化）：两侧手柄可拖动调整起止，顶部显示日期与「N周期」，点 × / 按 Esc / 再点按钮退出，切周期或切到分时自动退出。选区期间页头显示区间汇总：
 
 - **区间涨跌**：终点收盘价相对**起点 K 线昨收**的涨跌额 / 涨跌幅（与「至今」同口径）；停在最新一根时即当日涨跌幅。
 - **周期**：起止含两端的 K 线根数。
@@ -384,7 +369,7 @@ K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线（
 - **大单净额**：单笔成交额 ≥ 30 万的主动买入减主动卖出；区间内任一交易日缺少逐笔数据时显示「—」，不用部分数据凑数。
 
 ```js
-chart.setRangeSelection({ start: 100, end: 119 }); // 传 null 退出；不传参数 = 可视区末 20 根
+chart.setRangeSelection({ start: 100, end: 104 }); // 传 null 退出；不传参数 = 以当日最新 K 线为终点（无定位前推 5 周期，有定位从定位柱到当日）
 const range = chart.getRangeSelection();           // { start, end, startLabel, endLabel, stats }
 chart.addEventListener('range-change', (e) => console.log(e.detail.range?.stats.pct));
 
@@ -395,6 +380,12 @@ const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 ---
 
 ## 画线（分时 / K 线）
+
+**历史分时按钮**：工具栏「历史分时」是与「大单透视」同形态的功能按钮（不再附带日期下拉）。点击后打开历史分时覆盖视图，默认加载**当前定位 K 线**对应交易日的数据（未定住则最新一根）；该日没有历史分时数据时给出轻提示、界面保持不动；已打开时再次点击返回图表。日 K 双击蜡烛仍可直接打开对应交易日；覆盖视图内仍可用日期控件切换交易日。
+
+**hover / 定住线型**：鼠标划过的十字线竖线为**虚线**，当前定位 K 柱的标记为**实线且一直展示**（hover 时两条并存，便于区分光标位置与定住位置）。两条竖线由主图与所有指标副图共用同一绘制逻辑，**从主图贯穿到最底部副图**，在副图里也分别保持虚线 / 实线，不会变成实线或中断。
+
+**K 线数据定住**：默认进入 K 线时页头 / 副图展示**最新一根** K 线的数据；鼠标划过时仍按现有十字线交互显示光标处数据；**单击**某根 K 线即定住它，划出图表后数据保持显示这根（并有一条淡色竖线标记），再次单击其他 K 线可切换；**双击**仍打开该交易日的历史分时，且不会改变已定住的 K 线。切换模式 / 周期 / 数据集时回到默认最新一根。
 
 **统一裁剪与越界句柄**：所有画线（线段 / 射线 / 箭头 / 通道 / 黄金分割 / 智能撑压 / 矩形 / 圆 / 文本，以及光晕、标签、命中区）都统一裁剪到绘图区，超出边界的部分不显示，允许锚点定义到边界之外；**操作句柄不裁剪**，锚点被拖出边界（甚至拖出组件）后仍能看到、并可在边界外点回来继续拖动编辑。
 
@@ -427,31 +418,6 @@ chart.setDrawingTool(null);                  // 完成画线
 ```
 
 其他 API：`getDrawings()`、`clearDrawings()`、`deleteDrawing()`、`undoDrawing()`、`redoDrawing()`、`toggleDrawings()`、`toggleDrawSnap()`、`toggleDrawLock()`（作用于当前选中线）、`toggleDrawContinuous()`、`getDrawingState()`、`setDrawingEditable(on)`、`updateSelectedDrawing({ color, dash, lineWidth, locked })`；工具清单由 `DRAWING_TOOLS` / `toolsForMode(mode)` 提供（纯函数，`@lfire/stock-chart/pure`）。
-
-### 持久化扩展（当前未启用）
-
-组件只依赖 `DrawingStorage` 接口，默认使用 `createMemoryDrawingStorage()`：仅当前实例内存，不产生任何外部存储副作用。已为以下场景预留适配器骨架，**由接入方显式注入并打开开关才会生效**：
-
-| 场景 | 适配器 | 行为 |
-|---|---|---|
-| 当前进程共享 | `createProcessDrawingStorage(map?)` | 进程内 `Map`；多个图表实例注入同一 map 即可共享，读写都深拷贝 |
-| 本地缓存 | `createLocalCacheDrawingStorage(store, prefix?)` | `StorageLike` 由调用方注入（`localStorage` / `sessionStorage` / 自实现），JSON 序列化、坏数据返回 null；模块本身不触碰全局对象，SSR 安全 |
-| 接口逻辑持久化 | `createRemoteDrawingStorage(io)` | 委托调用方 `load / save / remove`，同步或 `Promise` 均可 |
-
-分区键 `drawingStoreKey({ symbol, mode, scope })` 按标的 + 分时/K 线 + 可选作用域隔离（如账户、工作区、周期）。
-
-```js
-import { createLocalCacheDrawingStorage } from '@lfire/stock-chart/pure';
-
-chart.setDrawingStorage(createLocalCacheDrawingStorage(window.localStorage), {
-  autoSave: true,   // 数据变更自动写入，默认 false
-  autoLoad: true,   // 切换模式 / 标的时按分区自动加载，默认 false
-  scope: 'account-a',
-});
-chart.getDrawingStorage();   // 'memory' | 'process' | 'local' | 'remote' …
-```
-
-打开后：每次画线变更自动保存；切换图表模式或标的时按分区加载，异步结果会校验分区键，过期则丢弃；存储失败静默降级，不影响画线主流程。也可以不注入适配器，继续用 `getDrawings() / setDrawings()` 自行持久化。**当前版本不注入任何适配器，也不会写任何外部存储。**
 
 ### 持久化扩展（当前未启用）
 
