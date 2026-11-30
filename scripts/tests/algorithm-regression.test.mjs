@@ -94,7 +94,7 @@ function refBuckets(points, size) {
   };
   const g = new Map();
   for (const p of points) {
-    if (p.time > '15:00' || !(p.volume > 0)) continue;
+    if (p.time > '15:00') continue;   // 零成交分钟也出根（行情软件同样显示为平盘 K 线）
     const k = key(p.time);
     if (!g.has(k)) g.set(k, []);
     g.get(k).push(p);
@@ -203,7 +203,7 @@ test('K 线周期：日/周/月/季/年聚合根数递减且合法', () => {
 });
 
 test('分钟 K：1m/5m/15m/30m/60m/120m 根数正确且无跨午休 K 线', () => {
-  for (const [size, expected] of [[1, 238], [5, 48], [15, 16], [30, 8], [60, 4], [120, 2]]) {
+  for (const [size, expected] of [[1, 240], [5, 48], [15, 16], [30, 8], [60, 4], [120, 2]]) {
     const out = aggregateIntraday(intraday, size, manifest);
     assert.equal(out.length, expected, `${size}m 应 ${expected} 根，实际 ${out.length}`);
     const groups = refBuckets(intraday, size);
@@ -212,8 +212,13 @@ test('分钟 K：1m/5m/15m/30m/60m/120m 根数正确且无跨午休 K 线', () =
       const g = groups[i];
       const crossesNoon = g.some((p) => p.time <= '11:30') && g.some((p) => p.time >= '13:00');
       assert.ok(!crossesNoon, `${size}m 第 ${i} 根跨午休：${g[0].time}~${g.at(-1).time}`);
-      assert.equal(out[i].open, g[0].price, `${size}m 第 ${i} 根 open`);
+      // 无逐笔时：开 = 首分钟的上一分钟收盘（当日首分钟取自身），收 = 末分钟分时价
+      const pos = intraday.indexOf(g[0]);
+      const expectOpen = pos > 0 ? intraday[pos - 1].price : g[0].price;
+      assert.equal(out[i].open, expectOpen, `${size}m 第 ${i} 根 open`);
       assert.equal(out[i].close, g.at(-1).price, `${size}m 第 ${i} 根 close`);
+      assert.ok(out[i].high >= Math.max(out[i].open, out[i].close) && out[i].low <= Math.min(out[i].open, out[i].close),
+        `${size}m 第 ${i} 根高低包含开收`);
       assert.equal(out[i].volume, g.reduce((s, p) => s + p.volume, 0), `${size}m 第 ${i} 根 volume`);
     }
   }

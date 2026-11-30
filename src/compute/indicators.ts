@@ -154,7 +154,15 @@ export function computeIndicator(name: string, bars: Bar[], params: ComputeParam
     case 'KDJ': return { type: 'multi-line', values: kdj(bars, params.n || 9) };
     case 'VOL': return { type: 'bar', values: bars.map((b) => ({ time: b.timestamp, value: b.volume, up: b.close >= b.open })) };
     case 'AMOUNT': return { type: 'bar', values: bars.map((b) => ({ time: b.timestamp, value: b.amount, up: b.close >= b.open })) };
-    case 'VOL_RATIO': return { type: 'line', values: volumeRatio(bars, params.n || 5) };
+    case 'VOL_RATIO': {
+      // 分钟 K 自带标准量比（algorithms/minute-bars：当日每分钟均量 ÷ 前 5 日每分钟均量），优先使用；
+      // 日 K 及以上无此字段，按「本根量 ÷ 前 5 根均量」计算
+      const base = volumeRatio(bars, params.n || 5);
+      return { type: 'line', values: base.map((v, i) => {
+        const vr = (bars[i] as Bar & { volumeRatio?: number }).volumeRatio;
+        return typeof vr === 'number' && Number.isFinite(vr) ? { ...v, value: vr } : v;
+      }) };
+    }
     default: throw new Error(`unknown indicator: ${name}`);
   }
 }

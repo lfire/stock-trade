@@ -57,7 +57,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     api: ['stock-chart.setMode', 'stock-chart.setPeriod', 'stock-chart.setMovingAverages', 'stock-chart.addMovingAverage', 'stock-chart.updateMovingAverage', 'stock-chart.removeMovingAverage'],
     config: ['mode', 'period', 'movingAverages', 'maPanelOpen'],
     events: ['period-change', 'ma-config-change', 'historical-intraday-request'],
-    outputs: ['日 / 周 / 月 / 季 / 年及分钟周期 K 线（由 bars / intraday 聚合）'],
+    outputs: ['日 / 周 / 月 / 季 / 年 K 线（由 bars 聚合）', '1 / 5 / 15 / 30 / 60 / 120 分钟 K 线（最近 5 个交易日分时 + 逐笔推导分钟内开高低，带换手与量比）'],
   },
   auction: {
     summary: '开盘 / 收盘集合竞价段：虚拟价阶梯线、匹配量 / 未匹配量',

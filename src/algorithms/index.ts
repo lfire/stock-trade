@@ -195,6 +195,12 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     inputs: '分时点、当日逐笔', outputs: '每分钟 20 帧的最新价 / 累计量额 / 均价快照',
     sharedBy: ['runtime'], pure: true,
   },
+  'minute-bars': {
+    id: 'minute-bars', concept: '分钟级 K 线推导（多日分时 + 逐笔分钟内开高低、换手、量比）',
+    inputs: '多日分时点、各交易日逐笔、昨收、流通股本、日 K', outputs: '1 / 5 / 15 / 30 / 60 / 120 分钟 K 线',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
 export * from './intraday-replay';
+export * from './minute-bars';

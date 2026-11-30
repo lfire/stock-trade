@@ -14,7 +14,7 @@ import { limitPricesFor } from '../algorithms/price-limits';
 
 interface IndicatorPoint { value: number | null; }
 interface IndicatorResult { type: string; values: IndicatorPoint[]; }
-import { PERIOD_LABEL } from '../core/bar-aggregator';
+import { PERIOD_LABEL, periodMeta } from '../core/bar-aggregator';
 import { adaptiveMAPeriods } from '../core/indicator-params';
 import { turnoverRateOf } from '../algorithms/vwap';
 
@@ -219,7 +219,13 @@ export class PricePane extends PaneElement {
     const shown = item || last;
     // 竞价段（集合竞价 / 尾盘竞价）悬停时页头不联动：竞价数据已由竞价气泡展示，页头保持收盘状态
     const shownDate = shown?.tradeDate || m.tradeDate;   // 多日分时用光标所在交易日
-    const date = shown ? (ctx!.mode === 'candle' ? (shown.label || shown.tradeDate) : `${shownDate} ${shown.time}`) : m.tradeDate;
+    // 分钟级 K 线可跨多个交易日：时间带上交易日（如 2026-11-13 13:10）
+    const minuteK = ctx!.mode === 'candle' && periodMeta(ctx!.period)?.kind === 'minute';
+    const date = shown
+      ? (ctx!.mode === 'candle'
+        ? (minuteK ? `${shown.tradeDate} ${shown.label ?? ''}`.trim() : (shown.label || shown.tradeDate))
+        : `${shownDate} ${shown.time}`)
+      : m.tradeDate;
 
     // 结构化字段：日期时间只在标题行出现一次；指标拆成固定槽位 + 等宽数字，
     // hover 时只更新数值、不重建结构，避免整段文本重排造成跳动。
@@ -242,7 +248,8 @@ export class PricePane extends PaneElement {
       }) : [];
     // 涨跌停价：分时按当前显示交易日的昨收，K 线按当前 K 线的昨收（前一根收盘）；
     // 比例优先用注入的 limitRate，否则按标的判定。hover / 定住切换数据点时随之联动。
-    const limitBase = ctx!.mode === 'candle'
+    // 分钟 K 的 preClose 是上一根收盘，涨跌停须按该交易日昨收计算
+    const limitBase = ctx!.mode === 'candle' && !minuteK
       ? ((shown as Bar).preClose || baseForDate(shownDate) || m.preClose)
       : (baseForDate(shownDate) || m.preClose);
     const lim = limitPricesFor(limitBase, m.symbol, m.name, m.limitRate);
@@ -257,7 +264,13 @@ export class PricePane extends PaneElement {
       // K 线明细：开 / 高 / 低 / 量比 / 换手 / 成交量 / 成交额 / 涨停 / 跌停
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
-      const vr = (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
+      // 量比：日 K 及以上为「本根量 ÷ 前 5 根均量」（日量比）；分钟 K 为标准量比
+      // （当日截至本根的每分钟均量 ÷ 前 5 日每分钟均量，algorithms/minute-bars）
+      const vr = minuteK
+        ? (b as Bar & { volumeRatio?: number }).volumeRatio
+        : (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
+      // 分钟 K 单根换手常 < 0.01%，按量级保留 3 位小数，避免恒显示 0.00%
+      const turn = turnoverRateOf(b.volume, m.floatShares);
       // 至今：光标所在 K 线的昨收（前一根收盘）→ 最新一根收盘的涨跌幅，周期为含两端的 K 线根数；
       // 只在划过 K 线时给出，显示在页头当前价之后（未划过隐藏）
       since = idx != null ? returnToLatest(maBars, idx) : null;
@@ -267,8 +280,8 @@ export class PricePane extends PaneElement {
         { label: '开', value: b.open.toFixed(2), width: priceW },
         { label: '高', value: b.high.toFixed(2), width: priceW },
         { label: '低', value: b.low.toFixed(2), width: priceW },
-        { label: '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5 },
-        { label: '换', value: `${turnoverRateOf(b.volume, m.floatShares).toFixed(2)}%`, width: 6.5 },
+        { label: minuteK ? '量比' : '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5 },
+        { label: '换', value: `${turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)}%`, width: 6.5 },
         { label: '量', value: fmtHeadQty(b.volume) },
         { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
         ...limitMetrics,
@@ -337,8 +350,12 @@ export class PricePane extends PaneElement {
         const bar = bars[bi] as Bar & { label?: string };
         if (!bar) continue;
         const x = ctx!.xForIndex(bi, r);
-        const text = ctx!.period === '1d' ? bar.tradeDate.slice(5) : (bar.label || bar.tradeDate.slice(5));
-        const tx = Math.max(kpr.x + 2, Math.min(kpr.x + kpr.w - 50, x - 24));
+        const minuteAxis = periodMeta(ctx!.period)?.kind === 'minute';
+        const text = ctx!.period === '1d' ? bar.tradeDate.slice(5)
+          : minuteAxis ? `${bar.tradeDate.slice(5)} ${bar.label ?? ''}`.trim()
+            : (bar.label || bar.tradeDate.slice(5));
+        const tw = minuteAxis ? 72 : 50;
+        const tx = Math.max(kpr.x + 2, Math.min(kpr.x + kpr.w - tw, x - tw / 2));
         ktimes.push({ x: tx, y: r.y + r.h - 16, text, color: PALETTE.textMuted });
       }
       // K 线：左右都显示价格刻度

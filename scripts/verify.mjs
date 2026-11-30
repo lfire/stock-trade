@@ -555,8 +555,12 @@ ok(indSrc.includes('前 N 个值取简单平均') && indSrc.includes('out[n - 1]
 ok(indSrc.includes('dif.findIndex((v) => v != null)'), 'MACD DEA 未在 DIF 有效段上递推');
 ok(indSrc.includes('intradayVolumeRatio') && indSrc.includes('elapsedMarketMinutes'),
   '缺少分时量比（累计开市分钟）实现');
+// 分钟 K 实现收口在 algorithms/minute-bars：按 intradayBucket（时段内、收盘点 clamp 到 SESSION_MINUTES）分桶
 const aggSrc = readFileSync(path.join(root, 'src/core/bar-aggregator.ts'), 'utf8');
-ok(aggSrc.includes('intradayBucket') && aggSrc.includes('SESSION_MINUTES'),
+const mbSrc = readFileSync(path.join(root, 'src/algorithms/minute-bars.ts'), 'utf8');
+const mtSrc = readFileSync(path.join(root, 'src/algorithms/market-time.ts'), 'utf8');
+ok(aggSrc.includes('buildMinuteBars(') && mbSrc.includes('intradayBucket(m.p.time, n)')
+  && mtSrc.includes('SESSION_MINUTES - 1'),
   '分钟 K 未按时段边界分桶');
 ok(readFileSync(path.join(root, 'src/elements/price-pane.ts'), 'utf8').includes("'日量比'"),
   'K 线面板未标注日线量比口径');

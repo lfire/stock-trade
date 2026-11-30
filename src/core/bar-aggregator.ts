@@ -3,6 +3,9 @@
 import type { Bar, IntradayPoint, ChartDataset, Manifest } from '../types';
 // isoWeek（周 K 分组）与 intradayBucket（分钟分桶）统一复用 algorithms/market-time 的唯一实现。
 import { isoWeek, intradayBucket } from '../algorithms/market-time';
+import { buildMinuteBars, avg5DailyVolume } from '../algorithms/minute-bars';
+import type { MinuteBarOptions } from '../algorithms/minute-bars';
+import { dayTrades } from './day-trades';
 export { intradayBucket };
 
 /** 聚合后的 K 线：与 Bar 同构，额外带时间轴 label */
@@ -80,48 +83,37 @@ export function aggregateDaily(bars: Bar[], period: string): Bar[] {
 }
 
 /**
- * 当日分时 → 分钟 K。按 A 股交易时段边界分组（上午 9:30–11:30、下午 13:00–15:00 各自独立），
- * 每 size 分钟一根；上午 / 下午各 SESSION_MINUTES（120）分钟，11:30 / 15:00 的收盘点
- * 归入所在时段最后一根，绝不跨午休成根。分桶键由 algorithms/market-time 的 intradayBucket
- * 统一产生（收盘点归入该时段最后一根，保证 120 分钟恰好产出 120/size 根）。
- * open/close 取首末价、high/low 取区间极值、量额求和；preClose 取上一根收盘。
- */export function aggregateIntraday(series: IntradayPoint[], size: number, manifest: Manifest): Bar[] {
-  const pts = (series || []).filter((p) => p.time <= '15:00' && p.volume > 0);
-  const groups = new Map<string, IntradayPoint[]>();
-  for (const p of pts) {
-    const key = intradayBucket(p.time, size);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(p);
-  }
-  const out: AggregatedBar[] = [];
-  for (const g of groups.values()) {
-    const first = g[0], last = g[g.length - 1];
-    let high = -Infinity, low = Infinity, volume = 0, amount = 0;
-    for (const p of g) {
-      high = Math.max(high, p.price);
-      low = Math.min(low, p.price);
-      volume += p.volume;
-      amount += p.amount;
-    }
-    const preClose: number = out.length ? out[out.length - 1].close : manifest.preClose;
-    const close = last.price, open = first.price;
-    out.push({
-      timestamp: last.timestamp, tradeDate: manifest.tradeDate, label: first.time,
-      open, high, low, close, preClose, volume, amount,
-      turnoverRate: 0,
-      amplitude: +(((high - low) / preClose) * 100).toFixed(2),
-      pctChg: +(((close - preClose) / preClose) * 100).toFixed(2),
-      change: +(close - preClose).toFixed(2),
-      limitState: '',
-    });
-  }
-  return out;
+ * 分时点（可多日）→ 分钟 K：实现收口在 algorithms/minute-bars（buildMinuteBars）。
+ * 本函数保留原签名，按 manifest 补齐昨收 / 流通股本，opts 可注入逐笔与前 5 日均量。
+ */
+export function aggregateIntraday(
+  series: IntradayPoint[], size: number, manifest: Manifest,
+  opts: Partial<MinuteBarOptions> = {},
+): Bar[] {
+  return buildMinuteBars(series || [], size, {
+    fallbackDate: manifest.tradeDate,
+    preCloseOf: (d) => manifest.preCloseByDate?.[d] ?? (d === manifest.tradeDate ? manifest.preClose : undefined),
+    floatShares: manifest.floatShares,
+    ...opts,
+  });
 }
 
 /** 统一入口：按周期键生成当前 K 线序列 */
 export function buildBars(dataset: ChartDataset, period: string): Bar[] {
   if (!dataset) return [];
   const meta = periodMeta(period)!;
-  if (meta.kind === 'minute') return aggregateIntraday(dataset.intraday, meta.size!, dataset.manifest);
+  if (meta.kind === 'minute') {
+    // 多日分时（最近 5 个交易日）优先：单日只够 2 根 120 分钟 K；无多日数据时退回当日分时
+    const pts = dataset.intradayMulti?.length ? dataset.intradayMulti : dataset.intraday;
+    const daily = dataset.bars ?? [];
+    return aggregateIntraday(pts, meta.size!, dataset.manifest, {
+      // 逐笔给出分钟内开 / 高 / 低；缺逐笔的交易日按「开 = 上一分钟收」推导
+      tradesOf: (d) => dayTrades(dataset, d),
+      avg5VolumeOf: (d) => avg5DailyVolume(daily, d),
+      preCloseOf: (d) => dataset.manifest.preCloseByDate?.[d]
+        ?? daily.find((b) => b.tradeDate === d)?.preClose
+        ?? (d === dataset.manifest.tradeDate ? dataset.manifest.preClose : undefined),
+    });
+  }
   return aggregateDaily(dataset.bars, meta.key);
 }

@@ -25,7 +25,10 @@ export const RANGE_CSS = `${rangeVisualCSS('sc-range')}
 .sc-range .handle:hover,.sc-range .handle.drag{filter:brightness(1.12)}
 `;
 
-const barLabel = (b: Bar & { label?: string }): string => (b.label ?? b.tradeDate ?? '').replace(/-/g, '/');
+// 分钟 K 的 label 是 'HH:MM'，可跨多个交易日：带上交易日，避免区间起止只有时间无法区分日期
+const barLabel = (b: Bar & { label?: string }): string => (b.label && b.label.includes(':')
+  ? `${(b.tradeDate ?? '').replace(/-/g, '/')} ${b.label}`
+  : (b.label ?? b.tradeDate ?? '').replace(/-/g, '/'));
 
 export class RangeSelectionLayer {
   private readonly root: HTMLDivElement;

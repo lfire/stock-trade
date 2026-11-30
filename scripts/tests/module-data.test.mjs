@@ -76,10 +76,10 @@ test('preset:minimal 只保留 core + 分时主图所需数据', () => {
   }
 });
 
-test('显式 modules 优先：core+price-candle 不派生 chips', () => {
+test('显式 modules 优先：core+price-candle 不派生 chips，但派生多日分时供分钟级 K 线', () => {
   const d = deriveDataset(rawBase, { modules: ['core', 'price-candle'] });
   assert.equal(d.chips, undefined);
-  assert.equal(d.intradayMulti, undefined);
+  assert.ok(d.intradayMulti?.length > d.intraday.length, '分钟级 K 线需要最近多日分时');
   assert.ok(d.bars.length === 935);
 });
 

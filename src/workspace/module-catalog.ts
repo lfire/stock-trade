@@ -101,7 +101,8 @@ const BUILTIN_MODULES: WorkspaceModuleDef[] = [
   {
     id: 'price-candle',
     label: 'K 线蜡烛',
-    requiresData: ['bars'],
+    // 分钟级 K 线按最近 5 个交易日分时推导（单日只够 2 根 120 分钟 K）
+    requiresData: ['bars', 'intradayMulti'],
     dependencies: ['core'],
     presets: ['full', 'candle'],
     templateKeys: ['chart'],

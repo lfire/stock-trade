@@ -14,9 +14,10 @@ import { buildVolumeCompare, volumeComparePrevious } from '../algorithms/volume-
 import { bigTradeContribution,
   BIG_TRADE_AMOUNT, bigTradeNet, bigTradeNetByMinute, bigTradeNetByBucket, bigTradeNetByPeriod,
 } from '../algorithms/big-trade-flow';
-import { deriveHistoricalDayView, deriveHistoricalOrderFlow } from '../algorithms/historical-intraday';
+import { deriveHistoricalOrderFlow } from '../algorithms/historical-intraday';
 import { pendingVolumeByMinute } from '../algorithms/order-book';
 import { PERIODS } from './bar-aggregator';
+import { dayTrades } from './day-trades';
 import { fundGameByMinute, FUND_TIER_LABELS, FUND_TIER_COLOR_KEYS } from '../algorithms/fund-game';
 import type { ChartContext } from './chart-context';
 import type { Bar, ChartDataset, ChartMode, IntradayPoint, OrderRecord, TradeTick } from '../types';
@@ -117,20 +118,8 @@ const VOLUME_COMPARE: SubplotIndicatorDef = {
   },
 };
 
-/** 各数据集按交易日缓存的逐笔（当日取 dataset.trades，历史日由 historicalIntraday 现场派生） */
-const tradesCache = new WeakMap<object, Map<string, TradeTick[] | null>>();
 function tradesOf(ds: ChartDataset, date: string): TradeTick[] | null {
-  let byDate = tradesCache.get(ds);
-  if (!byDate) { byDate = new Map(); tradesCache.set(ds, byDate); }
-  if (byDate.has(date)) return byDate.get(date)!;
-  let out: TradeTick[] | null = null;
-  if (date === ds.manifest?.tradeDate && ds.trades?.length) out = ds.trades as TradeTick[];
-  else {
-    const series = ds.historicalIntraday?.[date];
-    if (series?.points?.length) out = deriveHistoricalDayView(series, ds.bars ?? [], ds.manifest).trades;
-  }
-  byDate.set(date, out);
-  return out;
+  return dayTrades(ds, date);   // 与分钟级 K 线共用同一份带缓存的逐笔取数（core/day-trades）
 }
 
 /** 大单净额序列缓存：按数据集 + 模式 + 周期 + 序列长度 / 首末时间（序列不变则复用） */
@@ -168,8 +157,19 @@ function bigNetSeries(ctx: ChartContext): SubplotSeries {
     const meta = PERIODS.find((p) => p.key === ctx.period);
     let nets: Array<number | null>;
     if (meta?.kind === 'minute') {
-      const trades = tradesOf(ds, ds.manifest.tradeDate);
-      nets = trades ? bigTradeNetByBucket(trades, bars.map((b) => b.label ?? ''), meta.size ?? 1) : bars.map(() => null);
+      // 分钟 K 可跨多个交易日：按交易日分别用该日逐笔分桶（不同日的同名 label 互不串桶）
+      nets = bars.map(() => null);
+      const byDate = new Map<string, number[]>();
+      bars.forEach((b, i) => {
+        if (!byDate.has(b.tradeDate)) byDate.set(b.tradeDate, []);
+        byDate.get(b.tradeDate)!.push(i);
+      });
+      for (const [date, idxs] of byDate) {
+        const trades = tradesOf(ds, date);
+        if (!trades) continue;
+        const v = bigTradeNetByBucket(trades, idxs.map((i) => bars[i].label ?? ''), meta.size ?? 1);
+        idxs.forEach((i, k) => { nets[i] = v[k]; });
+      }
     } else {
       const days = (ds.bars ?? []).map((b) => b.tradeDate);
       const netByDate = new Map<string, number>();
