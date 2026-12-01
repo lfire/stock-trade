@@ -153,7 +153,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     summary: '大单透视：按委托还原大单（主动 / 被动买卖），区间与时刻统计大单买卖、净额、成本，支持当日与历史',
     elements: ['detail-canvas（.cover-bigorder 区域）'],
     api: ['aggregateOrders', 'selectBigOrders', 'summarizeBigOrders'],
-    config: ['bigOrderDate', 'bigOrderMin', 'bigOrderSide', 'bigOrderMetric', 'tapeSet', 'tapePlacement'],
+    config: ['bigOrderDate', 'bigOrderMin', 'bigOrderSide', 'bigOrderMetric', 'bigOrderSubplot', 'tapeSet', 'tapePlacement'],
     events: ['workspace-config-change'],
     optional: [
       { key: 'historicalIntraday', desc: '注入通道：授权历史逐笔可带 L2 买卖委托号 buyOrdId / sellOrdId，大单按真实委托聚合' },

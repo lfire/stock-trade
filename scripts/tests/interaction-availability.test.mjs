@@ -446,3 +446,26 @@ test('工具栏下拉样式统一为分时按钮同款、两处冗余提示移�
     && !ctl.includes("show('auction-toggle-wrap'"), '多日时整组隐藏竞价开关，且显隐不被别处覆盖');
   assert.ok(src('scripts/verify.mjs').includes('多日场景直接隐藏竞价开关'));
 });
+
+test('覆盖视图已打开时页签以配置为准：大单透视 ↔ 历史分时等工具栏切换不被忽略', () => {
+  const det = readFileSync(join(root, 'src/workspace/detail.ts'), 'utf8');
+  const i = det.indexOf('if (histActive) {');
+  const block = det.slice(i, det.indexOf('} else {', i));
+  assert.ok(block.includes('} else if (s.detailSet !== effectiveSet) {')
+    && block.includes('switchDetailSet(ctx, effectiveSet);'),
+    '历史分时有数据且覆盖视图已打开时，配置的 tapeSet 与当前页签不同须切换（否则在大单透视中点历史分时无效）');
+  assert.ok(/switchDetailSet\(ctx, set\);\s*ctx\.patchConfig\(\{ tapeSet: set \}\)/.test(det),
+    '页签点击先切页签再写配置，保证以配置为准时不会把用户手动切换的页签打回');
+});
+
+test('历史分时工具栏按钮命名为「历史明细」，展开态以按下样式表示', () => {
+  const det = readFileSync(join(root, 'src/workspace/detail.ts'), 'utf8');
+  assert.ok(det.includes("tBtn.textContent = '历史明细';") && det.includes("tBtn.setAttribute('aria-pressed', String(expanded))"));
+  assert.ok(!det.includes('展开逐笔明细') && !det.includes('收起逐笔明细'));
+});
+
+test('历史分时与大单透视的日期选择器同款：大单侧栏不再覆盖共享日期控件尺寸', () => {
+  const tpl = readFileSync(join(root, 'src/workspace/template.ts'), 'utf8');
+  assert.ok(!/\.bo-side-head \.hist-date-(trigger|group)/.test(tpl), '大单侧栏不得单独改写日期触发器宽度 / 间距');
+  assert.ok(tpl.includes('.detail-cover .hist-date-trigger { min-width: 124px; }'), '共享样式为唯一真源');
+});

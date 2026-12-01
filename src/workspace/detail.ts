@@ -1147,7 +1147,10 @@ function applyHistoricalViewState(ctx: WorkspaceContext): void {
   }
   const tBtn = host.querySelector<HTMLButtonElement>('#hist-tape-toggle');
   if (tBtn) {
-    tBtn.textContent = expanded ? '收起逐笔明细' : '展开逐笔明细';
+    // 按钮名固定为「历史明细」，展开态用按下样式表示，悬停提示说明当前操作
+    tBtn.textContent = '历史明细';
+    tBtn.title = expanded ? '收起历史明细，返回分时图' : '展开该交易日的历史逐笔明细';
+    tBtn.setAttribute('aria-pressed', String(expanded));
     tBtn.classList.toggle('active', expanded);
   }
 }
@@ -1401,10 +1404,14 @@ export function syncDetail(ctx: WorkspaceContext): void {
     ? 'trades' : config.tapeSet;
   if (histActive) {
     applyHistoricalViewState(ctx);
-    // 首次打开落在「历史分时」tab；已打开时保留用户当前 tab（不重复强制 set，避免 tab 切换被打回）。
+    // 首次打开落在「历史分时」tab。已打开时页签以配置为准：工具栏「历史分时 / 大单透视」按钮、
+    // 双击 K 线都只写 tapeSet，若当前页签不同（如在大单透视中点历史分时，或反之）→ 切到配置指定的页签。
+    // 页签点击是「先 switchDetailSet 再写配置」，到这里 s.detailSet 已与配置一致，不会被打回。
     if (!s.detailCover) {
       s.detailSet = 'intraday';
       openDetail(ctx);
+    } else if (s.detailSet !== effectiveSet) {
+      switchDetailSet(ctx, effectiveSet);
     }
   } else {
     // 覆盖视图承载的都是交易日级数据（逐笔 / 挂单 / 全景 / 大单），与主图模式无关：K 线下同样可用

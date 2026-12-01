@@ -125,6 +125,7 @@ export function createHistPlayback(o: HistPlaybackOptions): HistPlayback {
   let sim = 0;
   let speed = DEFAULT_SPEED;
   let lastIndexValue = -1;
+  let toggleState = '';   // 播放按钮当前图标状态（'play' | 'pause' | 'replay'）
 
   // 进度 sim 以「分钟」为单位：分时点 i 占 [i, i+1)，其中再均分为 steps 帧（每 3 秒一帧）
   const steps = Math.max(1, Math.floor(o.steps ?? HIST_PLAY_STEPS_PER_MINUTE));
@@ -141,10 +142,17 @@ export function createHistPlayback(o: HistPlaybackOptions): HistPlayback {
     range.value = String(sim);
     range.style.setProperty('--hp-p', String(Math.min(1, sim / total())));
     now.textContent = o.timeOf(index, step) || '15:00:00';
-    toggle.innerHTML = playing ? ICON_PAUSE : (finished() ? ICON_REPLAY : ICON_PLAY);
-    toggle.setAttribute('aria-label', playing ? '暂停' : (finished() ? '重新播放' : '播放'));
-    toggle.title = playing ? '暂停' : (finished() ? '重新播放' : '播放');
-    el.classList.toggle('is-playing', playing);
+    // 只在状态变化时换图标：播放中 paint() 每帧执行，若每帧重写 innerHTML，
+    // 按下与抬起之间按钮内的 SVG 被替换，浏览器不会触发 click（表现为无法暂停）
+    const state = playing ? 'pause' : (finished() ? 'replay' : 'play');
+    if (state !== toggleState) {
+      toggleState = state;
+      toggle.innerHTML = state === 'pause' ? ICON_PAUSE : state === 'replay' ? ICON_REPLAY : ICON_PLAY;
+      const label = state === 'pause' ? '暂停' : state === 'replay' ? '重新播放' : '播放';
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+      el.classList.toggle('is-playing', playing);
+    }
   };
   const apply = (): void => {
     const { index, step } = posAt(sim);

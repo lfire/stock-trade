@@ -151,3 +151,19 @@ test('大单净额副图随播放推进：0 轴折线按播放头裁剪，分钟
   const det = src('src/workspace/detail.ts');
   assert.ok(det.includes('tape.scrollToTime?.(newest.slice(0, 5))'), '播放帧逐笔回到最新一笔（往回拖动不停在旧位置）');
 });
+
+test('播放中控件可真实点击：每帧更新不得替换按钮节点（播放键图标、盘口标题栏）', () => {
+  const pb = src('src/workspace/hist-playback.ts');
+  const tpl = src('src/workspace/template.ts');
+  const book = src('src/elements/depth-book.ts');
+  // 播放键：只在状态变化时换图标（每帧重写 innerHTML 会让按下 / 抬起之间节点被替换，click 不触发）
+  assert.ok(pb.includes("let toggleState = ''") && pb.includes('if (state !== toggleState)'),
+    '播放键图标仅在 play / pause / replay 状态变化时更新');
+  assert.equal((pb.match(/toggle\.innerHTML =/g) || []).length, 1, '播放键 innerHTML 只有状态变化这一处写入');
+  assert.ok(tpl.includes('.detail-cover .hist-play .hp-toggle svg,') && tpl.includes('{ pointer-events: none; }'),
+    '图标不接收指针事件，点击目标恒为按钮');
+  // 盘口：数据变化只刷新档位行，外壳（标题栏五 / 十档、量 / 额按钮）保持同一节点
+  assert.ok(book.includes('declare shellKey: string') && book.includes("querySelector<HTMLElement>('.db-rows')")
+    && book.includes('rowsHost.innerHTML = rows.join') && book.includes('.db-rows{display:contents}'),
+    '盘口数据更新不重建外壳');
+});

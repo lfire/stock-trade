@@ -181,6 +181,23 @@ export function summarizeBigOrders(
 }
 
 /**
+ * 逐分钟大单主动净额（元）：门槛以上的大单中，主动买入 +成交额、主动卖出 −成交额，按成交完成分钟归属。
+ * 与大单透视统计条「大单净额」（activeBuyAmount − activeSellAmount）同口径：全天累加即统计条净额。
+ * 注意不能用委托口径 buyAmount − sellAmount：同一笔成交的买 / 卖委托金额相等，全天累计恒约为 0。
+ */
+export function bigOrderActiveNetByMinute(
+  orders: readonly BigOrder[], q: Pick<BigOrderQuery, 'min'> = {},
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const o of selectBigOrders(orders, { min: q.min, filter: 'all' })) {
+    if (!o.aggressive) continue;
+    const v = o.side === 'B' ? o.amount : -o.amount;
+    out.set(o.minute, (out.get(o.minute) ?? 0) + v);
+  }
+  return out;
+}
+
+/**
  * 逐分钟大单净额：按成交完成分钟归属，与 summarizeBigOrders({ from: m, to: m }).net 同口径。
  * 只返回净额不为 0 的分钟（大单透视图上只有这些点可吸附 / 选中）。
  * @param orders aggregateOrders 的结果

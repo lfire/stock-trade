@@ -12,14 +12,18 @@
 import type { WorkspaceContext } from './types';
 import type { IntradayPoint, TradeTick } from '../types';
 import { deriveHistoricalDayView } from '../algorithms/historical-intraday';
-import {
+import { bigOrderActiveNetByMinute,
   aggregateOrders, selectBigOrders, summarizeBigOrders, BIG_ORDER_LEVELS, autoBigOrderMin, orderInRange, bigOrderNetByMinute, proportionalRadius,
 } from '../algorithms/big-orders';
 import type { BigOrder, BigOrderSummary } from '../algorithms/big-orders';
 import { assignTradeOrderNos } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
 import { isCoverOpen, bigOrderDates, bigOrderViewDate } from './view-state';
-import { fmtWanCompact, fmtLots } from '../algorithms/format';
+import { fmtWanCompact, fmtLots, shortNum } from '../algorithms/format';
+import { daySubplotSeries, DAY_SUBPLOTS, isDaySubplotId } from '../algorithms/day-subplots';
+import type { DaySubplotId, DaySubplotSeries } from '../algorithms/day-subplots';
+import { avg5DailyVolume } from '../algorithms/minute-bars';
+import { parseMACDParams, macdParamsText } from '../core/indicator-params';
 import type { DateNav } from './date-nav';
 
 interface DayData {
@@ -53,6 +57,8 @@ interface BoState {
   geo: ChartGeo | null;
   /** 可吸附 / 可选中的分时下标：该点大单净额不为 0（升序） */
   snap: number[];
+  /** 价格图下方副图的当前序列（悬停读数复用，避免重复计算） */
+  sub: { id: DaySubplotId; series: DaySubplotSeries } | null;
 }
 
 interface ChartGeo {
@@ -75,7 +81,7 @@ const stateOf = (ctx: WorkspaceContext): BoState => {
     s = {
       abort: null, ro: null, host: null, shellOf: null, day: null, dayKey: '',
       rangeOn: false, range: [0, 0], cursor: null, scopeKey: '', nav: null, count: null, raf: null,
-      hover: null, hoverRaf: null, geo: null, snap: [],
+      hover: null, hoverRaf: null, geo: null, snap: [], sub: null,
     };
     states.set(ctx.root, s);
   }
@@ -219,6 +225,11 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
         <div class="bo-chart-wrap">
           <svg class="bo-chart" aria-label="分时大单分布"></svg>
           <svg class="bo-hover-layer" aria-hidden="true"></svg>
+          <div class="bo-sub-head">
+            <select class="bo-sub-select" aria-label="副图指标">${DAY_SUBPLOTS
+              .map((d) => `<option value="${d.id}">${d.label}</option>`).join('')}</select>
+            <span class="bo-sub-val"></span>
+          </div>
           <div class="bo-tip" hidden></div>
           <div class="bo-hover" hidden></div>
           <div class="bo-ctrl">
@@ -256,6 +267,11 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
     const v = b.dataset.side;
     ctx.patchConfig({ bigOrderSide: v === 'buy' || v === 'sell' ? v : 'all' });
   }, { signal }));
+  // 副图切换：与主图副图下拉同一交互，选择写入 bigOrderSubplot
+  q<HTMLSelectElement>('.bo-sub-select').addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value;
+    ctx.patchConfig({ bigOrderSubplot: isDaySubplotId(v) ? v : 'VOL' });
+  }, { signal });
   q<HTMLButtonElement>('.bo-switch').addEventListener('click', () => {
     s.rangeOn = !s.rangeOn;
     if (s.rangeOn && s.day) {
@@ -405,6 +421,16 @@ function netByIndex(
   return sum;
 }
 
+/** 分时下标 → 该分钟大单主动净额（元）；分钟归属与 netByIndex 一致 */
+function activeNetByIndex(day: DayData, min: number): Map<number, number> {
+  const sum = new Map<number, number>();
+  for (const [m, v] of bigOrderActiveNetByMinute(day.orders, { min })) {
+    const i = day.index.get(m) ?? (m < day.points[0].time.slice(0, 5) ? 0 : day.points.length - 1);
+    sum.set(i, (sum.get(i) ?? 0) + v);
+  }
+  return sum;
+}
+
 function updateSnap(ctx: WorkspaceContext, s: BoState, day: DayData, min: number): void {
   // 可选中的依据始终是净额（元）不为 0
   s.snap = [...netByIndex(ctx, day, min, 'amount').keys()].sort((a, b) => a - b);
@@ -468,6 +494,7 @@ function refresh(ctx: WorkspaceContext): void {
   sw.setAttribute('aria-checked', s.rangeOn ? 'true' : 'false');
   sw.classList.toggle('on', s.rangeOn);
   q<HTMLElement>('.bo-metric-head').textContent = cfg.bigOrderMetric === 'amount' ? '金额' : '成交量';
+  q<HTMLSelectElement>('.bo-sub-select').value = cfg.bigOrderSubplot ?? 'VOL';
 
   if (!day) {
     q<HTMLElement>('.bo-list').innerHTML = '<div class="bo-empty">该交易日无分时 / 逐笔数据</div>';
@@ -599,6 +626,140 @@ function renderSlider(s: BoState, host: HTMLElement): void {
 }
 
 /** SVG 分时大单图：价格线 / 均价线 / 大单点 / 区间阴影 / 选中时刻 / 量柱 / 刻度 */
+interface SubGeo { x: (i: number) => number; plotW: number; n: number; top: number; h: number; f2: (v: number) => string }
+
+/** 副图 SVG：柱（量 / 额）、0 轴折线（大单净额，正红负绿）、折线（量比，基准 1）、多线（资金博弈）、MACD */
+function drawSubplot(series: DaySubplotSeries, id: DaySubplotId, g: SubGeo): string[] {
+  const out: string[] = [];
+  const { x, plotW, n, top, h, f2 } = g;
+  const bottom = top + h;
+  const scaleY = (lo: number, hi: number) => {
+    const span = hi - lo || 1;
+    return (v: number): number => top + 2 + (1 - (v - lo) / span) * (h - 4);
+  };
+  const path = (vals: Array<number | null>, y: (v: number) => number): string => {
+    let d = '';
+    let pen = false;
+    vals.forEach((v, i) => {
+      if (v == null || !Number.isFinite(v)) { pen = false; return; }
+      d += `${pen ? 'L' : 'M'}${f2(x(i))} ${f2(y(v))}`;
+      pen = true;
+    });
+    return d;
+  };
+  // 左侧刻度区仅 PAD_L 宽：金额按「亿 2 位 / 万取整」紧凑显示，避免截断
+  const compact = (v: number): string => {
+    const a = Math.abs(v);
+    if (a >= 1e8) return `${(v / 1e8).toFixed(2)}亿`;
+    if (a >= 1e4) return `${Math.round(v / 1e4)}万`;
+    return String(Math.round(v));
+  };
+  const axisLabel = (text: string, yy: number): void => {
+    out.push(`<text class="bo-ax" x="${PAD_L - 4}" y="${f2(yy)}" text-anchor="end">${text}</text>`);
+  };
+  const bw = Math.max(1, (plotW / n) * 0.6);
+  if (series.type === 'bar') {
+    let vmax = 0;
+    for (const v of series.values) vmax = Math.max(vmax, v.value);
+    series.values.forEach((v, i) => {
+      const hh = vmax > 0 ? (v.value / vmax) * (h - 2) : 0;
+      out.push(`<rect class="bo-vol ${v.tone}" x="${f2(x(i) - bw / 2)}" y="${f2(bottom - hh)}" width="${f2(bw)}" height="${f2(hh)}"/>`);
+    });
+    axisLabel(id === 'VOL' ? fmtLots(vmax) : compact(vmax), top + 6);
+  } else if (series.type === 'zero-line') {
+    const lo = Math.min(0, ...series.values), hi = Math.max(0, ...series.values);
+    const y = scaleY(lo, hi === lo ? lo + 1 : hi);
+    const zy = f2(y(0));
+    out.push(`<line class="bo-grid base" x1="${PAD_L}" x2="${PAD_L + plotW}" y1="${zy}" y2="${zy}"/>`);
+    // 按 0 轴分段着色：跨越 0 轴的线段在交点处拆开
+    const vals = series.values;
+    for (let i = 1; i < vals.length; i += 1) {
+      const a0 = vals[i - 1], a1 = vals[i];
+      const x0 = x(i - 1), x1 = x(i);
+      if ((a0 >= 0) === (a1 >= 0)) {
+        out.push(`<path class="bo-sub-line ${a0 + a1 >= 0 ? 'up' : 'down'}" d="M${f2(x0)} ${f2(y(a0))}L${f2(x1)} ${f2(y(a1))}"/>`);
+      } else {
+        const xc = x0 + ((x1 - x0) * Math.abs(a0)) / (Math.abs(a0) + Math.abs(a1));
+        out.push(`<path class="bo-sub-line ${a0 >= 0 ? 'up' : 'down'}" d="M${f2(x0)} ${f2(y(a0))}L${f2(xc)} ${zy}"/>`);
+        out.push(`<path class="bo-sub-line ${a1 >= 0 ? 'up' : 'down'}" d="M${f2(xc)} ${zy}L${f2(x1)} ${f2(y(a1))}"/>`);
+      }
+    }
+    axisLabel(compact(hi), top + 6);
+    axisLabel(compact(lo), bottom - 4);
+  } else if (series.type === 'line') {
+    const base = series.baseline ?? 0;
+    const lo = Math.min(base, ...series.values), hi = Math.max(base, ...series.values);
+    const y = scaleY(lo, hi === lo ? lo + 1 : hi);
+    const by = f2(y(base));
+    out.push(`<line class="bo-grid base" x1="${PAD_L}" x2="${PAD_L + plotW}" y1="${by}" y2="${by}"/>`);
+    out.push(`<path class="bo-sub-line ratio" d="${path(series.values, y)}"/>`);
+    axisLabel(hi.toFixed(2), top + 6);
+    axisLabel(base.toFixed(0), y(base));
+  } else if (series.type === 'lines') {
+    let hi = 0;
+    for (const l of series.lines) for (const v of l.values) hi = Math.max(hi, v || 0);
+    const y = scaleY(0, hi || 1);
+    for (const l of series.lines) {
+      out.push(`<path class="bo-sub-line" style="stroke:var(${SUB_COLOR[l.colorKey] ?? '--sw-text'})" d="${path(l.values, y)}"/>`);
+    }
+    axisLabel(compact(hi), top + 6);
+  } else {
+    const all = [...series.dif, ...series.dea, ...series.hist].filter((v): v is number => v != null);
+    const m = Math.max(1e-9, ...all.map(Math.abs));
+    const y = scaleY(-m, m);
+    const zy = y(0);
+    out.push(`<line class="bo-grid base" x1="${PAD_L}" x2="${PAD_L + plotW}" y1="${f2(zy)}" y2="${f2(zy)}"/>`);
+    series.hist.forEach((v, i) => {
+      if (v == null || v === 0) return;
+      const yy = y(v);
+      out.push(`<rect class="bo-vol ${v > 0 ? 'up' : 'down'}" x="${f2(x(i) - bw / 2)}" y="${f2(Math.min(zy, yy))}" width="${f2(bw)}" height="${f2(Math.abs(yy - zy))}"/>`);
+    });
+    out.push(`<path class="bo-sub-line dif" d="${path(series.dif, y)}"/>`);
+    out.push(`<path class="bo-sub-line dea" d="${path(series.dea, y)}"/>`);
+    axisLabel(m.toFixed(2), top + 6);
+  }
+  return out;
+}
+
+/** 资金博弈四档颜色键 → 主题变量 */
+const SUB_COLOR: Readonly<Record<string, string>> = {
+  down: '--sw-down', chipLoss: '--sw-chip-loss', avg: '--sw-avg', up: '--sw-up',
+};
+
+/** 副图读数（标题行）：悬停时为悬停时刻，否则为选中时刻，再否则为最新一分钟 */
+function renderSubValue(ctx: WorkspaceContext): void {
+  const s = stateOf(ctx);
+  const el = s.host?.querySelector<HTMLElement>('.bo-sub-val');
+  const day = s.day;
+  if (!el || !s.sub || !day) { if (el) el.innerHTML = ''; return; }
+  const i = Math.max(0, Math.min(day.points.length - 1, s.hover ?? s.cursor ?? day.points.length - 1));
+  const tone = (v: number): string => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+  const item = (label: string, value: string, cls = '', style = ''): string =>
+    `<span class="bo-sv"><i>${label}</i><b class="${cls}"${style ? ` style="${style}"` : ''}>${value}</b></span>`;
+  const sr = s.sub.series;
+  const time = `<span class="bo-sv-time">${day.points[i].time.slice(0, 5)}</span>`;
+  let html = '';
+  if (sr.type === 'bar') {
+    const v = sr.values[i];
+    html = s.sub.id === 'VOL' ? item('量', `${fmtLots(v?.value ?? 0)} 手`, v?.tone ?? '')
+      : item('额', shortNum(v?.value ?? 0), v?.tone ?? '');
+  } else if (sr.type === 'zero-line') {
+    const v = sr.values[i] ?? 0;
+    html = `<span class="bo-sv-note">(≥${effectiveMin(ctx, day) / 1e4}万)</span>` + item('累计净额', fmtWanCompact(v), tone(v));
+  } else if (sr.type === 'line') {
+    html = item('量比', (sr.values[i] ?? 0).toFixed(2));
+  } else if (sr.type === 'lines') {
+    html = sr.lines.map((l) => item(l.label, shortNum(l.values[i] ?? 0), '', `color:var(${SUB_COLOR[l.colorKey] ?? '--sw-text'})`)).join('');
+  } else {
+    const f = (v: number | null): string => (v == null ? '—' : v.toFixed(3));
+    html = `<span class="bo-sv-note">${macdParamsText(parseMACDParams(ctx.config().macd))}</span>`
+      + item('MACD', f(sr.hist[i]), tone(sr.hist[i] ?? 0))
+      + item('DIF', f(sr.dif[i]), '', 'color:var(--sw-avg)')
+      + item('DEA', f(sr.dea[i]), '', 'color:var(--sw-chip-loss)');
+  }
+  el.innerHTML = time + html;
+}
+
 function drawChart(ctx: WorkspaceContext): void {
   const s = stateOf(ctx);
   const host = s.host;
@@ -618,7 +779,8 @@ function drawChart(ctx: WorkspaceContext): void {
   const top = 40;              // 顶部留给「区间」开关与方向筛选，避免压住价格线
   const axisH = 18;
   const priceH = Math.round((H - top - axisH) * 0.74);
-  const volTop = top + priceH + 14;
+  const SUB_HEAD = 22;            // 副图标题行（指标下拉 + 读数）
+  const volTop = top + priceH + SUB_HEAD;
   const volH = H - axisH - volTop;
   const x = (i: number): number => PAD_L + ((i + 0.5) / n) * plotW;
   const pre = day.preClose;
@@ -666,18 +828,19 @@ function drawChart(ctx: WorkspaceContext): void {
     parts.push(`<rect class="bo-range" x="${f2(x0)}" y="${top}" width="${f2(x1 - x0)}" height="${f2(volTop + volH - top)}"/>`);
   }
 
-  // 量柱
-  let vmax = 0;
-  for (const p of pts) vmax = Math.max(vmax, p.volume);
-  const bw = Math.max(1, (plotW / n) * 0.6);
-  pts.forEach((p, i) => {
-    const h = vmax > 0 ? (p.volume / vmax) * (volH - 2) : 0;
-    const prev = i > 0 ? pts[i - 1].price : pre;
-    const cls = p.price > prev ? 'up' : p.price < prev ? 'down' : 'flat';
-    parts.push(`<rect class="bo-vol ${cls}" x="${f2(x(i) - bw / 2)}" y="${f2(volTop + volH - h)}" width="${f2(bw)}" height="${f2(h)}"/>`);
+  // 副图：成交量 / 成交额 / 大单净额 / 资金博弈 / 量比 / MACD（algorithms/day-subplots 计算，此处只绘制）
+  const subId: DaySubplotId = cfg.bigOrderSubplot ?? 'VOL';
+  const series = daySubplotSeries(subId, {
+    points: pts, preClose: pre, trades: day.trades, tradeDate: day.date,
+    avg5Volume: avg5DailyVolume(ctx.data()?.bars ?? [], day.date),
+    // 大单净额与统计条同口径：当前筛选门槛下的主动方向净额（全天累加 = 统计条「大单净额」）
+    bigNetByIndex: activeNetByIndex(day, effectiveMin(ctx, day)),
+    macd: parseMACDParams(cfg.macd),
   });
-  parts.push(`<text class="bo-ax" x="${PAD_L - 4}" y="${volTop + 6}" text-anchor="end">${fmtLots(vmax)}</text>`);
-  parts.push(`<text class="bo-ax" x="${PAD_L + 4}" y="${volTop + 8}">成交量（手）</text>`);
+  s.sub = { id: subId, series };
+  parts.push(...drawSubplot(series, subId, { x, plotW, n, top: volTop, h: volH, f2 }));
+  const subHead = host.querySelector<HTMLElement>('.bo-sub-head');
+  if (subHead) subHead.style.top = `${top + priceH + 2}px`;
 
   // 价格线 / 均价线
   const line = (vals: number[]): string => vals.map((v, i) => `${i ? 'L' : 'M'}${f2(x(i))} ${f2(y(v))}`).join('');
@@ -763,6 +926,7 @@ function drawHover(ctx: WorkspaceContext): void {
   if (i == null || !g || !day || i >= day.points.length) {
     layer.innerHTML = '';
     card.hidden = true;
+    renderSubValue(ctx);   // 移出后读数回到选中时刻 / 最新一分钟
     return;
   }
   const p = day.points[i];
@@ -813,4 +977,5 @@ function drawHover(ctx: WorkspaceContext): void {
   const topY = Math.max(g.top, Math.min(g.top + g.priceH - ch, y - ch / 2));
   card.style.left = `${Math.max(PAD_L, left)}px`;
   card.style.top = `${topY}px`;
+  renderSubValue(ctx);
 }

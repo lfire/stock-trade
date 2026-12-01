@@ -200,7 +200,13 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     inputs: '多日分时点、各交易日逐笔、昨收、流通股本、日 K', outputs: '1 / 5 / 15 / 30 / 60 / 120 分钟 K 线',
     sharedBy: ['runtime'], pure: true,
   },
+  'day-subplots': {
+    id: 'day-subplots', concept: '单交易日分时副图序列（成交量 / 成交额 / 大单净额 / 资金博弈 / 量比 / MACD）',
+    inputs: '当日分时点、逐笔、前 5 日均量、每分钟大单净额', outputs: '副图序列（柱 / 0 轴折线 / 折线 / 多线 / MACD）',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
 export * from './intraday-replay';
 export * from './minute-bars';
+export * from './day-subplots';

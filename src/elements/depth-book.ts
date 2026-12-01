@@ -12,12 +12,15 @@ export class DepthBook extends BaseElement {
   declare compact: boolean;
   declare levels: number;
   declare unit: DepthUnit;
+  /** 外壳（样式 + 标题栏 + 列头）对应的配置键；只有它变化才整体重建，数据变化只刷新档位行 */
+  declare shellKey: string;
   constructor() {
     super();
     this.snap = null;
     this.compact = false;
     this.levels = 10;
     this.unit = 'volume';   // 'volume' 挂单量 / 'amount' 挂单金额
+    this.shellKey = '';
     this.attachShadow({ mode: 'open' });
   }
 
@@ -46,6 +49,7 @@ export class DepthBook extends BaseElement {
   render() {
     const s = this.snap;
     if (!s) {
+      this.shellKey = '';
       // 缺 Level-2 盘口快照：保留侧栏结构并给出原因，不留空白区域
       this.shadowRoot!.innerHTML = `
         <style>
@@ -132,6 +136,15 @@ export class DepthBook extends BaseElement {
     // 档位名始终显示当前选择的档数；展开态只保留 1 档内容，但名称不跟着变
     const lvlLabel = `${this.levels}档`;
     const unitLabel = isAmt ? '额' : '量';
+    // 只有数据变化（如历史分时播放每帧回放盘口）时不重建外壳：标题栏按钮节点保持不变，
+    // 否则按下与抬起之间按钮被替换，浏览器不触发 click（五 / 十档、量 / 额切换失灵）
+    const shellKey = `${this.levels}|${this.unit}|${this.compact}|${this.getAttribute('panorama')}`;
+    const rowsHost = this.shadowRoot!.querySelector<HTMLElement>('.db-rows');
+    if (rowsHost && shellKey === this.shellKey) {
+      rowsHost.innerHTML = rows.join('');
+      return;
+    }
+    this.shellKey = shellKey;
     this.shadowRoot!.innerHTML = `
       <style>
         :host{display:block;background:var(--sw-bg,transparent);font:11px/1.35 system-ui,-apple-system,sans-serif;color:var(--sw-text)}
@@ -191,6 +204,8 @@ export class DepthBook extends BaseElement {
         .split .ratio i{display:block;height:100%;min-width:0}
         .split .ratio .buy{background:var(--sw-up,#E24B4A)}
         .split .ratio .sell{background:var(--sw-down,#1D9E75)}
+        /* 档位行容器：只为数据更新时局部刷新，不参与布局 */
+        .db-rows{display:contents}
       </style>
       <div class="title"><span class="lead">
         <span class="name">盘口</span>
@@ -200,7 +215,7 @@ export class DepthBook extends BaseElement {
         </span></span>
         ${this.getAttribute('panorama') === 'off' ? '' : '<button type="button" class="all-orders">全景盘口 →</button>'}</div>
       <div class="cols"><span>档位</span><span>价格</span><span>${isAmt ? '金额' : '挂单量'}</span><span>笔数</span></div>
-      ${rows.join('')}`;
+      <div class="db-rows">${rows.join('')}</div>`;
     this.shadowRoot!.querySelector('.lvl')!.addEventListener('click', () => {
       this.setLevels(this.levels === 10 ? 5 : 10);
       emitEvent(this, CHART_EVENTS.DEPTH_LEVELS_CHANGE, { levels: this.levels });

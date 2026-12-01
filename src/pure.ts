@@ -37,6 +37,7 @@ export {
   buildDepthSnapshot, buildOrderFlow, reduceOrderBook, orderBookAt, linkFillsToTrades,
   createIntradayReplay, REPLAY_STEPS_PER_MINUTE,
   buildMinuteBars, avg5DailyVolume, minuteBucketLabel,
+  daySubplotSeries, DAY_SUBPLOTS, isDaySubplotId,
   buildDepthScenarios, LIMIT_UP_SEAL_VOLUME, LIMIT_DOWN_SEAL_VOLUME,
   buildVolumeCompare, pickPreviousDay, volumeComparePrevious, depthSideRatio,
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,

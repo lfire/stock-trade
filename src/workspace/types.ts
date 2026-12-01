@@ -7,6 +7,7 @@
 import type { ChartDataset, ChartMode, ChipMode, DepthUnit, MAConfig, MACDParams, DetailData } from '../types';
 import type { WorkspacePreset } from './module-catalog';
 import { DEFAULT_BIG_ORDER_MIN } from '../algorithms/big-orders';
+import type { DaySubplotId } from '../algorithms/day-subplots';
 
 /** 详情画布的数据集选择 */
 export type DetailSet = 'trades' | 'orders' | 'panorama' | 'intraday' | 'bigorder';
@@ -85,6 +86,8 @@ export interface WorkspaceConfig {
   bigOrderSide: 'all' | 'buy' | 'sell';
   /** 大单透视：列表数值列按成交量（手）或按金额显示 */
   bigOrderMetric: 'volume' | 'amount';
+  /** 大单透视：价格图下方副图（成交量 / 成交额 / 大单净额 / 资金博弈 / 量比 / MACD） */
+  bigOrderSubplot: DaySubplotId;
   maPanelOpen: boolean;
   crosshair: number | null;
   pointer: { x: number; y: number } | null;
@@ -122,6 +125,7 @@ export const DEFAULT_WORKSPACE_CONFIG: WorkspaceConfig = {
   bigOrderMin: DEFAULT_BIG_ORDER_MIN,
   bigOrderSide: 'all',
   bigOrderMetric: 'volume',
+  bigOrderSubplot: 'VOL',
   maPanelOpen: false,
   crosshair: null,
   pointer: null,

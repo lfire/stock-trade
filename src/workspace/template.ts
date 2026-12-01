@@ -1479,6 +1479,9 @@ const CSS_SOURCE: string = `
         transition: transform .12s, filter .12s;
       }
       .detail-cover .hist-play .hp-toggle:hover { filter: brightness(1.06); transform: scale(1.05); }
+      /* 图标不接收指针事件：点击目标恒为按钮本身，图标切换不影响 click */
+      .detail-cover .hist-play .hp-toggle svg,
+      .detail-cover .hist-play .hp-exit svg { pointer-events: none; }
       .detail-cover .hist-play .hp-toggle svg { width: 14px; height: 14px; fill: currentColor; }
       .detail-cover .hist-play .hp-clock { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
       .detail-cover .hist-play .hp-now { display: inline-block; width: 8ch; font-weight: 600; font-size: 13px; }
@@ -1564,9 +1567,8 @@ const CSS_SOURCE: string = `
         color: var(--sw-muted, #6B7280);
         font-size: 11px;
       }
-      /* 左侧表头空间有限：日期触发器收窄，门槛下拉限宽 */
-      .detail-cover .bo-side-head .hist-date-trigger { min-width: 0; padding: 0 8px; }
-      .detail-cover .bo-side-head .hist-date-group > button { gap: 5px; }
+      /* 日期控件与历史分时完全同款（共用 .hist-date-* 样式，不再单独收窄）；门槛下拉限宽 */
+      .detail-cover .bo-side-head .hist-date-nav { flex: 0 0 auto; }
       .detail-cover .bo-min select {
         box-sizing: border-box;
         max-width: 118px;
@@ -1793,6 +1795,35 @@ const CSS_SOURCE: string = `
       .detail-cover .bo-chart .bo-vol.up { fill: var(--sw-up, #E24B4A); opacity: .75; }
       .detail-cover .bo-chart .bo-vol.down { fill: var(--sw-down, #1D9E75); opacity: .75; }
       .detail-cover .bo-chart .bo-vol.flat { fill: var(--sw-muted, #9AA1AC); opacity: .6; }
+      /* 副图：标题行（指标下拉 + 读数）与曲线样式，与主图副图信息栏同风格 */
+      .detail-cover .bo-sub-head {
+        position: absolute; left: 50px; right: 54px; z-index: 3;
+        display: flex; align-items: center; gap: 10px; height: 20px; min-width: 0;
+        font: 11px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        font-variant-numeric: tabular-nums; pointer-events: none;
+      }
+      .detail-cover .bo-sub-select {
+        pointer-events: auto; flex: 0 0 auto; height: 20px; padding: 0 18px 0 6px;
+        border: 1px solid var(--sw-line, #ECEEF1); border-radius: 4px; cursor: pointer;
+        background: var(--sw-bg, #FFFFFF) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%239AA1AC'/%3E%3C/svg%3E") no-repeat right 6px center;
+        color: var(--sw-text, #1F2329); font: inherit; -webkit-appearance: none; appearance: none;
+      }
+      .detail-cover .bo-sub-select:focus { outline: none; }
+      .detail-cover .bo-sub-select:focus-visible { border-color: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-sub-val { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+      .detail-cover .bo-sub-val .bo-sv-time,
+      .detail-cover .bo-sub-val .bo-sv-note { color: var(--sw-muted, #6B7280); }
+      .detail-cover .bo-sub-val .bo-sv { display: inline-flex; gap: 4px; }
+      .detail-cover .bo-sub-val .bo-sv i { font-style: normal; color: var(--sw-muted, #6B7280); }
+      .detail-cover .bo-sub-val .bo-sv b { font-weight: 500; color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-sub-val .bo-sv b.up { color: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-sub-val .bo-sv b.down { color: var(--sw-down, #1D9E75); }
+      .detail-cover .bo-chart .bo-sub-line { fill: none; stroke-width: 1.3; stroke: var(--sw-text, #1F2329); }
+      .detail-cover .bo-chart .bo-sub-line.up { stroke: var(--sw-up, #E24B4A); }
+      .detail-cover .bo-chart .bo-sub-line.down { stroke: var(--sw-down, #1D9E75); }
+      .detail-cover .bo-chart .bo-sub-line.ratio { stroke: var(--sw-chip-loss, #3B82F6); }
+      .detail-cover .bo-chart .bo-sub-line.dif { stroke: var(--sw-avg, #E8A33D); }
+      .detail-cover .bo-chart .bo-sub-line.dea { stroke: var(--sw-chip-loss, #3B82F6); }
       .detail-cover .bo-chart .bo-range { fill: color-mix(in srgb, var(--sw-up, #E24B4A) 13%, transparent); }
       .detail-cover .bo-chart .bo-cross { stroke: var(--sw-up, #E24B4A); stroke-width: 1; }
       .detail-cover .bo-chart .bo-cross-dot { fill: var(--sw-bg, #FFFFFF); stroke: var(--sw-up, #E24B4A); stroke-width: 1.5; }
