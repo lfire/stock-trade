@@ -138,7 +138,7 @@ export class IndicatorPane extends PaneElement {
           if (v.value != null) hi = Math.max(hi, v.value);
         }
       }
-      // 分时模式第一个副图（固定为成交量）与竞价列/尾盘段共用同一纵轴上限
+      // 分时模式：若第一个副图是成交量，与竞价列 / 尾盘段共用同一纵轴上限（类型可编辑）
       if (isIntraday && name === 'VOL' && ctx.firstSubPane === this) hi = ctx.volumeScaleHi();
       const y = makeScale(0, hi || 1, top, bottom, 0.02);
       this.axis = { lo: 0, hi: hi || 1, name, top, bottom, pad: 0.02 };

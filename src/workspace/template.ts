@@ -2291,6 +2291,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
               <span class="tool-group" id="subplots-wrap" data-group="layout" title="⑤ 布局：副图数量">
                 <label style="color: var(--sw-muted, #6B7280)">副图数量</label>
                 <select id="sel-subplots">
+                  <option value="0">0 个</option>
                   <option value="1">1 个</option>
                   <option value="2">2 个</option>
                   <option value="3" selected>3 个</option>

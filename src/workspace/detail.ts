@@ -789,7 +789,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   // 副图：首次打开与主图配置一致；切换交易日沿用上一个交易日的副图组合（个数与种类不变）
   const cfg = ctx.config();
   const kept = s.histSubplots?.base === subBase ? s.histSubplots.indicators : null;
-  const subCount = kept ? kept.length : Math.max(1, Math.min(5, cfg.subplotCount ?? 3));
+  const subCount = kept ? kept.length : Math.max(0, Math.min(5, cfg.subplotCount ?? 3));
   const indicators = kept ?? cfg.subplotIndicators ?? DEFAULT_WORKSPACE_CONFIG.subplotIndicators;
   for (let i = 0; i < subCount; i += 1) {
     const pane = doc.createElement('indicator-pane');

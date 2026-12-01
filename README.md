@@ -231,7 +231,7 @@ ws.config = {
   theme: 'dark',                  // 'light' | 'dark' | 自定义色板对象 | null
   mode: 'candle',                 // 'intraday' | 'candle'
   period: '1w',                   // 1m 5m 15m 30m 60m 120m 1d 1w 1M 1Q 1Y
-  subplotCount: 3,                // 1–5，默认 3
+  subplotCount: 3,                // 0–5，默认 3（0 = 无副图）
   subplotIndicators: ['VOL', 'AMOUNT', 'MACD'],
   movingAverages: [{ period: 5, color: '#F0A020' }, { period: 20, color: '#378ADD' }],
   macd: '12,26,9',
@@ -411,7 +411,7 @@ API：`stock-chart.setIntradayRange()`（不传参 = 整段分时，传 `null` �
 |---|---|
 | 数据 / 模式 | `setDataset(ds)`、`getDataset()`、`setMode(mode)`、`setPeriod(key)`、`getPeriod()`、`setChipMode(mode)`、`setViewport({ start, end })`、`setIntradayDays(n)`、`getIntradayDays()` |
 | 开关 | `setAuctionEnabled(on)`、`setChipsEnabled(on)` |
-| 副图 | `setSubplotCount(n)`、`getSubplotConfig()`、`getSubplotLayout()`、`setSubplotIndicator(index, name)` |
+| 副图 | `setSubplotCount(n)`（0–5）、`getSubplotConfig()`、`getSubplotLayout()`、`setSubplotIndicator(index, name)`、`setSubplotRatio(r)` / `getSubplotRatio()` |
 | 均线 / 指标参数 | `getMovingAverages()`、`setMovingAverages(list)`、`addMovingAverage(cfg)`、`removeMovingAverage(period)`、`updateMovingAverage(period, patch)`、`setMACDParams(input)` |
 | 盘口 / 明细 | `setDetailData(data)`、`setDepthScenario(key)`、`setDepthUnit(unit)`、`attachDetailCard(card)`、`detachDetailCard(card, home)`、`attachCover(el)` |
 | 编程式交互 | `setCrosshair(i)`、`setPointer(x, y)`、`setAuctionHover(i)`、`setClosingHover(i)`、`setHistoricalIntradayDate(date)` |
@@ -452,7 +452,11 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 
 ## 副图指标
 
-默认显示 3 个副图（`VOL` / `AMOUNT` / `MACD`），数量可在 1–5 之间调整；第 4、第 5 个默认隐藏，设为 4 / 5 个或直接用下拉切换即可显示。
+默认显示 3 个副图（`VOL` / `AMOUNT` / `MACD`），数量可在 **0–5** 之间调整（工具栏「副图数量」或 URL `panes=0`）。设为 0 时主图占满左列可用高度、信息栏与高度分隔条隐藏，右侧栏仍保持全高；时间轴标签与竞价价格段照常显示。**例外**：分时模式且竞价开启时，主图会让出约 25% 高度，为竞价列下半部（挂单量 / 成交量柱）预留空间，整条预留带铺与竞价列同款灰底避免白色断层；关闭竞价后主图占满。第 4、第 5 个默认隐藏，设为 4 / 5 个或直接用下拉切换即可显示。
+
+**首个副图类型可编辑**：默认仍为成交量，但与其余副图共用同一套下拉；切模式不再强制改回成交量。若所选指标在当前模式不可用（如 K 线下选「总买总卖」），该副图按既有规则隐藏，其余副图与主图高度自动重排。
+
+**高度可拖动编辑**：主图与副图之间有一条 6px 分隔条（悬停显示把手），与指针同向移动——向下拖主图变高 / 副图变矮，向上拖副图变高（占比 0.15–0.85，默认 0.5）；只调整左列主 / 副图，右侧栏不变；比例保持在当前图表实例内，切模式 / 周期 / 数据不丢失，也可用 `stock-chart.setSubplotRatio(r)` / `getSubplotRatio()` 编程读写。
 
 | 类型 | id | 说明 |
 |---|---|---|

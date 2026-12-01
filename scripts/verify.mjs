@@ -746,9 +746,11 @@ ok(html.includes('height: var(--sw-bar-h, 24px)') && tapeSrc.includes('var(--sw-
   ok(htmlRaw.includes('loadDataset("./src/data", { modules:')
     && htmlRaw.includes('preset: cfg.preset'),
     'index.html 未把 cfg.modules / cfg.preset 传给 loadDataset()');
-  // 0 副图布局兜底守卫（两处同款）
-  ok(mclSrc.includes('hasIndicatorPane') && ctxSrc.includes('hasIndicatorPane'),
-    'main-canvas-layout.ts / chart-context.ts 缺少 0 副图布局兜底守卫');
+  // 0 副图合法：布局层与上下文都不再「强制显示第一个副图」，改为按可见副图决定主图高度
+  ok(!mclSrc.includes('hasIndicatorPane') && !ctxSrc.includes('visibleSubs')
+    && mclSrc.includes('const hasSubs =') && mclSrc.includes('subplotRatio')
+    && !ctxSrc.includes('index === 0 && upper !=='),
+    'main-canvas-layout.ts / chart-context.ts 仍保留首个副图锁定或缺少 0 副图 / 高度比例支持');
   // 运行时验证：build* 输出随模块裁剪，full 仍含全部模块节点
   const fullMods = resolveModules({ preset: 'full' });
   const minimalMods = resolveModules({ preset: 'minimal' });

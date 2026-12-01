@@ -143,6 +143,8 @@ export class ChartContext {
   declare closingVolumeRect: Rect | null;
   declare closingW: number;
   declare mainH: number;
+  /** 副图区域占左列可用高度的比例（0.15–0.85，默认 0.5）；分隔条拖动编辑 */
+  declare subplotRatio: number;
   declare sideRect: SideRect | null;
   declare frame: number;
   declare dirty: boolean;
@@ -172,7 +174,7 @@ export class ChartContext {
     this.chipMode = 'histogram';
     this.maConfig = defaultMA(this.palette);      // K 线均线配置的单一真源（取实例色板）
     this.macdParams = { ...DEFAULT_MACD_PARAMS };   // MACD 参数单一真源，默认通达信 (12,26,9)
-    this.firstSubPane = null;         // 当前第一个可见副图（恒为成交量，与竞价列共用刻度）
+    this.firstSubPane = null;         // 当前第一个可见副图（类型可编辑，VOL 时与竞价列共用刻度）
     this.infoBars = [];               // 各副图上方信息栏的位置与指标
     this.pointer = null;              // 鼠标精确像素位置 {x,y}，坐标轴定位标签以它为中心
     this.auctionEnabled = true;       // 同时控制开盘 / 尾盘两段竞价
@@ -192,6 +194,7 @@ export class ChartContext {
     this.closingVolumeRect = null;
     this.closingW = 0;
     this.mainH = 0;                   // 主图区 / 副图区分界的 y 坐标
+    this.subplotRatio = 0.5;          // 主 / 副图默认各占一半
     this.sideRect = null;
     this.frame = 0;
     this.dirty = false;
@@ -346,13 +349,7 @@ export class ChartContext {
 
   setMode(mode: string) {
     if (mode !== 'candle' && mode !== 'intraday') return;
-    // 第一个副图恒为成交量，K 线 / 分时都不可修改（防御性校正）；
-    // 无任何 indicator-pane（如 minimal）时空数组守卫跳过，不访问 subs[0]
-    const subs = this.panes.filter((p) => p.tagName.toLowerCase() === 'indicator-pane');
-    const first = subs.length ? subs[0] : null;
-    if (first && (first.getAttribute('indicator') || '').toUpperCase() !== 'VOL') {
-      first.setAttribute('indicator', 'VOL');
-    }
+    // 首个副图类型可编辑：切模式不再强制改回成交量（用户选择保持）
     this.mode = mode;
     this.crosshair = null;      // 多日/单日点数不同，旧索引可能越界
     this.pinnedCandle = null;   // 切模式回到「默认展示最新一根」
@@ -458,6 +455,16 @@ export class ChartContext {
     this.emit(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, { config: this.getSubplotConfig() });
   }
 
+  /** 主 / 副图高度比例（副图占左列可用高度，0.15–0.85，默认 0.5）；拖动分隔条编辑 */
+  setSubplotRatio(ratio: number): number {
+    const r = Math.max(0.15, Math.min(0.85, Number(ratio) || 0.5));
+    if (r === this.subplotRatio) return r;
+    this.subplotRatio = r;
+    this.applyLayout();
+    return r;
+  }
+  getSubplotRatio(): number { return this.subplotRatio; }
+
   /** 所有副图的当前配置（含隐藏的），按 DOM 顺序返回，index 可用于 setSubplotIndicator */
   getSubplotConfig(): SubplotConfig[] {
     return this.panes
@@ -480,7 +487,6 @@ export class ChartContext {
     const upper = String(name || '').toUpperCase();
     const subs = this.panes.filter((p) => p.tagName.toLowerCase() === 'indicator-pane');
     if (!subs[index] || !isSubplotIndicator(upper)) return this.getSubplotConfig();
-    if (index === 0 && upper !== 'VOL') return this.getSubplotConfig();   // 首个副图恒为成交量
     subs[index].setAttribute('indicator', upper);   // 触发 attributeChangedCallback → 重绘
     this.applyLayout();                             // 指标的适用模式可能不同，重新参与 / 退出布局
     this.emit(CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, { config: this.getSubplotConfig() });
@@ -718,18 +724,11 @@ export class ChartContext {
     // 全隐藏时强制保留第一个 indicator-pane：DOM 副作用留在 Container 侧先做，
     // 保证传给 Layout 的 panes 已是修正后的纯数据快照（Layout 不碰 DOM）。
     // DOM 里没有任何 indicator-pane 时直接跳过（如 minimal 预设无副图），避免对不存在节点操作抛错。
-    const drawables = this.panes.filter((p) => typeof p.buildGeometry === 'function');
-    const priceForFix = drawables.find((p) => p.tagName.toLowerCase() === 'price-pane');
+    // 副图数量允许为 0：无可见副图（数量设为 0 或指标不适用于当前模式）时保持 DOM hidden，
+    // 由布局层让主图占满可用高度；不再强制显示第一个副图，否则 0 个副图的配置会被改写。
     // 副图不参与布局的两种情况：被副图数量隐藏（hidden 属性），或其指标不适用于当前模式（如总买总卖仅分时）
     const offMode = (p: { getAttribute(n: string): string | null; tagName: string }) =>
       p.tagName.toLowerCase() === 'indicator-pane' && !subplotVisibleIn(p.getAttribute('indicator') || 'VOL', this.mode);
-    const visibleSubs = drawables.filter((p) =>
-      p !== priceForFix && p.tagName.toLowerCase() !== 'chip-pane' && !p.hasAttribute('hidden') && !offMode(p));
-    const hasIndicatorPane = this.panes.some((p) => p.tagName.toLowerCase() === 'indicator-pane');
-    if (!visibleSubs.length && hasIndicatorPane) {
-      const first = drawables.find((p) => p.tagName.toLowerCase() === 'indicator-pane');
-      if (first) first.removeAttribute('hidden');
-    }
 
     // Custom Element panes → Layout 所需的纯数据 PaneSlot[]。
     const hints = this.host.getLayoutHints?.() || { auctionWidth: 0, chipWidth: 0, sideWidth: 0 };
@@ -831,6 +830,7 @@ export class ChartContext {
         size: this.size!, mainH: this.mainH, sideRect: this.sideRect,
         auctionPriceRect: this.auctionPriceRect, auctionVolumeRect: this.auctionVolumeRect,
         closingPriceRect: this.closingPriceRect, palette: this.palette, mode: this.mode,
+        hasSubplots: this.getSubplotLayout().length > 0,
       };
       // 段 1 原为 unshift 到底层，段 2/3/4 原为 push 到末尾；分两组调用以保持原插入顺序
       geometries.unshift(...buildBottomBatches(decoCtx));

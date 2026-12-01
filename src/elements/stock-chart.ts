@@ -56,6 +56,11 @@ const PANE_BARS_CSS = `
 #pane-bars .pane-bar .vals .iv{display:inline-flex;align-items:baseline;gap:4px;flex:0 0 auto;color:var(--iv-c,var(--sw-text,#1F2329))}
 #pane-bars .pane-bar .vals .iv i{font-style:normal;color:var(--sw-muted,#6B7280)}
 #pane-bars .pane-bar .vals .iv b{display:inline-block;color:var(--iv-c);font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:clip}
+/* 主 / 副图高度分隔条：贴在主图底部 6px，覆盖信息栏之外，0 个副图时隐藏 */
+.sc-pane-resizer{position:absolute;z-index:6;height:6px;box-sizing:border-box;cursor:row-resize;touch-action:none;background:transparent}
+.sc-pane-resizer[hidden]{display:none}
+.sc-pane-resizer::after{content:'';position:absolute;left:50%;top:2px;transform:translateX(-50%);width:36px;height:2px;border-radius:2px;background:var(--sw-line,#ECEEF1)}
+.sc-pane-resizer:hover::after,.sc-pane-resizer.dragging::after{height:3px;top:1px;background:var(--sw-up,#E24B4A)}
 `;
 
 /**
@@ -97,6 +102,7 @@ export class StockChart extends BaseElement {
   /** 左侧主副图列底部预留高度（setBottomInset） */
   _bottomInset = 0;
   declare paneBars: HTMLElement | null;
+  declare paneResizer: HTMLDivElement | null;
   declare rangeLayer: RangeSelectionLayer | null;
   declare intradayRangeLayer: IntradayRangeLayer | null;
   declare intradayStatsEl: HTMLElement | null | undefined;
@@ -136,6 +142,7 @@ export class StockChart extends BaseElement {
     this.detailData = null;
     this.scenarioPano = null;
     this.paneBars = null;
+    this.paneResizer = null;
     this.rangeLayer = null;
     this.intradayRangeLayer = null;
     this.intradayStatsEl = null;
@@ -207,6 +214,14 @@ export class StockChart extends BaseElement {
     paneBars.id = 'pane-bars';
     this.appendChild(paneBars);
     this.paneBars = paneBars;
+    // 主 / 副图高度分隔条：仅在存在可见副图时显示，拖动写入 ctx.subplotRatio 并重新布局
+    const resizer = document.createElement('div');
+    resizer.className = 'sc-pane-resizer';
+    resizer.title = '拖动调整主图 / 副图高度';
+    resizer.hidden = true;
+    this.appendChild(resizer);
+    this.paneResizer = resizer;
+    this.bindPaneResizer(resizer, this._abort!.signal);
     // K 线区间统计选区浮层（手柄 / 起止日期 / 关闭），选区变化派发 range-change
     this.rangeLayer = new RangeSelectionLayer(this, () => this.ctx, this._abort!.signal);
     // 分时区间统计选区（与 K 线区间统计互不干扰）
@@ -319,7 +334,7 @@ export class StockChart extends BaseElement {
     this.ctx = null;
     // 只移除每次连接都会重建的节点；sideSlot / statsEl / tradeHost / depthEl 保留，
     // 因为其中含模板提供的 <depth-book> 与挂入的明细卡片，销毁会丢内容。
-    for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars, this.hoverTop]) el?.remove();
+    for (const el of [this.canvas, this.overlay, this.barsStyle, this.paneBars, this.paneResizer, this.hoverTop]) el?.remove();
     this.rangeLayer?.destroy();
     this.rangeLayer = null;
     this.intradayRangeLayer?.destroy();
@@ -327,6 +342,7 @@ export class StockChart extends BaseElement {
     this.drawingLayer?.destroy();
     this.drawingLayer = null;
     this.canvas = this.overlay = this.barsStyle = this.paneBars = null;
+    this.paneResizer = null;
     this.hoverTop = null;
   }
 
@@ -689,6 +705,7 @@ export class StockChart extends BaseElement {
       chipWidth: parseFloat(chip?.getAttribute('width') || '') || 170,
       sideWidth: parseFloat(sideEl?.getAttribute('width') || '') || 210,
       bottomInset: this._bottomInset,
+      subplotRatio: this.ctx?.subplotRatio ?? 0.5,
     };
   }
 
@@ -768,6 +785,35 @@ export class StockChart extends BaseElement {
     }
   }
 
+  /** 主 / 副图分隔条：分隔条 y = plotH × (1 − 副图占比)，
+   * 因此向下拖要减小副图占比才能让分隔条与指针同向移动（主图变高） */
+  private bindPaneResizer(el: HTMLDivElement, signal: AbortSignal): void {
+    let startY = 0, startRatio = 0.5, plotH = 1, active = false;
+    el.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (el.hidden || !this.ctx?.size) return;
+      active = true;
+      startY = e.clientY;
+      startRatio = this.ctx.subplotRatio;
+      plotH = Math.max(1, this.ctx.size.h - (this._bottomInset || 0));
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+      e.preventDefault();
+    }, { signal });
+    el.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!active) return;
+      const r = Math.max(0.15, Math.min(0.85, startRatio - (e.clientY - startY) / plotH));
+      this.ctx?.setSubplotRatio(r);
+    }, { signal });
+    const end = (e: PointerEvent): void => {
+      if (!active) return;
+      active = false;
+      el.classList.remove('dragging');
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    };
+    el.addEventListener('pointerup', end, { signal });
+    el.addEventListener('pointercancel', end, { signal });
+  }
+
   /** 副图信息栏结构签名：结构不变时只更新位置，不重建 DOM（避免宽度拖动时内容清空再生成） */
   private paneBarsStructure = '';
 
@@ -778,10 +824,10 @@ export class StockChart extends BaseElement {
     // 组件重连会换新容器（内容为空），仅比结构会漏重建
     if (structure !== this.paneBarsStructure || this.paneBars.children.length !== layout.length) {
       this.paneBarsStructure = structure;
-      this.paneBars.innerHTML = layout.map((b: SubplotLayout, i: number) => {
-        const locked = i === 0;   // 第一个副图恒为成交量，不提供修改
+      this.paneBars.innerHTML = layout.map((b: SubplotLayout) => {
+        // 首个副图类型也可编辑（默认仍为成交量），与其余副图共用同一套下拉
         return `<div class="pane-bar">
-        <select data-pane="${b.index}"${locked ? ' disabled title="第一个副图固定为成交量，不可修改"' : ''}>
+        <select data-pane="${b.index}">
           ${subplotIndicatorIds().map((n) => {
             // 当前模式不可用的扩展指标（如成交对比仅分时）：选项置灰并标注；已选中的保留可见
             const ext = getSubplotIndicator(n);
@@ -804,6 +850,17 @@ export class StockChart extends BaseElement {
       el.style.width = `${b.w}px`;
       el.style.height = `${b.h}px`;
     });
+    const resizer = this.paneResizer;
+    if (resizer) {
+      if (!layout.length) resizer.hidden = true;
+      else {
+        const first = layout[0];
+        resizer.hidden = false;
+        resizer.style.left = `${first.x}px`;
+        resizer.style.top = `${first.y - 6}px`;
+        resizer.style.width = `${first.w}px`;
+      }
+    }
     this.updatePaneValues();
   }
 
@@ -850,6 +907,9 @@ export class StockChart extends BaseElement {
   setAuctionEnabled(on: boolean) { this.ctx!.setAuctionEnabled(on); }
   setChipsEnabled(on: boolean) { this.ctx!.setChipsEnabled(on); }
   setSubplotCount(n: NumericInput) { this.ctx!.setSubplotCount(n as number); }
+  /** 主 / 副图高度比例（0.15–0.85，默认 0.5）；分隔条拖动即调用此方法 */
+  setSubplotRatio(r: number): number { return this.ctx!.setSubplotRatio(r); }
+  getSubplotRatio(): number { return this.ctx!.getSubplotRatio(); }
   getSubplotConfig(): SubplotConfig[] { return this.ctx!.getSubplotConfig(); }
   getSubplotLayout(): SubplotLayout[] { return this.ctx!.getSubplotLayout(); }
   setSubplotIndicator(index: number, name: string): SubplotConfig[] { return this.ctx!.setSubplotIndicator(index, name); }

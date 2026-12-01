@@ -26,6 +26,8 @@ export interface DecorationContext {
   closingPriceRect: Rect | null;
   palette: Palette;
   mode: ChartMode;
+  /** 是否存在可见副图（0 副图 + 竞价开启时用于铺预留区底色） */
+  hasSubplots: boolean;
 }
 
 /** 一个装饰几何批次：rect 仅用于 scissor 裁剪，vertices 为 WebGL 全局坐标顶点 */
@@ -48,6 +50,18 @@ function computeDecoration(ctx: DecorationContext): { bottom: DecorationBatch[];
     rect(bar, 0, 0, AXIS_GUTTER_L, ctx.size.h, rgba(PALETTE.panel, 0.8));
     line(bar, AXIS_GUTTER_L - 0.5, 0, AXIS_GUTTER_L - 0.5, ctx.size.h, 1, rgba(PALETTE.grid));
     bottom.push({ rect: { x: 0, y: 0, w: AXIS_GUTTER_L, h: ctx.size.h }, vertices: bar });
+  }
+  // 0 副图且竞价开启：主图下方是「留给竞价列量柱」的预留区，整条带铺同一灰底，
+  // 避免中列出现白色断层；置于底层批次，量柱 / 时间轴 / 分界线仍绘制其上。
+  if (ctx.mode === 'intraday' && ctx.size && !ctx.hasSubplots
+      && ctx.auctionVolumeRect && ctx.auctionVolumeRect.h > 0) {
+    const y0 = ctx.mainH, x1 = ctx.sideRect?.x ?? ctx.size.w;
+    const h = Math.max(0, Math.min(ctx.auctionVolumeRect.h, ctx.size.h - y0));
+    if (h > 0) {
+      const base: number[] = [];
+      rect(base, AXIS_GUTTER_L, y0, x1, y0 + h, rgba(PALETTE.band));
+      bottom.push({ rect: { x: AXIS_GUTTER_L, y: y0, w: x1 - AXIS_GUTTER_L, h }, vertices: base });
+    }
   }
   // 两种模式都画统一时间轴带（浅灰底 + 上细线）：分时段贯穿竞价列 + 连续竞价 + 尾盘段，
   // K 线段贯穿中列；数据绘图区已同步上移 18px，周期切换后日期刻度也落在这条带上

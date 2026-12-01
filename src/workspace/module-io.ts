@@ -70,7 +70,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
   indicator: {
     summary: '技术指标副图：VOL / AMOUNT / MACD / KDJ / 量比 / 成交对比 / 资金博弈（四档资金曲线），可注册扩展指标',
     elements: ['indicator-pane'],
-    api: ['stock-chart.setSubplotCount', 'stock-chart.setSubplotIndicator', 'stock-chart.getSubplotConfig', 'stock-chart.setMACDParams', 'registerSubplotIndicator'],
+    api: ['stock-chart.setSubplotCount', 'stock-chart.setSubplotIndicator', 'stock-chart.getSubplotConfig', 'stock-chart.setSubplotRatio', 'stock-chart.getSubplotRatio', 'stock-chart.setMACDParams', 'registerSubplotIndicator'],
     config: ['subplotCount', 'subplotIndicators', 'macd'],
     events: ['subplot-config-change', 'macd-params-change'],
     optional: [

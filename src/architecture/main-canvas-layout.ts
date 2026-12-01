@@ -58,31 +58,29 @@ export class MainCanvasLayout implements Layout {
     const mainX = leftBar + auctionW;
     // 窄画布时把 mainW 钳到剩余可用宽度，保证 mainX + mainW <= width 且 mainW >= 1。
     const mainW = Math.max(1, Math.min(width - mainX, Math.max(120, width - mainX - rightW)));
-    // 无副图模块时主图占满画布高度（避免只装分时图时下半留白）；
-    // 只要存在可绘制的 indicator-pane，就维持原 50% / 50% 划分，保证全量场景逐字段不变。
-    const mainH = panes.some((p) => p.kind === 'indicator' && p.drawable)
-      ? Math.round(plotH * 0.5) : plotH;
+    // 副图区域占比：默认 50%，可由鼠标拖动主 / 副图分隔条调整（0.15–0.85）。
+    // 没有「可见且可绘制」的副图（数量设为 0 / 指标在当前模式不可用）时主图占满可用高度；
+    // 但竞价开启时须为竞价列下半部（挂单量 / 成交量柱）预留下部空间：
+    // auctionVolumeRect 从 mainH 起、高度 firstSlotH = subH，subH 为 0 会让量柱区消失。
+    const subRatio = Math.max(0.15, Math.min(0.85, Number(hints.subplotRatio ?? 0.5) || 0.5));
+    const hasSubs = panes.some((p) => p.kind === 'indicator' && p.drawable && !p.hidden);
+    const auctionReserve = !hasSubs && auctionOn ? Math.max(60, Math.round(plotH * 0.25)) : 0;
+    const mainH = hasSubs ? Math.round(plotH * (1 - subRatio)) : plotH - auctionReserve;
     const subH = plotH - mainH;
 
     // pane 槽位：主图 + 可见副图（chip 单独成 Region，不占中列）
     const drawables = panes.map((p, i) => ({ p, i })).filter(({ p }) => p.drawable);
     const priceIdx = drawables.find(({ p }) => p.kind === 'price')?.i ?? -1;
     let subs = drawables.filter(({ p }) => p.kind !== 'price' && p.kind !== 'chip' && !p.hidden);
-    // 全隐藏时强制保留第一个副图的兜底仅在「确有 indicator-pane」时生效；
-    // 没有任何 indicator-pane（如 minimal 预设无副图）时直接跳过，让 subs 保持为空，
-    // 从而 firstSubPaneIndex = -1 / infoBars = [] / firstSlotH 回退 subH - SUBPLOT_INFO_H。
-    const hasIndicatorPane = panes.some((p) => p.kind === 'indicator');
-    if (!subs.length && hasIndicatorPane) {
-      const first = drawables.find(({ p }) => p.kind === 'indicator');
-      if (first) subs = [first];   // 全隐藏时强制保留第一个副图（DOM hidden 由 Container 清除）
-    }
+    // 副图数量允许为 0：全隐藏时 subs 保持为空（infoBars = []、firstSubPaneIndex = -1），
+    // 主图占满可用高度；不再强制保留第一个副图，否则 0 个副图的配置会被悄悄改写。
 
     const paneRects: Array<Rect | null> = panes.map(() => null);
     const regions: Record<string, Region> = {};
     if (priceIdx >= 0) {
       const r = clampRect({ x: mainX, y: 0, w: mainW, h: mainH }, width, height);
       paneRects[priceIdx] = r;
-      regions.main = region('main', r, 'webgl', true, 1, '主图占 50% 高度');
+      regions.main = region('main', r, 'webgl', true, 1, `主图占 ${Math.round((1 - subRatio) * 100)}% 高度`);
     }
 
     const pctSum = subs.reduce((s, { p }) => s + p.height, 0) || 100;

@@ -200,6 +200,8 @@ export interface LayoutHints {
   auctionWidth: number; chipWidth: number; sideWidth: number;
   /** 左侧主 / 副图列底部预留高度（px，如历史分时播放条）；右侧栏不受影响、仍占满全高 */
   bottomInset?: number;
+  /** 副图区域占左列可用高度的比例（0.15–0.85，默认 0.5）；由主 / 副图分隔条拖动编辑 */
+  subplotRatio?: number;
 }
 export interface SideRect {
   x: number; y: number; w: number; h: number;
