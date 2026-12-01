@@ -25,6 +25,7 @@ import { CHART_EVENTS } from '../events';
 import { DRAWING_TOOL_MAP, toolsForMode, DRAWING_COLORS } from '../algorithms/drawing';
 import type { DrawingDash, DrawingPatch, DrawingState, DrawingTool } from '../types';
 import { el, moduleOn } from './context-utils';
+import { dataAvailability } from '../core/data-availability';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
 import { notifyNoHistoricalData } from './notice';
 import { mountSideStats } from './intraday-range-panel';
@@ -84,8 +85,10 @@ function syncAuctionButton(ctx: WorkspaceContext): void {
   const multi = config.intradayDays > 1;
   const wrap = el(ctx, 'auction-toggle-wrap');
   // 多日分时没有竞价段：整组隐藏，不再用禁用文案占据工具栏
-  if (wrap) wrap.hidden = multi || !moduleOn(ctx, 'auction');
-  btn.disabled = multi;
+  // 无竞价序列时入口一并隐藏（模块启用不代表数据集里有该分片）
+  const avail = dataAvailability(ctx.data());
+  if (wrap) wrap.hidden = multi || !moduleOn(ctx, 'auction') || !avail.auction;
+  btn.disabled = multi || !avail.auction;
   btn.classList.toggle('active', !multi && config.auctionEnabled);
   btn.textContent = `竞价：${config.auctionEnabled ? '开' : '关'}`;
 }
@@ -94,6 +97,11 @@ function syncAuctionButton(ctx: WorkspaceContext): void {
 function syncIntradayDays(ctx: WorkspaceContext, days: number): void {
   const sel = el<HTMLSelectElement>(ctx, 'sel-intraday-days');
   if (sel) sel.value = String(Math.max(1, Math.min(5, Math.round(Number(days) || 1))));
+  // 多日分时数据缺失：下拉与标签一并隐藏，只保留单日分时
+  const hasMulti = dataAvailability(ctx.data()).intradayMulti;
+  const lbl = el(ctx, 'lbl-intraday-days');
+  if (lbl) lbl.hidden = !hasMulti;
+  if (sel) sel.hidden = !hasMulti;
 }
 
 /** index.html:1368-1376 applyIntradayDays：输出改走 patchConfig，视觉同步交给 syncControls */
@@ -182,6 +190,7 @@ export function syncControls(ctx: WorkspaceContext): void {
  */
 function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   const config = ctx.config();
+  const avail = dataAvailability(ctx.data());
   const show = (id: string, visible: boolean): void => {
     const node = el(ctx, id);
     if (node) node.hidden = !visible;
@@ -193,20 +202,23 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   // K 线组：周期 / 筹码 / 均线只作用于主图，覆盖视图打开时隐藏；历史分时入口保留
   show('lbl-period', !cover);
   show('sel-period', !cover);
-  show('btn-chips', moduleOn(ctx, 'chip') && !cover);
+  show('btn-chips', moduleOn(ctx, 'chip') && !cover && avail.chips);
   show('btn-ma', !cover);
   show('btn-range', !cover);
   show('btn-drawing', (config.mode === 'candle' || (config.mode === 'intraday' && config.intradayDays === 1)) && !cover);
-  show('btn-intraday-range', config.mode === 'intraday' && config.intradayDays === 1 && !cover);
+  show('btn-intraday-range', config.mode === 'intraday' && config.intradayDays === 1 && !cover && avail.trades);
   show('subplots-wrap', moduleOn(ctx, 'indicator') && !cover);
   const bo = el(ctx, 'btn-big-order');
   if (bo) {
+    // 大单透视入口严格判定：逐笔明细与历史分时索引任一缺失即隐藏（不再留可点的半可用入口）
+    bo.hidden = !(avail.trades && avail.historicalIntraday);
     const on = cover && config.tapeSet === 'bigorder';
     bo.classList.toggle('active', on);
     bo.setAttribute('aria-pressed', String(on));
   }
   const histBtn = el(ctx, 'btn-historical-intraday');
   if (histBtn) {
+    histBtn.hidden = !avail.historicalIntraday;
     const on = cover && config.tapeSet === 'intraday';
     histBtn.classList.toggle('active', on);
     histBtn.setAttribute('aria-pressed', String(on));

@@ -57,7 +57,8 @@ test('组件与侧栏：分时专用、占用右列、关闭恢复，K 线区间
     '分时区选只在分时模式生效');
   assert.ok(chart.includes('setIntradayStats(html: string | null)')
     && chart.includes('const irs = !!this.intradayStatsHtml;')
-    && chart.includes("chips || irs ? 'none' : 'block'"), '激活时盘口隐藏、面板占满右列');
+    && chart.includes("chips || irs || !avail.hasDepth ? 'none' : 'block'")
+    && chart.includes('const avail = this.currentSideAvailability()'), '激活时盘口隐藏、面板占满右列；缺数据功能区留白');
   assert.ok(panel.includes('chart.setSideStats?.(') && panel.includes('renderIntradayStats(intraday)')
     && panel.includes('renderKlineRangeStats(kline)'),
     '分时 / K 线共用侧栏状态机，关闭任一侧都传 null 恢复');
@@ -73,7 +74,7 @@ test('按钮与模块挂载：单日分时可用、事件订阅、模板与 CSS'
   const ctl = src('src/workspace/controls.ts');
   assert.ok(tpl.includes('id="btn-intraday-range"') && tpl.includes('.sc-irange-stats .irs-card'));
   assert.ok(ctl.includes('mountSideStats(ctx, signal)')
-    && ctl.includes("show('btn-intraday-range', config.mode === 'intraday' && config.intradayDays === 1 && !cover)"),
+    && ctl.includes("show('btn-intraday-range', config.mode === 'intraday' && config.intradayDays === 1 && !cover && avail.trades)"),
     '多日分时隐藏按钮，避免逐笔 HH:MM 跨日重复匹配');
   assert.ok(src('src/elements/stock-chart.ts').includes('INTRADAY_RANGE_CSS'), '选区 CSS 由组件层注入到图表 style');
   assert.ok(src('README.md').includes('分时区间统计'));

@@ -1,6 +1,6 @@
 {
   "name": "@lfire/stock-chart",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "type": "module",
   "description": "WebGL2 + Web Components 的 A 股行情图表组件库：分时 / K 线、多副图、竞价、筹码、盘口、逐笔、历史分时、大单透视与区间统计",
   "license": "MIT",

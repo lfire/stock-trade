@@ -26,7 +26,7 @@ test('缺 L2 时的合理响应：盘口提示、tab 置灰、视图回退、副
   const sub = src('src/core/subplot-indicators.ts');
   assert.ok(book.includes('十档盘口需 Level-2 行情') && book.includes('当前数据源未提供 L2 盘口快照'),
     '盘口不留空白，给出原因');
-  assert.ok(det.includes("set === 'panorama' ? !ds?.depthFull") && det.includes('l2Blocked')
+  assert.ok(det.includes("(ha ? !ha.orders : !avail.depthFull)") && det.includes('l2Blocked')
     && det.includes('showNotice(ctx, `l2-${config.tapeSet}`') && det.includes("? 'trades' : config.tapeSet"),
     '依赖 L2 的覆盖视图回退到逐笔明细并轻提示');
   assert.ok(det.includes('需 Level-2 逐笔委托数据') && det.includes('需 Level-2 十档全景数据'));

@@ -17,6 +17,9 @@ import { chipSnapshotAt } from './chip-pane';
 import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
 import { periodMeta } from '../core/bar-aggregator';
+import { sideDataAvailability } from '../core/side-data';
+import { dataAvailability, INDICATOR_DATA_GATE } from '../core/data-availability';
+import type { SideDataAvailability } from '../core/side-data';
 import { shortNum } from '../algorithms/format';
 import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
 import { IntradayRangeLayer, INTRADAY_RANGE_CSS } from './intraday-range';
@@ -97,6 +100,8 @@ export class StockChart extends BaseElement {
   declare depthScenario: string;
   declare depthUnit: DepthUnit;
   declare detailData: DetailData | null;
+  /** 右侧栏数据可用性；null = 按 detailData 自动判定（历史分时 mini 由视图显式注入） */
+  declare sideAvailability: SideDataAvailability | null;
   /** 当前盘口场景的全景盘口：与 dataset.depthFull（原始 L1 派生全景）分离，场景切换不污染原始数据 */
   declare scenarioPano: DepthBookSnapshot | null;
   /** 左侧主副图列底部预留高度（setBottomInset） */
@@ -140,6 +145,7 @@ export class StockChart extends BaseElement {
     this.depthScenario = 'normal';
     this.depthUnit = 'volume';
     this.detailData = null;
+    this.sideAvailability = null;
     this.scenarioPano = null;
     this.paneBars = null;
     this.paneResizer = null;
@@ -442,9 +448,11 @@ export class StockChart extends BaseElement {
     // 区间统计（分时 / K 线共用）激活时整列让位给统计面板；K 线默认侧栏是筹码统计，
     // 因此 irs 优先级高于 chips，不能因 chips 而跳过。
     const irs = !!this.intradayStatsHtml;
+    // 缺数据的功能区直接留白：隐藏对应区域，另一区域占满侧栏；两者都缺时 rect 为 null，整列隐藏
+    const avail = this.currentSideAvailability();
     if (this.intradayStatsEl) this.intradayStatsEl.style.display = irs ? 'block' : 'none';
     if (this.depthEl) {
-      this.depthEl.style.display = chips || irs ? 'none' : 'block';
+      this.depthEl.style.display = chips || irs || !avail.hasDepth ? 'none' : 'block';
       // 盘口按内容自适应，十档 20 行与五档 10 行都完整展示；明细上移占满剩余
       this.depthEl.style.flex = chips ? '' : this.depthFlex();
       // 任何档位都不允许盘口内部滚动（展开态固定 66px 刚好容纳卖1/买1）
@@ -455,7 +463,7 @@ export class StockChart extends BaseElement {
       // 当侧栏首元素是 <trade-tape> 时没有明细卡片寄主；
       // tradeHost 自带 min-height:66px，留着会在列表底部撑出空白。
       const tapeOnly = this.depthEl?.tagName.toLowerCase() === 'trade-tape';
-      this.sideTradeEl.style.display = chips || tapeOnly || irs ? 'none' : 'flex';
+      this.sideTradeEl.style.display = chips || tapeOnly || irs || !avail.hasTrades ? 'none' : 'flex';
       this.sideTradeEl.style.flex = chips || tapeOnly ? '' : this.tradeFlex();
     }
     if (this.statsEl) {
@@ -468,7 +476,8 @@ export class StockChart extends BaseElement {
   /** 筹码峰下半部：分区统计面板（主指标 + 居中成本 + 两组成本分布），随 K 线光标联动 */
   renderChipStats() {
     const c = chipSnapshotAt(this.ctx!)?.stat;
-    if (!c || !this.statsEl) return;
+    // 缺筹码数据时清空统计面板，避免残留上一次数据集的旧数值
+    if (!c || !this.statsEl) { if (this.statsEl) this.statsEl.innerHTML = ''; return; }
     const num = 'font-variant-numeric:tabular-nums';
     const row = (k: string, v: unknown, strong?: boolean) =>
       `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0">`
@@ -654,11 +663,25 @@ export class StockChart extends BaseElement {
     return ds ? { ...ds } : null;
   }
 
+  /** 当前右侧栏数据可用性：主图按 detailData 自动判定，历史分时 mini 由视图显式注入 */
+  private currentSideAvailability(): SideDataAvailability {
+    return this.sideAvailability ?? sideDataAvailability(this.detailData);
+  }
+  /** 显式设置右侧栏数据可用性（历史分时 mini 的盘口由委托流回放、dataset.depth 恒为空）；null = 恢复自动 */
+  setSideAvailability(a: SideDataAvailability | null): void {
+    this.sideAvailability = a;
+    this.ctx?.applyLayout();
+    this.updateSide(this.ctx?.sideRect ?? null);
+  }
+  getSideAvailability(): SideDataAvailability { return { ...this.currentSideAvailability() }; }
+
   /** 注入 L2 / 场景数据；setDataset 自动调用，也可单独更新 */
   setDetailData(data: Partial<DetailData> = {}) {
     this.detailData = { ...(this.detailData || {}), ...data };
     if (data.depthFull !== undefined) this.ctx?.setDepthFull(data.depthFull);
     emitEvent(this, CHART_EVENTS.DETAIL_DATA_CHANGE, { ...this.detailData });
+    // 数据可用性可能改变右列宽度 / 功能区显隐：数据写入完成后再算一次布局
+    this.ctx?.applyLayout();
   }
 
   /** 切换盘口场景：组件内部改数据并重绘，页面只消费结构化事件 */
@@ -706,6 +729,9 @@ export class StockChart extends BaseElement {
       sideWidth: parseFloat(sideEl?.getAttribute('width') || '') || 210,
       bottomInset: this._bottomInset,
       subplotRatio: this.ctx?.subplotRatio ?? 0.5,
+      sideHidden: this.ctx?.mode === 'intraday' && !this.ctx?.sideStatsActive
+        && (() => { const a = this.currentSideAvailability(); return !a.hasTrades && !a.hasDepth; })(),
+      chipsHidden: this.ctx?.mode === 'candle' && !dataAvailability(this.ctx?.dataset).chips,
     };
   }
 
@@ -820,7 +846,14 @@ export class StockChart extends BaseElement {
   renderPaneBars() {
     if (!this.ctx?.dataset || !this.paneBars) return;
     const layout = this.getSubplotLayout();
-    const structure = `${this.ctx.mode}|${layout.map((b: SubplotLayout) => `${b.index}:${b.indicator}`).join('|')}`;
+    const ds = this.ctx.dataset;
+    const avail = dataAvailability(ds);
+    // 数据可用性变化也要重建下拉（缺数据的指标选项需随之禁用）
+    const gates = Object.entries(INDICATOR_DATA_GATE)
+      .map(([id, key]) => `${id}:${key === 'intradayMulti'
+        ? (avail.intradayMulti || (ds?.prevIntraday?.length ?? 0) > 0 ? 1 : 0)
+        : (avail[key] ? 1 : 0)}`).join(',');
+    const structure = `${this.ctx.mode}|${gates}|${layout.map((b: SubplotLayout) => `${b.index}:${b.indicator}`).join('|')}`;
     // 组件重连会换新容器（内容为空），仅比结构会漏重建
     if (structure !== this.paneBarsStructure || this.paneBars.children.length !== layout.length) {
       this.paneBarsStructure = structure;
@@ -832,8 +865,14 @@ export class StockChart extends BaseElement {
             // 当前模式不可用的扩展指标（如成交对比仅分时）：选项置灰并标注；已选中的保留可见
             const ext = getSubplotIndicator(n);
             const off = !!ext && !subplotAvailableIn(ext, this.ctx!.mode);
-            const label = off ? (ext!.unavailableText ?? `${subplotIndicatorLabel(n)}（当前模式不可用）`) : subplotIndicatorLabel(n);
-            return `<option value="${n}"${n === b.indicator ? ' selected' : ''}${off && n !== b.indicator ? ' disabled' : ''}>${label}</option>`;
+            const gate = INDICATOR_DATA_GATE[n];
+            const noData = !!gate && (gate === 'intradayMulti'
+              ? !avail.intradayMulti && !(ds?.prevIntraday?.length)
+              : !avail[gate]);
+            const label = off ? (ext!.unavailableText ?? `${subplotIndicatorLabel(n)}（当前模式不可用）`)
+              : noData ? `${subplotIndicatorLabel(n)}（暂无数据）` : subplotIndicatorLabel(n);
+            const dis = (off || noData) && n !== b.indicator;
+            return `<option value="${n}"${n === b.indicator ? ' selected' : ''}${dis ? ' disabled' : ''}>${label}</option>`;
           }).join('')}
         </select>
         <span class="vals" data-vals="${b.index}"></span>

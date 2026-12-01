@@ -72,8 +72,9 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
   const bo = src('src/workspace/big-order.ts');
   assert.ok(bo.includes("' nosel' : ''") && bo.includes('else if (s.snap.includes(raw))'),
     '大单列表：净额为 0 的时刻不可选中，行须置灰而不是跳到别的时刻');
-  assert.ok(src('src/elements/stock-chart.ts').includes("off && n !== b.indicator ? ' disabled' : ''"),
-    '副图下拉须禁用当前模式不可用的指标');
+  assert.ok(src('src/elements/stock-chart.ts').includes("const dis = (off || noData) && n !== b.indicator")
+    && src('src/elements/stock-chart.ts').includes("${dis ? ' disabled' : ''}"),
+    '副图下拉须禁用当前模式不可用或缺数据的指标');
 });
 
 test('均线设置（源码契约）：配置镜像图表实际均线，显式删光也下发，自定义后主题不覆盖用户颜色', () => {

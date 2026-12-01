@@ -44,7 +44,8 @@ export class MainCanvasLayout implements Layout {
     const hints = input.hints;
     const isIntraday = mode === 'intraday';
     const auctionOn = auctionEnabled && isIntraday && !isMultiDay && openAuctionCount > 0;
-    const chipsOn = chipsEnabled && !isIntraday && !sideStatsActive;
+    // 缺筹码分布时右列不占位：K 线主图直接占满画布（与分时缺数据整列隐藏同口径）
+    const chipsOn = chipsEnabled && !isIntraday && !sideStatsActive && !hints.chipsHidden;
 
     const auctionW = auctionOn ? (hints.auctionWidth || 150) : 0;
     // 左侧主 / 副图列可用高度：扣除底部预留（右侧栏仍按全高 height 布局）
@@ -52,7 +53,9 @@ export class MainCanvasLayout implements Layout {
     const plotH = height - inset;
     const chipW = hints.chipWidth || 170;
     const depthW = hints.sideWidth || 210;
-    const rightW = isIntraday || sideStatsActive ? depthW : (chipsOn ? chipW : 0);
+    // 分时右侧栏两类数据都缺时整列隐藏：右列宽度 0、sideRect=null，主图占满整幅画布
+    const rightW = hints.sideHidden && !sideStatsActive
+      ? 0 : (isIntraday || sideStatsActive ? depthW : (chipsOn ? chipW : 0));
     const rightX = width - rightW;
     const leftBar = isIntraday ? AXIS_GUTTER_L : 0;
     const mainX = leftBar + auctionW;
@@ -128,7 +131,8 @@ export class MainCanvasLayout implements Layout {
     if (chipRect) regions.chip = region('chip', chipRect, 'webgl', true, 1, 'K 线模式右列上段');
     // 区间统计激活时 K 线也使用整列 DOM 侧栏（y=0 起、h=height），
     // 不受筹码峰开关影响；chipsOn 已为 false，chipRect 为 null，筹码峰不绘制。
-    const sideBase: SideRect | null = isIntraday || sideStatsActive
+    const sideBase: SideRect | null = hints.sideHidden && !sideStatsActive ? null
+      : isIntraday || sideStatsActive
       ? { x: rightX, y: 0, w: rightW, h: height, content: 'depth' }
       : (chipsOn ? { x: rightX, y: mainH, w: rightW, h: height - mainH, content: 'chips' } : null);
     const sideRect: SideRect | null = sideBase

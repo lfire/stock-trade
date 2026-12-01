@@ -59,3 +59,5 @@ export { INPUT_CONTRACT, INPUT_KEYS, validateDatasetInput, inputsForModules } fr
 export { deriveDataset } from './core/derive-dataset';
 export type { DeriveOptions } from './core/derive-dataset';
 export type { InputKey, InputSpec, InputFieldSpec, InputAvailability, InputIssue, InputReport } from './core/input-contract';
+export { sideDataAvailability, hasDepthSnapshot } from './core/side-data';
+export { dataAvailability, INDICATOR_DATA_GATE } from './core/data-availability';

@@ -202,6 +202,10 @@ export interface LayoutHints {
   bottomInset?: number;
   /** 副图区域占左列可用高度的比例（0.15–0.85，默认 0.5）；由主 / 副图分隔条拖动编辑 */
   subplotRatio?: number;
+  /** 分时右侧栏无逐笔 / 挂单数据时整列隐藏（右列宽度为 0） */
+  sideHidden?: boolean;
+  /** K 线缺筹码分布时筹码峰右列不占位，主图占满画布 */
+  chipsHidden?: boolean;
 }
 export interface SideRect {
   x: number; y: number; w: number; h: number;

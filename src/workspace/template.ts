@@ -1098,6 +1098,8 @@ const CSS_SOURCE: string = `
         display: flex;
         align-items: center;
       }
+      /* 单交易日时整组隐藏：[hidden] 需显式覆盖上面的 display:flex */
+      .detail-cover .hist-date-nav[hidden] { display: none; }
       /* 三段合一的分段控件：统一边框/圆角/背景，内部只用细分隔线 */
       .detail-cover .hist-date-group {
         box-sizing: border-box;

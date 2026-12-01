@@ -17,9 +17,16 @@ interface ChipSnapshot {
 
 /** 按 K 线光标取该交易日的筹码快照：stats 与 histograms 均为 120 日逐日数据。
  *  无光标取最新；聚合周期或更早日期回退到不晚于该日的最近一份。 */
+const hasChipData = (raw: unknown): boolean => {
+  const c = raw as ChipDataset | undefined;
+  return !!c && !!c.current && !!c.currentHistogram && Array.isArray(c.histograms)
+    && Array.isArray(c.priceGrid) && c.priceGrid.length > 0;
+};
+
 export function chipSnapshotAt(ctx: ChartContext): ChipSnapshot | null {
   const chips = ctx?.dataset?.chips as ChipDataset;
-  if (!chips) return null;
+  // 数据集可能只带空数组占位（缺筹码分片）：不返回半成品快照，避免下游读 ratios / stat 抛错
+  if (!hasChipData(chips)) return null;
   const bars = ctx.getBars?.() || [];
   const idx = ctx.crosshair != null ? ctx.crosshair : bars.length - 1;
   const bar = bars[idx];
@@ -45,7 +52,8 @@ export class ChipPane extends PaneElement {
 
   buildGeometry(ctx: ChartContext) {
     const r = this.rect;
-    if (!r || !ctx.dataset?.chips) return [];
+    // 缺筹码数据时整块留白（不画背景 / 网格 / 柱），入口也由工具栏隐藏
+    if (!r || !hasChipData(ctx.dataset?.chips)) return [];
     const out: number[] = [];
     // 筹码峰左右都没有坐标刻度（价格刻度在主图右坐标栏），不能套用 paneBg：
     // 否则两侧会多出浅灰坐标栏、网格也只画在中间，右侧出现突兀灰带且与下方统计区白底断裂。
@@ -56,12 +64,12 @@ export class ChipPane extends PaneElement {
       line(out, r.x, gy, r.x + r.w, gy, 1, grid);   // 网格贯穿全宽，与主图 5 行对齐
     }
     line(out, r.x, r.y, r.x, r.y + r.h, 1, grid);   // 左边界，与统计区 border-left 连贯
-    const chips = ctx.dataset.chips as ChipDataset;
+    const chips = ctx.dataset?.chips as ChipDataset;
     const snap = chipSnapshotAt(ctx);
     const { min, max } = ctx.priceScale;
     if (!(max > min)) return out;
     const y = makeScale(min, max, r.y + 6, r.y + r.h - 6);
-    const close = snap?.close ?? ctx.dataset.manifest.close;
+    const close = snap?.close ?? ctx.dataset?.manifest.close ?? 0;
 
     if (ctx.chipMode === 'histogram') {
       const ratios = snap?.hist?.ratios || chips.currentHistogram.ratios;
@@ -106,8 +114,8 @@ export class ChipPane extends PaneElement {
   overlayText(ctx?: ChartContext): OverlayTextItem[] {
     const r = this.rect;
     // 直方图模式图上不放任何标签：日期、均成本等信息统一由右侧 DOM 统计面板承载
-    if (!r || !ctx!.dataset?.chips || ctx!.chipMode !== 'stat') return [];
-    const s = chipSnapshotAt(ctx!)?.stat || (ctx!.dataset!.chips as ChipDataset).current;
+    if (!r || !hasChipData(ctx!.dataset?.chips) || ctx!.chipMode !== 'stat') return [];
+    const s = chipSnapshotAt(ctx!)?.stat ?? (ctx!.dataset?.chips as ChipDataset).current;
     const rows = [
       `获利比例 ${(s.profitRatio * 100).toFixed(2)}%`,
       `平均成本(COST50) ${s.avgCost.toFixed(2)}`,

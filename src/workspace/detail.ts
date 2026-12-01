@@ -48,6 +48,7 @@ import { el, moduleOn } from './context-utils';
 import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen, bigOrderViewDate } from './view-state';
 import { notifyNoHistoricalData, clearNotice, showNotice } from './notice';
 import { orderBookAt } from '../algorithms/order-book';
+import { dataAvailability } from '../core/data-availability';
 import { createIntradayReplay } from '../algorithms/intraday-replay';
 import { createHistPlayback } from './hist-playback';
 import type { HistPlayback, PlayableChart } from './hist-playback';
@@ -120,6 +121,8 @@ interface IntradayMini extends HTMLElement {
   /** 与分时主图同一套右侧栏机制：明细卡片挂入 tradeHost、一级展开 */
   attachDetailCard?(card: HTMLElement): void;
   setSideExpanded?(on: boolean): void;
+  /** 历史分时盘口由委托流回放（dataset.depth 恒为空），显式声明右侧栏数据可用性 */
+  setSideAvailability?(a: { hasTrades: boolean; hasDepth: boolean } | null): void;
   setTheme(theme: string | Record<string, string> | null): void;
   getTheme?(): { theme: string; palette: Record<string, string> } | null;
   setDataset(dataset: {
@@ -169,6 +172,8 @@ interface State {
    * base 记录生成时主图配置的副图数量 / 指标，主图配置改变后以新配置为准；关闭覆盖视图时清空。
    */
   histSubplots: { base: string; indicators: string[] } | null;
+  /** 当前历史分时日的数据可用性：缺数据的按钮 / 页签一并隐藏 */
+  histAvailability: { trades: boolean; orders: boolean; auction: boolean; dates: number } | null;
   renderedTradeView: string | null;   // 当日多栏已应用的逐笔展示模式
   histViewKey: string | null;         // 历史多栏已应用的逐笔展示模式
   histBase: number;                   // 历史日昨收（买卖单视图着色基准）
@@ -231,6 +236,7 @@ function createState(): State {
     histDateNav: null,
     histPlayback: null,
     histSubplots: null,
+    histAvailability: null,
     renderedTradeView: null,
     histViewKey: null,
     histBase: 0,
@@ -359,11 +365,15 @@ function syncCoverTabs(ctx: WorkspaceContext): void {
       b.classList.toggle('on', set === s.detailSet);
       const owner = TAB_MODULE[set];
       b.hidden = !!owner && !moduleOn(ctx, owner);
-      const ds = ctx.data();
+      const avail = dataAvailability(ctx.data());
+      const ha = s.detailSet === 'intraday' ? s.histAvailability : null;
       const empty = set === 'intraday' ? historicalDates(ctx).length === 0
-        : set === 'orders' ? !(ds?.orders?.length)
-          : set === 'panorama' ? !ds?.depthFull
-            : set === 'trades' || set === 'bigorder' ? !(ds?.trades?.length) : false;
+        : set === 'orders' ? (ha ? !ha.orders : !avail.orders)
+          : set === 'panorama' ? (ha ? !ha.orders : !avail.depthFull)
+            : set === 'trades' ? (ha ? !ha.trades : !avail.trades)
+              : set === 'bigorder' ? (ha ? !ha.trades : !(avail.trades && avail.historicalIntraday)) : false;
+      // 缺数据的功能入口一并隐藏（同时保留禁用态，防止异步刷新时误点）
+      b.hidden = (!!owner && !moduleOn(ctx, owner)) || empty;
       b.disabled = empty;
       b.title = empty
         ? (set === 'orders' ? '需 Level-2 逐笔委托数据'
@@ -883,12 +893,24 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const di = dates.indexOf(date ?? '');
   const prevSeries = di > 0 ? historicalMap(ctx)?.[dates[di - 1]] : undefined;
   const histOrders = deriveHistoricalOrderFlow(series, base?.bars ?? [], base?.manifest ?? ({} as Manifest));
+  s.histAvailability = {
+    trades: trades.length > 0,
+    orders: histOrders.length > 0,
+    auction: (dayView.auction ?? []).length > 0,
+    dates: dates.length,
+  };
+  // 数据写入处直接定下日期控件显隐，不依赖后续 sync 的调用顺序
+  const navEl = coverRegion(ctx, 'cover-intraday')?.querySelector<HTMLElement>('.hist-date-nav');
+  if (navEl) navEl.hidden = dates.length <= 1;
   mini.setDataset({
     manifest: dayView.manifest, bars: dayView.dayBars, intraday: series.points,
     prevIntraday: prevSeries?.points ?? [],
     // 该日逐笔委托：供「总买总卖」副图与播放时的五档盘口回放
     auction: dayView.auction, trades, depth: [], orders: histOrders,
   });
+  // 右侧栏数据可用性：逐笔来自 dayView.trades、挂单来自 histOrders（两者都可能注入为空）；
+  // 缺一项对应功能区留白，两者都缺时 mini 的右列宽度归零、整列隐藏
+  mini.setSideAvailability?.({ hasTrades: trades.length > 0, hasDepth: histOrders.length > 0 });
   // 分钟内回放（每 3 秒一帧）：播放时价格线 / 量柱 / 行情条 / 盘口 / 逐笔都按秒级时刻推进
   const replay = createIntradayReplay(series.points, trades);
   // 盘口按时刻回放并按该时刻现价撮合（algorithms/order-book.orderBookAt），播放与 hover 共用并缓存
@@ -1140,19 +1162,29 @@ function applyHistoricalViewState(ctx: WorkspaceContext): void {
   }
   // 日期控件状态：显示值、icon 按钮边界、月历面板（打开时重渲染）
   s.histDateNav?.sync();
+  const ha = s.histAvailability;
   const aBtn = host.querySelector<HTMLButtonElement>('#hist-auction-toggle');
   if (aBtn) {
+    aBtn.hidden = !!ha && !ha.auction;
     aBtn.textContent = `竞价：${auctionOn ? '开' : '关'}`;
     aBtn.classList.toggle('active', auctionOn);
   }
   const tBtn = host.querySelector<HTMLButtonElement>('#hist-tape-toggle');
   if (tBtn) {
+    tBtn.hidden = !!ha && !ha.trades;
     // 按钮名固定为「历史明细」，展开态用按下样式表示，悬停提示说明当前操作
     tBtn.textContent = '历史明细';
     tBtn.title = expanded ? '收起历史明细，返回分时图' : '展开该交易日的历史逐笔明细';
     tBtn.setAttribute('aria-pressed', String(expanded));
     tBtn.classList.toggle('active', expanded);
   }
+  // 日期控件仅在多日可切换时有意义；「大单透视」入口需要该日逐笔 / 委托数据
+  const dateNav = host.querySelector<HTMLElement>('.hist-date-nav');
+  // 日期数用实时视图状态判定：注入单日索引时视图可能不重建，缓存的 ha.dates 仍是旧值
+  if (dateNav) dateNav.hidden = historicalDates(ctx).length <= 1;
+  const boBtn = host.querySelector<HTMLButtonElement>('#hist-big-order');
+  // 大单透视由逐笔明细聚合（当日 ds.trades / 历史日 view.trades），不依赖 L2 委托流
+  if (boBtn) boBtn.hidden = !!ha && !ha.trades;
 }
 
 /** index.html:1615-1626 — 切换视角：连续时间线 / 全景盘口 / 历史分时三态互斥显示 */
@@ -1221,6 +1253,7 @@ export function closeDetail(ctx: WorkspaceContext): void {
   disposeBigOrder(ctx);
   setHeadOverride(ctx, null);   // 页头恢复主图实时数据
   getState(ctx).histSubplots = null;   // 下次打开历史分时按主图配置重新开始
+  getState(ctx).histAvailability = null;
   s.coverRO?.disconnect();
   s.coverRO = null;
   s.coverAbort?.abort();
