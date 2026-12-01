@@ -87,7 +87,7 @@ export function createHistPlayback(o: HistPlaybackOptions): HistPlayback {
       <div class="hp-controls">
         <div class="hp-left">
           <button type="button" class="hp-toggle" aria-label="暂停">${ICON_PAUSE}</button>
-          <span class="hp-clock"><span class="hp-now">09:30:00</span><span class="hp-end">/ 15:00:00</span></span>
+          <span class="hp-clock"><span class="hp-now">09:30:00</span><i>/</i><span class="hp-end">15:00:00</span></span>
         </div>
         <div class="hp-right">
           <div class="hp-speeds" role="group" aria-label="播放倍速">${HIST_PLAY_SPEEDS

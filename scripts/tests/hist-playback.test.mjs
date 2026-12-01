@@ -167,3 +167,17 @@ test('播放中控件可真实点击：每帧更新不得替换按钮节点（�
     && book.includes('rowsHost.innerHTML = rows.join') && book.includes('.db-rows{display:contents}'),
     '盘口数据更新不重建外壳');
 });
+
+test('播放时间显示：斜杠两侧间距对称，当前时间不固定 8ch 宽', () => {
+  const pb = src('src/workspace/hist-playback.ts');
+  const tpl = src('src/workspace/template.ts');
+  assert.ok(pb.includes('<span class="hp-now">09:30:00</span><i>/</i><span class="hp-end">15:00:00</span>'),
+    '斜杠独立成元素，终点时间不再带前导空格');
+  assert.ok(tpl.includes('.hp-clock { display: inline-flex; align-items: baseline; gap: 6px;')
+    && tpl.includes('.hp-clock i { font-style: normal;')
+    && !tpl.includes('width: 8ch'),
+    'flex gap 让两侧间距严格相等；去掉 8ch 固定宽度避免文本后约 10px 空白');
+  assert.ok(tpl.includes('font-variant-numeric: tabular-nums')
+    && tpl.includes('.hp-clock i,\n        .detail-cover .hist-play .hp-end { display: none; }'),
+    '等宽数字保证时间宽度恒定不抖动；窄屏收起终点时间时同步隐藏斜杠');
+});

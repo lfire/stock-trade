@@ -145,17 +145,41 @@ const CSS_SOURCE: string = `
       .bar select {
         line-height: 16px;
       }
+      /* 所有下拉统一自绘箭头：箭头右缘距边框 10px、文字右侧留 24px；
+         颜色随 --sw-muted 自动适配明暗主题，不再用贴边的系统原生箭头 */
+      select {
+        -webkit-appearance: none;
+        appearance: none;
+        padding-right: 24px;
+        /* 激活底色单一真源：各视图的特例规则也引用它 */
+        --sw-select-active-bg: color-mix(in srgb, var(--sw-link, #1b5fbf) 12%, var(--sw-panel, #F7F8FA));
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--sw-muted, #6B7280) 50%),
+          linear-gradient(135deg, var(--sw-muted, #6B7280) 50%, transparent 50%);
+        background-position:
+          calc(100% - 14px) center,
+          calc(100% - 10px) center;
+        background-size: 4px 4px, 4px 4px;
+        background-repeat: no-repeat;
+      }
+      /* 下拉激活样式只在操作时出现（hover / 键盘聚焦 / 按下），选完不常亮 */
+      select:not(:disabled):hover,
+      select:focus-visible,
+      select:active {
+        background-color: var(--sw-select-active-bg);
+        border-color: var(--sw-link, #85b7eb);
+        color: var(--sw-link, #0c447c);
+      }
+      /* 聚焦不出现系统 focus ring；放在 base 保证所有预设一致 */
+      select:focus { outline: none; box-shadow: none; }
 /* @module:toolbar */
-      /* 分时 / K 线选中态与工具栏下拉同款：淡底 + 细边，选中不再靠系统蓝框强调 */
-      button.active,
-      .chart-tools select {
+      /* 分时 / K 线按钮选中态：淡底 + 细边。下拉不再常亮，
+         激活样式由 base 段的 hover / focus-visible / active 统一提供 */
+      button.active {
         background: color-mix(in srgb, var(--sw-link, #1b5fbf) 14%, var(--sw-panel, #F7F8FA));
         border-color: var(--sw-link, #85b7eb);
         color: var(--sw-link, #0c447c);
       }
-      /* 所有下拉框同步：聚焦 / 选中不出现系统 focus ring，保持轻量外观 */
-      select:focus,
-      select:focus-visible { outline: none; box-shadow: none; }
 /* @module:base */
       .tag {
         padding: 4px 8px;
@@ -488,7 +512,7 @@ const CSS_SOURCE: string = `
         box-sizing: border-box;
         height: var(--sw-row-h, 18px);
         margin: 0;
-        padding: 0 18px 0 6px;
+        padding: 0 24px 0 6px;
         font:
           500 11px/16px system-ui,
           -apple-system,
@@ -500,8 +524,8 @@ const CSS_SOURCE: string = `
           linear-gradient(45deg, transparent 50%, var(--sw-muted, #6B7280) 50%),
           linear-gradient(135deg, var(--sw-muted, #6B7280) 50%, transparent 50%);
         background-position:
-          calc(100% - 11px) 7px,
-          calc(100% - 7px) 7px;
+          calc(100% - 14px) center,
+          calc(100% - 10px) center;
         background-size:
           4px 4px,
           4px 4px;
@@ -512,11 +536,14 @@ const CSS_SOURCE: string = `
         cursor: pointer;
         outline: none;
       }
+      /* 无边框下拉：只在操作时给淡底，文字保持常态（不套用带边框下拉的蓝色激活） */
       .pane-bar select:not(:disabled):hover,
-      .pane-bar select:focus,
-      .pane-bar select:focus-visible {
+      .pane-bar select:focus-visible,
+      .pane-bar select:active {
         outline: none;
         background-color: var(--sw-panel, #F7F8FA);
+        border-color: transparent;
+        color: var(--sw-text, #1F2329);
       }
       .pane-bar select:disabled {
         color: var(--sw-muted, #6B7280);
@@ -1484,8 +1511,11 @@ const CSS_SOURCE: string = `
       .detail-cover .hist-play .hp-exit svg { pointer-events: none; }
       .detail-cover .hist-play .hp-toggle svg { width: 14px; height: 14px; fill: currentColor; }
       .detail-cover .hist-play .hp-clock { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-      .detail-cover .hist-play .hp-now { display: inline-block; width: 8ch; font-weight: 600; font-size: 13px; }
-      .detail-cover .hist-play .hp-end { color: var(--sw-muted, #6B7280); }
+      /* 斜杠独立成元素：flex gap 让「当前时间 / 15:00:00」两侧间距严格相等；
+         当前时间不固定 8ch 宽（会在文本后留下约 10px 空白），由 tabular-nums 保证时长恒定不抖动 */
+      .detail-cover .hist-play .hp-now { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+      .detail-cover .hist-play .hp-clock i { font-style: normal; color: var(--sw-muted, #6B7280); }
+      .detail-cover .hist-play .hp-end { color: var(--sw-muted, #6B7280); font-variant-numeric: tabular-nums; }
       /* 倍速：分段按钮，一键切换 */
       .detail-cover .hist-play .hp-speeds {
         display: inline-flex; padding: 2px; gap: 2px; border-radius: 6px;
@@ -1511,6 +1541,7 @@ const CSS_SOURCE: string = `
       .detail-cover .hist-play .hp-exit svg { width: 12px; height: 12px; fill: currentColor; }
       /* 窄宽度：先收起终点时间，再收起退出文字，保证一行放下 */
       @container (max-width: 560px) {
+        .detail-cover .hist-play .hp-clock i,
         .detail-cover .hist-play .hp-end { display: none; }
         .detail-cover .hist-play .hp-exit span { display: none; }
         .detail-cover .hist-play .hp-speeds button { min-width: 28px; padding: 0 4px; }
@@ -1573,13 +1604,21 @@ const CSS_SOURCE: string = `
         box-sizing: border-box;
         max-width: 118px;
         height: 26px;
-        padding: 0 4px;
+        padding: 0 24px 0 6px;
         border: 1px solid var(--sw-line, #E3E6EB);
         border-radius: 6px;
-        background: var(--sw-panel, #F7F8FA);
+        background-color: var(--sw-panel, #F7F8FA);
         color: var(--sw-text, #1F2329);
         font: 12px system-ui, sans-serif;
         cursor: pointer;
+      }
+      /* 门槛下拉的常态规则比 base 的 hover 规则权重高，需显式补一条同源激活规则 */
+      .detail-cover .bo-min select:not(:disabled):hover,
+      .detail-cover .bo-min select:focus-visible,
+      .detail-cover .bo-min select:active {
+        background-color: var(--sw-select-active-bg);
+        border-color: var(--sw-link, #85b7eb);
+        color: var(--sw-link, #0c447c);
       }
       .detail-cover .bo-cols,
       .detail-cover .bo-row {
@@ -1803,13 +1842,11 @@ const CSS_SOURCE: string = `
         font-variant-numeric: tabular-nums; pointer-events: none;
       }
       .detail-cover .bo-sub-select {
-        pointer-events: auto; flex: 0 0 auto; height: 20px; padding: 0 18px 0 6px;
+        pointer-events: auto; flex: 0 0 auto; height: 20px; padding: 0 24px 0 6px;
         border: 1px solid var(--sw-line, #ECEEF1); border-radius: 4px; cursor: pointer;
-        background: var(--sw-bg, #FFFFFF) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%239AA1AC'/%3E%3C/svg%3E") no-repeat right 6px center;
-        color: var(--sw-text, #1F2329); font: inherit; -webkit-appearance: none; appearance: none;
+        background-color: var(--sw-bg, #FFFFFF);
+        color: var(--sw-text, #1F2329); font: inherit;
       }
-      .detail-cover .bo-sub-select:focus { outline: none; }
-      .detail-cover .bo-sub-select:focus-visible { border-color: var(--sw-up, #E24B4A); }
       .detail-cover .bo-sub-val { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
       .detail-cover .bo-sub-val .bo-sv-time,
       .detail-cover .bo-sub-val .bo-sv-note { color: var(--sw-muted, #6B7280); }

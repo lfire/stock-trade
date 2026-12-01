@@ -434,12 +434,14 @@ test('分时多日改为周期同形态下拉：节约工具栏空间、切换�
   assert.ok(src('README.md').includes('多日下拉'));
 });
 
-test('工具栏下拉样式统一为分时按钮同款、两处冗余提示移除', () => {
+test('工具栏下拉不再常亮、两处冗余提示移除', () => {
   const tpl = src('src/workspace/template.ts');
   const ctl = src('src/workspace/controls.ts');
-  assert.ok(tpl.includes('button.active,\n      .chart-tools select {')
-    && tpl.includes('select:focus-visible { outline: none; box-shadow: none; }'),
-    '选中态与工具栏下拉同款淡底细边，所有下拉去掉系统 focus ring');
+  // 旧口径（下拉与分时按钮同款常亮 + focus-visible 时去 focus ring）已下线：
+  // 按钮选中态保留，下拉常态为普通样式、激活只在操作时出现；focus ring 在 base 无条件去掉
+  assert.ok(tpl.includes('button.active {') && !tpl.includes('.chart-tools select {')
+    && tpl.includes('select:focus { outline: none; box-shadow: none; }'),
+    '按钮选中态与下拉激活态分离；所有预设的下拉聚焦均无系统 focus ring');
   assert.ok(!tpl.includes('intraday-provenance') && !ctl.includes('拟真数据')
     && !ctl.includes('多日不展示竞价'), '拟真数据说明与多日竞价禁用文案均移除');
   assert.ok(ctl.includes("wrap.hidden = multi || !moduleOn(ctx, 'auction')")
@@ -468,4 +470,24 @@ test('历史分时与大单透视的日期选择器同款：大单侧栏不再�
   const tpl = readFileSync(join(root, 'src/workspace/template.ts'), 'utf8');
   assert.ok(!/\.bo-side-head \.hist-date-(trigger|group)/.test(tpl), '大单侧栏不得单独改写日期触发器宽度 / 间距');
   assert.ok(tpl.includes('.detail-cover .hist-date-trigger { min-width: 124px; }'), '共享样式为唯一真源');
+});
+
+test('所有下拉组件：统一自绘箭头留白 10px，激活样式仅操作时出现', () => {
+  const tpl = src('src/workspace/template.ts');
+  const sc = src('src/elements/stock-chart.ts');
+  assert.ok(tpl.includes('padding-right: 24px;') && tpl.includes('calc(100% - 14px) center')
+    && tpl.includes('calc(100% - 10px) center') && tpl.includes('appearance: none;'),
+    'base 段统一自绘箭头：箭头右缘距边框 10px，文字右侧留 24px');
+  assert.ok(sc.includes('padding:0 24px 0 6px') && sc.includes('calc(100% - 14px) center')
+    && sc.includes('select:not(:disabled):hover'),
+    '组件内嵌副图信息栏样式同源，脱离 workspace 也一致');
+  assert.ok(tpl.includes('select:not(:disabled):hover,\n      select:focus-visible,\n      select:active {')
+    && tpl.includes('--sw-select-active-bg:')
+    && tpl.includes('background-color: var(--sw-select-active-bg);'),
+    '激活底色单一真源，仅 hover / 键盘聚焦 / 按下时出现，选完不常亮');
+  assert.ok(tpl.includes('.detail-cover .bo-min select:not(:disabled):hover')
+    && !tpl.includes('.detail-cover .bo-sub-select:focus-visible')
+    && !tpl.includes('url("data:image/svg+xml'),
+    '大单透视两处下拉不再单独定义箭头或激活样式');
+  assert.ok(src('README.md').includes('### 下拉样式统一'));
 });
