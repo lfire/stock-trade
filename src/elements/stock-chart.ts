@@ -16,6 +16,7 @@ import type { SubplotColorKey } from '../core/subplot-indicators';
 import { chipSnapshotAt } from './chip-pane';
 import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
+import { periodMeta } from '../core/bar-aggregator';
 import { shortNum } from '../algorithms/format';
 import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
 import { IntradayRangeLayer, INTRADAY_RANGE_CSS } from './intraday-range';
@@ -53,7 +54,7 @@ const PANE_BARS_CSS = `
 #pane-bars .pane-bar .vals{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
 #pane-bars .pane-bar .vals .ip{color:var(--sw-muted,#6B7280)}
 #pane-bars .pane-bar .vals .iv{display:inline-flex;align-items:baseline;gap:4px;flex:0 0 auto;color:var(--iv-c,var(--sw-text,#1F2329))}
-#pane-bars .pane-bar .vals .iv i{font-style:normal;color:var(--iv-c)}
+#pane-bars .pane-bar .vals .iv i{font-style:normal;color:var(--sw-muted,#6B7280)}
 #pane-bars .pane-bar .vals .iv b{display:inline-block;color:var(--iv-c);font-weight:500;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:clip}
 `;
 
@@ -544,19 +545,24 @@ export class StockChart extends BaseElement {
       const anchor = main ? (e.clientX - rect.left - main.x) / main.w : 0.5;
       this.ctx!.zoomBy(e.deltaY > 0 ? 1.12 : 0.89, Math.min(1, Math.max(0, anchor)));
     }, { passive: false });
-    // 日 K 双击蜡烛：请求查看该交易日的历史分时（覆盖视图由独立实例承载，主图不切换数据源）
+    // 日 K / 分钟级 K 双击蜡烛：请求查看该根所属交易日的历史分时
+    // （分钟 K 跨多个交易日，按 bar.tradeDate 定位；周 / 月 / 季 / 年 K 仍不响应，避免周期末日语义歧义）
     add(c, 'dblclick', (e: MouseEvent) => {
       clearTimeout(this.pinTimer);   // 双击不改变定住的 K 线
       this.pinTimer = 0;
       const ctx = this.ctx;
-      if (!ctx || ctx.mode !== 'candle' || ctx.period !== '1d') return;
+      if (!ctx || ctx.mode !== 'candle') return;
+      const minuteK = periodMeta(ctx.period)?.kind === 'minute';
+      if (!minuteK && ctx.period !== '1d') return;
       const x = e.clientX - c.getBoundingClientRect().left;
       const i = ctx.indexAtX(x);
       if (i == null) return;
-      const tradeDate = ctx.getBars()[i]?.tradeDate;
+      const bar = ctx.getBars()[i] as { tradeDate?: string; label?: string } | undefined;
+      const tradeDate = bar?.tradeDate;
       if (!tradeDate) return;
       emitEvent(this, CHART_EVENTS.HISTORICAL_INTRADAY_REQUEST, {
         tradeDate, barIndex: i, source: 'candle-dblclick',
+        ...(minuteK ? { time: bar?.label ?? '' } : {}),
       });
     });
   }

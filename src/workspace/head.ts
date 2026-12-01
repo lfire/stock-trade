@@ -11,7 +11,7 @@ import { CHART_EVENTS } from '../events';
 import { el } from './context-utils';
 import type { HeadChange } from '../types';
 import type { RangeSelectionDetail } from '../elements/range-selection';
-import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
+import { fmtHeadQty, fmtHeadMoney, toneOf } from '../algorithms/format';
 
 /** 每个 root 缓存最近一次 head-change detail，供 syncHead 在无新事件时兜底重绘 */
 const lastHead = new WeakMap<HTMLElement, HeadChange>();
@@ -48,7 +48,6 @@ export function setHeadOverride(ctx: WorkspaceContext, d: HeadChange | null, lay
 export function rangeHead(ctx: WorkspaceContext, r: RangeSelectionDetail): HeadChange {
   const m = ctx.data()?.manifest;
   const s = r.stats;
-  const tone = (v: number): 'up' | 'down' | 'flat' => (v > 1e-9 ? 'up' : v < -1e-9 ? 'down' : 'flat');
   const net = s.bigNet;
   return {
     name: m?.name ?? '', symbol: m?.symbol ?? '',
@@ -71,7 +70,7 @@ export function rangeHead(ctx: WorkspaceContext, r: RangeSelectionDetail): HeadC
         width: 9,
         label: '大单净额',
         value: net == null ? '—' : `${net > 0 ? '+' : net < 0 ? '-' : ''}${fmtHeadMoney(Math.abs(net))}`,
-        tone: net == null ? undefined : tone(net),
+        tone: net == null ? undefined : toneOf(net),
       },
     ],
     note: '', active: true,

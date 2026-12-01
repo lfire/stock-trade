@@ -147,8 +147,16 @@ export class TradeTape extends BaseElement {
   connectedCallback() {
     this.renderShell();
     this.onCrosshair = (e: Event) => {
-      const item = (e as CustomEvent<{ item: { time?: string } | null }>).detail?.item;
-      this.setActiveTime(item ? (item.time || '').slice(0, 5) : null);
+      const d = (e as CustomEvent<{
+        activeTime?: string | null; follow?: boolean; item?: { time?: string } | null;
+      }>).detail;
+      // activeTime 由图表按模式规范化：分钟级 K 线当日 = 桶起始 HH:MM，跨交易日 / 日 K = null；
+      // 未提供的场景（历史分时播放 / hover）回落 item.time，保持原联动
+      const raw = (d?.activeTime ?? d?.item?.time ?? '') as string;
+      const time = raw ? raw.slice(0, 5) : null;
+      // 分钟 K 当日：即使未挂 follow-crosshair 也滚到对应分钟，让联动行真正可见
+      if (time && d?.follow && !this._windowMode) this.scrollToTime(time);
+      this.setActiveTime(time);
     };
     // 只监听所属 <stock-chart> 实例的事件，避免同页多个图表互相高亮；独立使用时退回 document
     const rootHost = (this.getRootNode() as ShadowRoot)?.host?.closest?.('stock-chart');

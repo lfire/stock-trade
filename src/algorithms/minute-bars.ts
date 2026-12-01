@@ -19,7 +19,7 @@ import type { Bar, IntradayPoint, TradeTick } from '../types';
 import { intradayBucket, elapsedMarketMinutes } from './market-time';
 import { DAY_MINUTES, AM_START, PM_START } from '../core/market-constants';
 
-type Tick = Pick<TradeTick, 'time' | 'price'>;
+type Tick = Pick<TradeTick, 'time' | 'price'> & { phase?: string };
 
 export interface MinuteBar extends Bar {
   /** 桶起始时刻 'HH:MM' */
@@ -61,6 +61,9 @@ function dayMinuteOHLC(points: readonly IntradayPoint[], trades: readonly Tick[]
     const sorted = [...trades].sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
     let pi = 0;
     for (const t of sorted) {
+      // 盘后（afterHours）成交按行情惯例不计入分时 / 日 K 量额，也不参与分钟 K 开高低；
+      // 逐笔明细仍完整展示这些成交，二者口径差异由此产生（如 11-13 的 8 笔 / 1400 手）
+      if (t.phase === 'afterHours') continue;
       const m = (t.time || '').slice(0, 5);
       while (pi < points.length - 1 && points[pi].time.slice(0, 5) < m) pi += 1;
       if (!(t.price > 0)) continue;

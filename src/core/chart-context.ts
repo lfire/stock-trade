@@ -11,7 +11,7 @@ import { HALF_HOUR_MARKS, TIME } from './market-constants';
 import { emitEvent, CHART_EVENTS } from '../events';
 import { createComputeEngine } from '../compute/engine';
 import { WebGL2Renderer } from '../gl/renderer';
-import { PERIODS, PERIOD_LABEL, DEFAULT_PERIOD, buildBars } from './bar-aggregator';
+import { PERIODS, PERIOD_LABEL, DEFAULT_PERIOD, periodMeta, buildBars } from './bar-aggregator';
 import { MainCanvasLayout } from '../architecture/main-canvas-layout';
 import { buildBottomBatches, buildTopBatches } from '../architecture/canvas-decoration';
 import type { DecorationContext } from '../architecture/canvas-decoration';
@@ -636,7 +636,15 @@ export class ChartContext {
     if (index === this.crosshair) return;
     this.crosshair = index;
     const item = this.getSeries()[index!] || null;
-    this.emit(CHART_EVENTS.CROSSHAIR_CHANGE, { index, item, mode: this.mode });
+    // 光标联动时间（通用事件契约）：仅当该根所属交易日 = 数据集交易日时，
+    // 才把桶起始时刻作为 activeTime；跨交易日 / 日 K 传 null，避免同名 HH:MM 错配到别的交易日
+    const minuteK = this.mode === 'candle' && periodMeta(this.period)?.kind === 'minute';
+    const bar = item as (Bar & { label?: string }) | null;
+    const activeTime = this.mode === 'intraday'
+      ? ((item as IntradayPoint | null)?.time ?? null)
+      : (minuteK && bar && bar.tradeDate === this.dataset?.manifest?.tradeDate ? (bar.label ?? null) : null);
+    this.emit(CHART_EVENTS.CROSSHAIR_CHANGE,
+      { index, item, mode: this.mode, activeTime, follow: !!activeTime && minuteK });
     this.requestRender();
   }
 
@@ -907,8 +915,14 @@ export class ChartContext {
       if (this.crosshair != null) {
         const item = this.getSeries()[this.crosshair];
         if (item) {
-          const w = this.mode === 'intraday' ? 52 : 84;
-          const text = this.mode === 'intraday' ? (item as IntradayPoint).time : (item as Bar).tradeDate;
+          // 分钟级 K 线：十字线时间标签细化到交易日 + 桶起始时刻（与页头、x 轴刻度同款），
+          // 不能沿用日 K 的纯日期，否则看不到时间；宽度相应加宽避免截断
+          const minuteK = this.mode === 'candle' && periodMeta(this.period)?.kind === 'minute';
+          const w = this.mode === 'intraday' ? 52 : minuteK ? 96 : 84;
+          const bar = item as Bar & { label?: string };
+          const text = this.mode === 'intraday' ? (item as IntradayPoint).time
+            : minuteK ? `${bar.tradeDate.slice(5)} ${bar.label ?? ''}`.trim()
+              : bar.tradeDate;
           const left = Math.max(2, Math.min(this.size.w - w - 2, pt.x - w / 2));
           parts.push(tag(left, this.mainH - 18, w, text));
         }

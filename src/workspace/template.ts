@@ -52,14 +52,14 @@ const CSS_SOURCE: string = `
       .sc-irange-stats .irs-head span { font-weight: 400; color: var(--sw-muted, #6B7280); font-size: 10px; }
       .sc-irange-stats .irs-main { display: flex; flex-direction: column; gap: 2px; padding: 10px 0 8px; }
       .sc-irange-stats .irs-main span { color: var(--sw-muted, #6B7280); font-size: 10px; }
-      .sc-irange-stats .irs-main b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .sc-irange-stats .irs-main b { font-size: 24px; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
       .sc-irange-stats .up { color: var(--sw-up, #E24B4A); }
       .sc-irange-stats .down { color: var(--sw-down, #1D9E75); }
       .sc-irange-stats .flat { color: var(--sw-muted, #6B7280); }
       .sc-irange-stats .irs-tiers { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 10px; border-bottom: 1px solid var(--sw-line, #ECEEF1); }
       .sc-irange-stats .irs-tier { display: grid; grid-template-columns: 52px 1fr 54px; align-items: center; gap: 4px; }
       .sc-irange-stats .irs-tier-label { color: var(--sw-muted, #6B7280); font-size: 10px; white-space: nowrap; }
-      .sc-irange-stats .irs-tier b { text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sc-irange-stats .irs-tier b { text-align: right; font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .sc-irange-stats .irs-bars { display: flex; align-items: center; height: 8px; gap: 1px; }
       .sc-irange-stats .irs-bars i { height: 8px; display: block; }
       .sc-irange-stats .irs-bars .sell { margin-left: auto; background: var(--sw-down, #1D9E75); border-radius: 2px 0 0 2px; }
@@ -68,7 +68,7 @@ const CSS_SOURCE: string = `
       .sc-irange-stats .irs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; padding: 10px 0; }
       .sc-irange-stats .irs-grid div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
       .sc-irange-stats .irs-grid span { color: var(--sw-muted, #6B7280); font-size: 10px; }
-      .sc-irange-stats .irs-grid b { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .sc-irange-stats .irs-grid b { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .sc-irange-stats .irs-foot { color: var(--sw-muted, #6B7280); font-size: 10px; border-top: 1px solid var(--sw-line, #ECEEF1); padding-top: 8px; }
       .bar {
         display: flex;
@@ -452,6 +452,7 @@ const CSS_SOURCE: string = `
       }
       .metrics .metric b.up { color: var(--sw-up, #E24B4A); }
       .metrics .metric b.down { color: var(--sw-down, #1D9E75); }
+      .metrics .metric b.flat { color: var(--sw-muted, #6B7280); }
       .metrics .metric b {
         font-weight: 500;
         width: 58px;
@@ -461,7 +462,8 @@ const CSS_SOURCE: string = `
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .head-line2.muted .metric b {
+      /* 未 hover 时仅弱化中性数值；已着色的涨 / 跌项保持红绿，避免默认状态整行灰掉 */
+      .head-line2.muted .metric b:not(.up):not(.down) {
         color: var(--sw-muted, #6B7280);
       }
 /* @module:base */
@@ -1288,6 +1290,7 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .hist-quote b.up { color: var(--sw-up, #E24B4A); }
       .detail-cover .hist-quote b.down { color: var(--sw-down, #1D9E75); }
+      .detail-cover .hist-quote b.flat { color: var(--sw-muted, #6B7280); }
       .detail-cover .hist-quote b.avg { color: var(--sw-avg, #F0A020); }
       .detail-cover .hist-empty {
         padding: 20px;
@@ -1571,6 +1574,11 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .bo-up, .detail-cover .bo-root .up { color: var(--sw-up, #E24B4A); }
       .detail-cover .bo-root .down { color: var(--sw-down, #1D9E75); }
+      /* 平盘 / 无方向统一中性灰：读数与统计条的容器规则优先级更高，显式补一组 */
+      .detail-cover .bo-root .flat,
+      .detail-cover .bo-net b.flat,
+      .detail-cover .bo-sub-val .bo-sv b.flat,
+      .detail-cover .bo-hover b.flat { color: var(--sw-muted, #6B7280); }
       /* 左侧：大单列表 */
       .detail-cover .bo-side {
         display: flex;
@@ -1776,6 +1784,7 @@ const CSS_SOURCE: string = `
       .detail-cover .bo-kv dd {
         margin: 0;
         text-align: right;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
       }
       .detail-cover .bo-ratio-head,
@@ -1787,7 +1796,7 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .bo-cost b {
         color: var(--sw-text, #1F2329);
-        font-weight: 600;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
       }
       .detail-cover .bo-bar {
@@ -1850,9 +1859,16 @@ const CSS_SOURCE: string = `
       .detail-cover .bo-sub-val { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
       .detail-cover .bo-sub-val .bo-sv-time,
       .detail-cover .bo-sub-val .bo-sv-note { color: var(--sw-muted, #6B7280); }
+      /* 门槛 / MACD 参数注释定宽：(≥30万) → (≥1000万) 不再推动后面的累计净额项 */
+      .detail-cover .bo-sub-val .bo-sv-note {
+        display: inline-block; min-width: 9.5ch; text-align: left;
+      }
       .detail-cover .bo-sub-val .bo-sv { display: inline-flex; gap: 4px; }
       .detail-cover .bo-sub-val .bo-sv i { font-style: normal; color: var(--sw-muted, #6B7280); }
-      .detail-cover .bo-sub-val .bo-sv b { font-weight: 500; color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-sub-val .bo-sv b {
+        display: inline-block; min-width: 6.5ch; text-align: right;
+        font-weight: 500; color: var(--sw-text, #1F2329);
+      }
       .detail-cover .bo-sub-val .bo-sv b.up { color: var(--sw-up, #E24B4A); }
       .detail-cover .bo-sub-val .bo-sv b.down { color: var(--sw-down, #1D9E75); }
       .detail-cover .bo-chart .bo-sub-line { fill: none; stroke-width: 1.3; stroke: var(--sw-text, #1F2329); }
@@ -1891,7 +1907,9 @@ const CSS_SOURCE: string = `
       .detail-cover .bo-hover {
         position: absolute;
         z-index: 2;
-        min-width: 118px;
+        /* 固定宽度：数值变长不撑宽浮层，整张卡片不随 hover 抖动 */
+        width: 132px;
+        min-width: 0;
         padding: 6px 8px;
         border: 1px solid var(--sw-line, #E3E6EB);
         border-radius: 6px;
@@ -1908,8 +1926,11 @@ const CSS_SOURCE: string = `
         justify-content: space-between;
         gap: 12px;
       }
-      .detail-cover .bo-hover span { color: var(--sw-muted, #6B7280); }
-      .detail-cover .bo-hover b { font-weight: 500; color: var(--sw-text, #1F2329); }
+      .detail-cover .bo-hover span { flex: 0 0 auto; color: var(--sw-muted, #6B7280); }
+      .detail-cover .bo-hover b {
+        min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-weight: 500; color: var(--sw-text, #1F2329);
+      }
       .detail-cover .bo-hover b.up { color: var(--sw-up, #E24B4A); }
       .detail-cover .bo-hover b.down { color: var(--sw-down, #1D9E75); }
       .detail-cover .bo-hv-time { font-weight: 600; color: var(--sw-text, #1F2329); }

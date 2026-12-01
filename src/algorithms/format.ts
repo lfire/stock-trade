@@ -106,3 +106,17 @@ export function fmtAmountShort(v: number): string {
 export function fmtLots(volume: number): string {
   return (volume / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
 }
+
+/**
+ * 涨跌语义色（A 股：涨红跌绿）单一真源：所有标题栏 / 信息栏 / 统计面板共用。
+ * 只返回类名，不返回颜色值——主题着色仍由各模块自己的 CSS 规则负责，避免下层依赖主题变量。
+ * @param diff 相对基准的差值；@param eps 持平容差，默认 1e-9，需严格 0 判定的调用方传 0
+ */
+export function toneOf(diff: number, eps = 1e-9): 'up' | 'down' | 'flat' {
+  return diff > eps ? 'up' : diff < -eps ? 'down' : 'flat';
+}
+/** 平盘不加类（页头等把持平显示为常规文字色的容器） */
+export function toneUpDown(diff: number, eps = 1e-9): 'up' | 'down' | undefined {
+  const t = toneOf(diff, eps);
+  return t === 'flat' ? undefined : t;
+}

@@ -8,12 +8,13 @@ import { drawPaneCrosshair } from './pane-crosshair';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
 import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
 import type { ChartContext } from '../core/chart-context';
-import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
+import { fmtHeadQty, fmtHeadMoney, toneUpDown } from '../algorithms/format';
 import { returnToLatest } from '../algorithms/returns';
 import { limitPricesFor } from '../algorithms/price-limits';
 
 interface IndicatorPoint { value: number | null; }
 interface IndicatorResult { type: string; values: IndicatorPoint[]; }
+
 import { PERIOD_LABEL, periodMeta } from '../core/bar-aggregator';
 import { adaptiveMAPeriods } from '../core/indicator-params';
 import { turnoverRateOf } from '../algorithms/vwap';
@@ -271,19 +272,24 @@ export class PricePane extends PaneElement {
         : (ctx!.compute.indicator('VOL_RATIO', maBars, { n: 5 }) as IndicatorResult).values[maAt]?.value;
       // 分钟 K 单根换手常 < 0.01%，按量级保留 3 位小数，避免恒显示 0.00%
       const turn = turnoverRateOf(b.volume, m.floatShares);
+      // 着色基准与第一行涨跌幅一致：K 线取该根前收（日 K 昨收、分钟 K 上一根收盘），
+      // 开 / 高 / 低据此高开红色、低开绿色；量额随本根阴阳（收 ≥ 开红、否则绿）
+      const base = (b as Bar).preClose || baseForDate(shownDate) || m.preClose;
+      const side = b.close - b.open;
       // 至今：光标所在 K 线的昨收（前一根收盘）→ 最新一根收盘的涨跌幅，周期为含两端的 K 线根数；
       // 只在划过 K 线时给出，显示在页头当前价之后（未划过隐藏）
       since = idx != null ? returnToLatest(maBars, idx) : null;
       // 槽宽按本序列可能的最长内容定（价格位数取全序列最高价），同一数据集内固定，划过不跳动
       const priceW = Math.max(...maBars.map((x) => x.high)).toFixed(2).length;
       metrics = [
-        { label: '开', value: b.open.toFixed(2), width: priceW },
-        { label: '高', value: b.high.toFixed(2), width: priceW },
-        { label: '低', value: b.low.toFixed(2), width: priceW },
-        { label: minuteK ? '量比' : '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5 },
+        { label: '开', value: b.open.toFixed(2), width: priceW, tone: toneUpDown(b.open - base) },
+        { label: '高', value: b.high.toFixed(2), width: priceW, tone: toneUpDown(b.high - base) },
+        { label: '低', value: b.low.toFixed(2), width: priceW, tone: toneUpDown(b.low - base) },
+        { label: minuteK ? '量比' : '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5,
+          tone: vr != null ? toneUpDown(vr - 1) : undefined },
         { label: '换', value: `${turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)}%`, width: 6.5 },
-        { label: '量', value: fmtHeadQty(b.volume) },
-        { label: '额', value: fmtHeadMoney(b.amount ?? 0) },
+        { label: '量', value: fmtHeadQty(b.volume), tone: toneUpDown(side) },
+        { label: '额', value: fmtHeadMoney(b.amount ?? 0), tone: toneUpDown(side) },
         ...limitMetrics,
       ];
       const pinned = ctx!.pinnedCandle != null && ctx!.crosshair == null;
@@ -300,12 +306,17 @@ export class PricePane extends PaneElement {
       const today = ctx!.isMultiDay && pointDate
         ? (daily.find((b: Bar) => b.tradeDate === pointDate) || daily[daily.length - 1] || {})
         : (daily[daily.length - 1] || {});
+      // 分时同口径：高 / 低 / 均相对该交易日昨收；量额随现价涨跌方向；换手率保持中性
+      const iBase = baseForDate(pointDate) || m.preClose;
+      const dir = (p.price ?? m.close) - iBase;
       metrics = [
-        { label: '高', value: ((today as Bar).high ?? m.close).toFixed(2) },
-        { label: '低', value: ((today as Bar).low ?? m.close).toFixed(2) },
-        { label: '均', value: (p.avgPrice ?? m.close).toFixed(2) },
-        { label: '量', value: fmtHeadQty(p.volume ?? 0) },
-        { label: '额', value: fmtHeadMoney(p.amount ?? 0) },
+        { label: '高', value: ((today as Bar).high ?? m.close).toFixed(2),
+          tone: toneUpDown(((today as Bar).high ?? m.close) - iBase) },
+        { label: '低', value: ((today as Bar).low ?? m.close).toFixed(2),
+          tone: toneUpDown(((today as Bar).low ?? m.close) - iBase) },
+        { label: '均', value: (p.avgPrice ?? m.close).toFixed(2), tone: toneUpDown((p.avgPrice ?? m.close) - iBase) },
+        { label: '量', value: fmtHeadQty(p.volume ?? 0), tone: toneUpDown(dir) },
+        { label: '额', value: fmtHeadMoney(p.amount ?? 0), tone: toneUpDown(dir) },
         { label: '换', value: `${turnoverRateOf(p.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
         ...limitMetrics,
       ];

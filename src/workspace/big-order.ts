@@ -19,7 +19,7 @@ import type { BigOrder, BigOrderSummary } from '../algorithms/big-orders';
 import { assignTradeOrderNos } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
 import { isCoverOpen, bigOrderDates, bigOrderViewDate } from './view-state';
-import { fmtWanCompact, fmtLots, shortNum } from '../algorithms/format';
+import { fmtWanCompact, fmtLots, shortNum, toneOf } from '../algorithms/format';
 import { daySubplotSeries, DAY_SUBPLOTS, isDaySubplotId } from '../algorithms/day-subplots';
 import type { DaySubplotId, DaySubplotSeries } from '../algorithms/day-subplots';
 import { avg5DailyVolume } from '../algorithms/minute-bars';
@@ -530,7 +530,6 @@ function refresh(ctx: WorkspaceContext): void {
 }
 
 function renderStats(el: HTMLElement, m: BigOrderSummary, ranged: boolean, fallbackPrice = 0): void {
-  const tone = (v: number): string => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const ratio = (a: number, b: number): number => (a + b > 0 ? (a / (a + b)) * 100 : 50);
   // 区间内无大单时成本为 null：回落到当日均价，避免统计区出现空值（title 说明口径）
   const cost = (v: number | null): string =>
@@ -546,7 +545,7 @@ function renderStats(el: HTMLElement, m: BigOrderSummary, ranged: boolean, fallb
   el.innerHTML = `
     <div class="bo-net">
       <div class="bo-net-label">${ranged ? '<em class="bo-badge">区间</em>' : ''}大单净额</div>
-      <b class="${tone(net)}">${fmtWanCompact(net === 0 ? 0 : net)}</b>
+      <b class="${toneOf(net, 0)}">${fmtWanCompact(net === 0 ? 0 : net)}</b>
     </div>
     <dl class="bo-kv">
       <dt>大单买</dt><dd class="up">${fmtWanCompact(activeBuy)}</dd>
@@ -733,7 +732,6 @@ function renderSubValue(ctx: WorkspaceContext): void {
   const day = s.day;
   if (!el || !s.sub || !day) { if (el) el.innerHTML = ''; return; }
   const i = Math.max(0, Math.min(day.points.length - 1, s.hover ?? s.cursor ?? day.points.length - 1));
-  const tone = (v: number): string => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const item = (label: string, value: string, cls = '', style = ''): string =>
     `<span class="bo-sv"><i>${label}</i><b class="${cls}"${style ? ` style="${style}"` : ''}>${value}</b></span>`;
   const sr = s.sub.series;
@@ -745,7 +743,7 @@ function renderSubValue(ctx: WorkspaceContext): void {
       : item('额', shortNum(v?.value ?? 0), v?.tone ?? '');
   } else if (sr.type === 'zero-line') {
     const v = sr.values[i] ?? 0;
-    html = `<span class="bo-sv-note">(≥${effectiveMin(ctx, day) / 1e4}万)</span>` + item('累计净额', fmtWanCompact(v), tone(v));
+    html = `<span class="bo-sv-note">(≥${effectiveMin(ctx, day) / 1e4}万)</span>` + item('累计净额', fmtWanCompact(v), toneOf(v, 0));
   } else if (sr.type === 'line') {
     html = item('量比', (sr.values[i] ?? 0).toFixed(2));
   } else if (sr.type === 'lines') {
@@ -753,7 +751,7 @@ function renderSubValue(ctx: WorkspaceContext): void {
   } else {
     const f = (v: number | null): string => (v == null ? '—' : v.toFixed(3));
     html = `<span class="bo-sv-note">${macdParamsText(parseMACDParams(ctx.config().macd))}</span>`
-      + item('MACD', f(sr.hist[i]), tone(sr.hist[i] ?? 0))
+      + item('MACD', f(sr.hist[i]), toneOf(sr.hist[i] ?? 0, 0))
       + item('DIF', f(sr.dif[i]), '', 'color:var(--sw-avg)')
       + item('DEA', f(sr.dea[i]), '', 'color:var(--sw-chip-loss)');
   }
@@ -935,7 +933,7 @@ function drawHover(ctx: WorkspaceContext): void {
   const y = g.top + (1 - (p.price - (g.pre - g.dev)) / (2 * g.dev)) * g.priceH;
   const snapped = s.snap.includes(i);
   const pct = (p.price / g.pre - 1) * 100;
-  const tone = pct > 0 ? 'up' : pct < 0 ? 'down' : '';
+  const tone = toneOf(pct, 0);
   const minute = p.time.slice(0, 5);
   const bottom = g.volTop + g.volH;
   layer.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);

@@ -159,6 +159,8 @@ export class DepthBook extends BaseElement {
              overflow:hidden;background:var(--sw-panel,transparent)}
         .seg button{border:0;background:transparent;padding:1px 6px;cursor:pointer;white-space:nowrap;
                     color:var(--sw-text);font:10px/1.5 system-ui,-apple-system,sans-serif}
+        /* 档位按钮定宽：5 档 / 10 档切换不改变标题栏宽度，右侧单位与全景入口不跳动 */
+        .seg button.lvl{min-width:42px;text-align:center;box-sizing:border-box}
         .seg button + button{border-left:1px solid var(--sw-line,transparent)}
         .seg button:hover{background:var(--sw-line,transparent)}
         .seg button:active{background:var(--sw-panel,transparent)}

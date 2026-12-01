@@ -5,7 +5,7 @@
 import type { WorkspaceContext } from './types';
 import type { HeadChange } from '../types';
 import { historicalMap } from './view-state';
-import { fmtHeadQty, fmtHeadMoney } from '../algorithms/format';
+import { fmtHeadQty, fmtHeadMoney, toneOf } from '../algorithms/format';
 import { turnoverRateOf } from '../algorithms/vwap';
 import { limitPricesFor } from '../algorithms/price-limits';
 
@@ -18,7 +18,7 @@ export function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): voi
   if (!d?.quote) return;
   const metric = (label: string) => d.metrics?.find((m) => m.label === label)?.value ?? '—';
   const q = d.quote;
-  const tone = q.change > 0 ? 'up' : q.change < 0 ? 'down' : 'flat';
+  const tone = toneOf(q.change, 0);
   const sign = q.change > 0 ? '+' : '';
   const time = (d.datetime || '').split(' ')[1] || '—';
   const item = (label: string, value: string, w: number, cls = '') =>

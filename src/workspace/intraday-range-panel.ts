@@ -6,13 +6,12 @@
  * 数据口径见 algorithms/intraday-range-stats.ts；本模块只做展示格式化，无状态。
  */
 import type { IntradayRangeStats } from '../algorithms/intraday-range-stats';
-import { fmtWanCompact } from '../algorithms/format';
+import { fmtWanCompact, toneOf } from '../algorithms/format';
 import { CHART_EVENTS } from '../events';
 import { el } from './context-utils';
 import type { WorkspaceContext } from './types';
 import type { RangeSelectionDetail } from '../types';
 
-const tone = (v: number): string => (v > 1e-9 ? 'up' : v < -1e-9 ? 'down' : 'flat');
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '-' : ''}${fmtWanCompact(Math.abs(v))}`;
 /** 两张统计卡片共用的网格项与页脚 */
 const irsItem = (label: string, value: string, cls = ''): string =>
@@ -27,14 +26,14 @@ export function renderIntradayStats(s: IntradayRangeStats): string {
       <div class="irs-tier">
         <span class="irs-tier-label">${t.label}</span>
         <div class="irs-bars"><i class="sell" style="width:${pct(t.sell).toFixed(1)}%"></i><i class="mid"></i><i class="buy" style="width:${pct(t.buy).toFixed(1)}%"></i></div>
-        <b class="${tone(t.net)}">${signed(t.net)}</b>
+        <b class="${toneOf(t.net)}">${signed(t.net)}</b>
       </div>`).join('');
   return `<div class="irs-card">
     <div class="irs-head">分时区间统计 <span>${s.startLabel} ~ ${s.endLabel} · ${s.periods} 分钟</span></div>
-    <div class="irs-main"><span>主力净额</span><b class="${tone(s.mainNet)}">${signed(s.mainNet)}</b></div>
+    <div class="irs-main"><span>主力净额</span><b class="${toneOf(s.mainNet)}">${signed(s.mainNet)}</b></div>
     <div class="irs-tiers">${tiers}</div>
     <div class="irs-grid">
-      ${irsItem('区间涨幅', `${s.pct > 0 ? '+' : ''}${s.pct.toFixed(2)}%`, tone(s.pct))}
+      ${irsItem('区间涨幅', `${s.pct > 0 ? '+' : ''}${s.pct.toFixed(2)}%`, toneOf(s.pct))}
       ${irsItem('流通市值', s.floatCap > 0 ? fmtWanCompact(s.floatCap) : '—')}
       ${irsItem('主力买入', fmtWanCompact(s.mainBuy), 'up')}
       ${irsItem('主力卖出', s.mainSell > 0 ? `-${fmtWanCompact(s.mainSell)}` : '—', 'down')}
@@ -67,20 +66,20 @@ export function renderKlineRangeStats(r: RangeSelectionDetail): string {
       <div class="irs-tier">
         <span class="irs-tier-label">${x.label}</span>
         <div class="irs-bars"><i class="sell" style="width:${x.v < 0 ? w(x.v) : 0}%"></i><i class="mid"></i><i class="buy" style="width:${x.v > 0 ? w(x.v) : 0}%"></i></div>
-        <b class="${tone(x.v)}">${(x as { unsigned?: boolean }).unsigned ? '' : x.v > 0 ? '+' : x.v < 0 ? '-' : ''}${Math.abs(x.v).toFixed(2)}%</b>
+        <b class="${toneOf(x.v)}">${(x as { unsigned?: boolean }).unsigned ? '' : x.v > 0 ? '+' : x.v < 0 ? '-' : ''}${Math.abs(x.v).toFixed(2)}%</b>
       </div>`).join('');
   const net = s.bigNet;
   return `<div class="irs-card">
     <div class="irs-head">K 线区间统计 <span>${r.startLabel} ~ ${r.endLabel} · ${s.periods} 周期</span></div>
-    <div class="irs-main"><span>区间涨幅</span><b class="${tone(s.pct)}">${s.pct > 0 ? '+' : ''}${s.pct.toFixed(2)}%</b></div>
+    <div class="irs-main"><span>区间涨幅</span><b class="${toneOf(s.pct)}">${s.pct > 0 ? '+' : ''}${s.pct.toFixed(2)}%</b></div>
     <div class="irs-tiers">${tiers}</div>
     <div class="irs-grid">
       ${irsItem('周期', `${s.periods}个`)}
       ${irsItem('换手', s.turnover == null ? '—' : `${s.turnover.toFixed(2)}%`)}
       ${irsItem('成交量', fmtWanCompact(s.volume))}
       ${irsItem('成交额', fmtWanCompact(s.amount))}
-      ${irsItem('大单净额', net == null ? '—' : signed(net), net == null ? '' : tone(net))}
-      ${irsItem('涨跌额', `${s.change > 0 ? '+' : ''}${s.change.toFixed(2)}`, tone(s.change))}
+      ${irsItem('大单净额', net == null ? '—' : signed(net), net == null ? '' : toneOf(net))}
+      ${irsItem('涨跌额', `${s.change > 0 ? '+' : ''}${s.change.toFixed(2)}`, toneOf(s.change))}
     </div>
     ${IRS_FOOT}
   </div>`;

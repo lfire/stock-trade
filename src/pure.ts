@@ -31,7 +31,7 @@ export {
   limitRateFor, limitPrices, limitPricesFor, limitStateOf, limitStateMatches,
   pctChg, change, amplitude, pctOf, quoteOf, returnToLatest,
   vwapOf, avgPriceOf, amountOf, turnoverRateOf, toIncremental, avgDailyVolume,
-  WARMUP, trim, shortNum, pickUnit, fmtQty, fmtVol, fmtMoney, fmtAmt,
+  WARMUP, trim, shortNum, pickUnit, fmtQty, fmtVol, fmtMoney, fmtAmt, toneOf, toneUpDown,
   buildChipDistribution, summarizeChipStats, buildIntradayMulti, buildHistoricalIntraday,
   matchAuction, makeOrderBook, buildAuctionSeries, buildTradeSeries,
   buildDepthSnapshot, buildOrderFlow, reduceOrderBook, orderBookAt, linkFillsToTrades,
