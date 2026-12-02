@@ -55,6 +55,7 @@ export function parseWorkspaceConfig(params: URLSearchParams): Partial<Workspace
   if (has('ma-panel')) out.maPanelOpen = get('ma-panel') === '1';
   if (has('auction')) out.auctionEnabled = get('auction') !== 'off';
   if (has('chips')) out.chipsEnabled = get('chips') !== 'off';
+  if (has('gaps')) out.gapsEnabled = get('gaps') !== 'off';
   if (has('depth-scenario')) out.depthScenario = get('depth-scenario') || 'normal';
   if (has('depth-unit')) out.depthUnit = oneOf<DepthUnit>(get('depth-unit'), ['volume', 'amount'], 'volume');
   if (has('depth-levels')) out.depthLevels = Math.max(1, Math.min(10, int(get('depth-levels'), 5)));

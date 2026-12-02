@@ -36,6 +36,9 @@ const nonEmpty = (v: unknown): boolean => Array.isArray(v) && v.length > 0;
 export function dataAvailability(
   ds: Partial<ChartDataset> | null | undefined,
 ): DataAvailability {
+  // 竞价开关 / 竞价列以「盘前竞价节点」为前提：只有尾盘节点时开关点了也无列可加载。
+  // phase 缺省（简化数据）视为有效节点；全部为 close 则视为无盘前竞价。
+  const auctionNodes = (ds?.auction ?? []) as Array<{ phase?: string }>;
   const hist = ds?.historicalIntraday ?? {};
   const hasHistDay = Object.values(hist as Record<string, HistoricalIntradaySeries>)
     .some((s) => Array.isArray(s?.points) && s.points.length > 0);
@@ -45,7 +48,7 @@ export function dataAvailability(
     orders: nonEmpty(ds?.orders),
     depthFull: !!ds?.depthFull,
     depthScenarios: !!ds?.depthScenarios && Object.keys(ds.depthScenarios).length > 0,
-    auction: nonEmpty(ds?.auction),
+    auction: auctionNodes.length > 0 && auctionNodes.some((p) => p.phase !== 'close'),
     chips: nonEmpty(ds?.chips) || (!!ds?.chips && !Array.isArray(ds.chips)),
     historicalIntraday: hasHistDay,
     intradayMulti: nonEmpty(ds?.intradayMulti),

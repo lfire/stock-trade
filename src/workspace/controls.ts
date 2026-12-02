@@ -90,7 +90,7 @@ function syncAuctionButton(ctx: WorkspaceContext): void {
   if (wrap) wrap.hidden = multi || !moduleOn(ctx, 'auction') || !avail.auction;
   btn.disabled = multi || !avail.auction;
   btn.classList.toggle('active', !multi && config.auctionEnabled);
-  btn.textContent = `竞价：${config.auctionEnabled ? '开' : '关'}`;
+  btn.textContent = '竞价';   // 状态由 active 高亮表达，不再拼「开/关」文案
 }
 
 /** 分时多日下拉：与 K 线周期下拉同形态，选中值由 config 回填 */
@@ -137,8 +137,13 @@ export function syncControls(ctx: WorkspaceContext): void {
 
   const btnChips = el(ctx, 'btn-chips');
   if (btnChips) {
-    btnChips.textContent = `筹码峰：${config.chipsEnabled ? '开' : '关'}`;
+    btnChips.textContent = '筹码峰';   // 状态由 active 高亮表达，不再拼「开/关」文案
     btnChips.classList.toggle('active', config.chipsEnabled);
+  }
+  const btnGaps = el(ctx, 'btn-gaps');
+  if (btnGaps) {
+    btnGaps.textContent = '跳空缺口';
+    btnGaps.classList.toggle('active', config.gapsEnabled);
   }
 
   syncIntradayDays(ctx, config.intradayDays);
@@ -203,6 +208,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   show('lbl-period', !cover);
   show('sel-period', !cover);
   show('btn-chips', moduleOn(ctx, 'chip') && !cover && avail.chips);
+  show('btn-gaps', moduleOn(ctx, 'price-candle') && !cover && avail.bars);
   show('btn-ma', !cover);
   show('btn-range', !cover);
   show('btn-drawing', (config.mode === 'candle' || (config.mode === 'intraday' && config.intradayDays === 1)) && !cover);
@@ -408,6 +414,16 @@ function bindIntradayToggles(ctx: WorkspaceContext, signal: AbortSignal): void {
       'click',
       () => {
         ctx.patchConfig({ chipsEnabled: !ctx.config().chipsEnabled });
+      },
+      { signal },
+    );
+  }
+  const btnGaps = el(ctx, 'btn-gaps');
+  if (btnGaps) {
+    btnGaps.addEventListener(
+      'click',
+      () => {
+        ctx.patchConfig({ gapsEnabled: !ctx.config().gapsEnabled });
       },
       { signal },
     );

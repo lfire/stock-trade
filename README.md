@@ -212,7 +212,7 @@ defineElements(['stock-chart', 'price-pane', 'indicator-pane']); // 按需注册
 |---|---|---|---|
 | ① | 视图模式 | 分时 / K 线 | 最先做的选择，决定后面所有控件的可用集合 |
 | ② | 时间范围 | 分时「多日下拉（1–5 日）」；K 线「周期下拉」 | 选完模式后先定看多久 / 什么粒度；两者同形态下拉，节约工具栏空间 |
-| ③ | 行情叠加 | 分时「竞价：开」；K 线「筹码峰」「均线设置」「区间统计」 | 在既定时间范围上叠加信息，与 ② 同属模式专属组、整组显隐 |
+| ③ | 行情叠加 | 分时「竞价」（高亮 = 开）；K 线「筹码峰」「跳空缺口」「均线设置」「区间统计」 | 在既定时间范围上叠加信息，与 ② 同属模式专属组、整组显隐 |
 | ④ | 主动分析 | 画线、大单透视、历史分时 | 用户发起的分析动作，与模式无关；放在模式组之后、跨模式连续相邻 |
 | ⑤ | 布局 | 副图数量 | 跨模式的显示结构调整，频率低于分析 |
 | ⑥ | 外观 | 暗色 / 浅色 | 全局、低频偏好，放最右 |
@@ -237,6 +237,7 @@ ws.config = {
   macd: '12,26,9',
   auctionEnabled: true,
   chipsEnabled: true,
+  gapsEnabled: true,             // 跳空缺口标注，默认开（URL gaps=off 关闭）
   depthUnit: 'volume',            // 'volume' | 'amount'
   depthLevels: 5,
   tapePlacement: 'side',          // 'side' | 'detail'
@@ -267,7 +268,11 @@ URL 辅助解析支持 `?mode=candle&period=1w&theme=dark&panes=5&ma=5,20,60&his
 
 ### 分时区间统计
 
-分时模式下工具栏「分时统计」按钮（**仅单日分时可用**）在分时图上框出一段分钟区间，两侧红色手柄可拖动调整起止；× / Esc / 再次点击关闭，切到 K 线或换数据自动关闭。它与 K 线区间统计（页头汇总）**互不干扰**。
+分时模式下工具栏「分时统计」按钮（**仅单日分时可用**）**默认统计最新 1 小时**（末点向前 60 个交易分钟，尾盘 14:00–15:00；数据不足时退化为全部可用点），在分时图上框出一段分钟区间，两侧红色手柄可拖动调整起止；× / Esc / 再次点击关闭，切到 K 线或换数据自动关闭。它与 K 线区间统计（页头汇总）**互不干扰**。
+
+默认选区效果（最右侧 1 小时）：
+
+![分时区间统计默认选区](docs/images/intraday-range-default.png)
 
 开启时**右侧栏整列让位给统计面板**（盘口 / 交易明细隐藏），关闭后自动恢复：
 
@@ -281,7 +286,7 @@ URL 辅助解析支持 `?mode=candle&period=1w&theme=dark&panes=5&ma=5,20,60&his
 
 API：`stock-chart.setIntradayRange()`（不传参 = 整段分时，传 `null` 关闭）、`getIntradayRange()`、`setSideStats(html | null)`；事件 `intraday-range-change` 携带 `range` 与 `stats`。
 
-**K 线区间统计同步**：K 线框选区间时，右侧栏用**同款卡片**展示「K 线区间统计」（区间涨幅大字、四行相对昨收的价格偏离双向条、周期 / 换手 / 成交量 / 成交额 / 大单净额 / 涨跌额），页头保持常规行情数据（随 hover / 定住联动），不再显示区间汇总；K 线模式下**整列右栏（含上方筹码峰）全部让位给该卡片**：布局层用独立于 `chipsEnabled` 的 `sideStatsActive` 状态强制右列从 y=0 占满全高、筹码峰不参与布局，因此不受「筹码峰：开/关」开关影响；关闭选区后侧栏与筹码峰按原布局恢复。两套选区互斥（切模式时各自自动关闭），由同一套侧栏状态机择一展示；**选区视觉规范也同源**（`elements/range-visual.ts`）：淡红底 + 2px 红色实线边框 + 红色手柄 / 标签 / 关闭按钮，K 线只额外保留视口裁切虚线与手柄 hover 反馈。
+**K 线区间统计同步**：K 线框选区间时，右侧栏用**同款卡片**展示「K 线区间统计」（区间涨幅大字、四行相对昨收的价格偏离双向条、周期 / 换手 / 成交量 / 成交额 / 大单净额 / 涨跌额），页头保持常规行情数据（随 hover / 定住联动），不再显示区间汇总；K 线模式下**整列右栏（含上方筹码峰）全部让位给该卡片**：布局层用独立于 `chipsEnabled` 的 `sideStatsActive` 状态强制右列从 y=0 占满全高、筹码峰不参与布局，因此不受「筹码峰」按钮开关影响；关闭选区后侧栏与筹码峰按原布局恢复。两套选区互斥（切模式时各自自动关闭），由同一套侧栏状态机择一展示；**选区视觉规范也同源**（`elements/range-visual.ts`）：淡红底 + 2px 红色实线边框 + 红色手柄 / 标签 / 关闭按钮，K 线只额外保留视口裁切虚线与手柄 hover 反馈。
 
 ### 历史分时播放
 
@@ -373,9 +378,10 @@ API：`stock-chart.setIntradayRange()`（不传参 = 整段分时，传 `null` �
 - **副图指标下拉**：BIGNET / BUYSELL 需委托流、FUNDGAME 需逐笔、VOLCMP 需多日或前一日分时；缺对应数据的选项标注「暂无数据」并禁用（当前已选中的保留，曲线空白）。
 - **历史分时工具栏**：缺该日竞价 / 逐笔 / 大单数据分别隐藏「竞价」「历史明细」「大单透视」；只有一个历史交易日时隐藏日期切换；播放只依赖分时序列，保留。
 - **大单透视**：只依赖逐笔明细（当日 `ds.trades`）与历史分时索引（历史日 `series.points` / 注入 `series.trades`），**不依赖** Level-2 委托流 / 挂单快照；逐笔明细或历史分时索引**任一缺失**时，入口与 `bigorder` 页签直接隐藏（不再留半可用入口）；通过 URL 直接打开视图仍不报错。详见 `docs/07` 的 B 系列场景。
+- **竞价**：竞价开关与竞价列按「盘前竞价节点（`phase !== 'close'`）」判定；只有盘前数据时开关可用，开启后仅加载左侧盘前列，**尾盘竞价区块（价格段 / 量柱段 / 浮层 / 灰底）自动隐藏**、主图占回该段宽度；只有尾盘数据时开关直接隐藏；开关关闭时竞价列整体不占位。详见 `docs/07` 的 A1–A4 场景。
 - **筹码峰**：缺筹码分布时筹码峰右列（图形 + 统计面板）整列不占位，**K 线主图直接占满画布**；`chip-pane` 空快照守卫与统计面板清空作兜底，不再因读取 `ratios` 抛错。
 
-各类数据缺失组合（31 个场景）下工具栏、右侧栏、覆盖页签、副图指标、历史分时按钮与布局宽度的完整矩阵，见 [`docs/07-数据缺失场景与界面表现.md`](https://github.com/lfire/stock-trade/blob/main/docs/07-数据缺失场景与界面表现.md)。
+各类数据缺失组合（35 个场景）下工具栏、右侧栏、覆盖页签、副图指标、历史分时按钮与布局宽度的完整矩阵，见 [`docs/07-数据缺失场景与界面表现.md`](https://github.com/lfire/stock-trade/blob/main/docs/07-数据缺失场景与界面表现.md)。
 
 ### 缺数据降级
 
@@ -432,7 +438,7 @@ API：`stock-chart.setIntradayRange()`（不传参 = 整段分时，传 `null` �
 | 分组 | 方法 |
 |---|---|
 | 数据 / 模式 | `setDataset(ds)`、`getDataset()`、`setMode(mode)`、`setPeriod(key)`、`getPeriod()`、`setChipMode(mode)`、`setViewport({ start, end })`、`setIntradayDays(n)`、`getIntradayDays()` |
-| 开关 | `setAuctionEnabled(on)`、`setChipsEnabled(on)` |
+| 开关 | `setAuctionEnabled(on)`、`setChipsEnabled(on)`、`setGapsEnabled(on)` |
 | 副图 | `setSubplotCount(n)`（0–5）、`getSubplotConfig()`、`getSubplotLayout()`、`setSubplotIndicator(index, name)`、`setSubplotRatio(r)` / `getSubplotRatio()` |
 | 均线 / 指标参数 | `getMovingAverages()`、`setMovingAverages(list)`、`addMovingAverage(cfg)`、`removeMovingAverage(period)`、`updateMovingAverage(period, patch)`、`setMACDParams(input)` |
 | 盘口 / 明细 | `setDetailData(data)`、`setDepthScenario(key)`、`setDepthUnit(unit)`、`attachDetailCard(card)`、`detachDetailCard(card, home)`、`attachCover(el)` |
@@ -463,7 +469,7 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 | 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change` |
 | 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`pinned-candle-change`（K 线单击定住的数据点）、`auction-hover`、`closing-hover` |
 | 配置变化 | `viewport-change`、`layout-change`、`period-change`、`chip-mode-change`、`ma-config-change`、`macd-params-change`、`intraday-days-change`、`subplot-config-change`、`theme-change`、`compute-mode-change` |
-| 交互开关 | `auction-toggle`、`chips-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change`、`intraday-range-change`（分时区间选区，携带 range 与 stats）、`depth-unit-request`（盘口单位切换请求） |
+| 交互开关 | `auction-toggle`、`chips-toggle`、`gaps-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change`、`intraday-range-change`（分时区间选区，携带 range 与 stats）、`depth-unit-request`（盘口单位切换请求） |
 | 渲染上下文 | `webglcontext-lost`、`webglcontext-restored`、`module-mounted`（架构层反向事件，由 `ARCH_EVENTS` 登记） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
@@ -471,6 +477,30 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 `detail` 的精确类型见 `StockChartEventMap` / `WorkspaceEventMap`；`emitEvent()` 是统一派发工具。框架适配层还提供驼峰回调（如 `onHeadChange`、`onRangeChange`）。
 
 ---
+
+## 跳空缺口（K 线）
+
+K 线主图自动检测跳空缺口并可视化。检测为纯函数 `algorithms/price-gaps.findPriceGaps()`（登记在 `ALGORITHMS`，可从 `pure` 子入口直接调用）：
+
+- **判定**：当日 `low >` 前一日 `high` 为向上跳空，当日 `high <` 前一日 `low` 为向下跳空；之后第一根触及缺口下沿（向上）/ 上沿（向下）的 K 线记为**回补点**，未回补则为 `null`。
+- **样式**：缺口价格区间画低饱和方向色带（A 股涨红跌绿，与当前主题背景预混，WebGL 未启用 alpha 混合）、上下沿虚线与缺口起点竖线；色带从缺口 K 线延伸到回补处或视口右端，已回补缺口至少保留 3 根 K 线宽；最多显示最近 6 条。色带先于蜡烛绘制，不遮挡 K 线。
+- **标签**：视口内最近 3 条附「跳空↑/↓ 下沿–上沿 ·已补」文字，按方向着色，不压右侧价格刻度；标签与色带**共用同一帧价格→y 映射**（`price-pane.priceY`），缩放 / 周期切换后始终随色带移动，仅当两个标签真正重叠时才做最小 18px 避让。
+- **开关（默认开）**：与「筹码峰」同形态——工具栏「跳空缺口」按钮（高亮 = 开、非高亮 = 关，与「筹码峰」按钮同形态）、`ws.config.gapsEnabled`、URL `gaps=off`、组件属性 `gaps="off"`、`chart.setGapsEnabled(false)` / `getGapsEnabled()` 均可控制；状态变化派发 `gaps-toggle`。关闭后色带、虚线、起点竖线与文字标签全部不绘制，K 线与其它功能不受影响。直接调用 `chart.setGapsEnabled()` 只改组件实例（工具栏高亮态由 `ws.config` 驱动），需要工具栏同步时请改 `ws.config.gapsEnabled`。
+- **范围**：仅 K 线模式；分钟级 K 线只在同一交易日内检测，排除隔夜不连续造成的假缺口；分时模式不绘制。
+
+浅色 / 暗色效果（示例数据注入跳空后）：
+
+![K 线跳空缺口（浅色）](docs/images/gaps/gap-light.png)
+
+![K 线跳空缺口（暗色）](docs/images/gaps/gap-dark.png)
+
+缩放后标签仍随缺口带同步：
+
+![K 线跳空缺口（缩放后）](docs/images/gaps/gap-zoom.png)
+
+开关关闭后色带、虚线与标签全部消失：
+
+![跳空缺口开关关闭](docs/images/gaps/gap-off.png)
 
 ## 副图指标
 

@@ -27,6 +27,7 @@ export const CHART_EVENTS = Object.freeze({
   THEME_CHANGE: 'theme-change',
   AUCTION_TOGGLE: 'auction-toggle',
   CHIPS_TOGGLE: 'chips-toggle',
+  GAPS_TOGGLE: 'gaps-toggle',
   AUCTION_HOVER: 'auction-hover',
   CLOSING_HOVER: 'closing-hover',
   DEPTH_LEVELS_CHANGE: 'depth-levels-change',

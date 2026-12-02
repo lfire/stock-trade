@@ -2225,9 +2225,7 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                   <option value="5">5 日</option>
                 </select>
                 <span id="auction-toggle-wrap"
-                  ><button id="btn-auction" class="active">
-                    竞价：开
-                  </button></span
+                  ><button id="btn-auction" class="active" title="显示 / 隐藏集合竞价">竞价</button></span
                 >
                 <button id="btn-intraday-range" type="button" title="框选分时区间查看资金统计">分时统计</button>
               </span>
@@ -2236,7 +2234,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
                 <label id="lbl-period" style="color: var(--sw-muted, #6B7280)">周期</label>
                 <select id="sel-period"></select>
 `, owners: ['price-candle'] },
-  { id: 'candle-tools-tail', text: `                <button id="btn-chips" class="active">筹码峰：开</button>
+  { id: 'candle-tools-tail', text: `                <button id="btn-chips" class="active" title="显示 / 隐藏筹码峰">筹码峰</button>
+                <button id="btn-gaps" class="active" title="显示 / 隐藏 K 线跳空缺口标注">跳空缺口</button>
                 <button id="btn-ma">均线设置</button>
                 <button id="btn-range" title="在 K 线上框选区间，统计区间涨跌、最高最低、振幅、换手、量额与大单净额">区间统计</button>
                 <div id="ma-panel" style="display: none">

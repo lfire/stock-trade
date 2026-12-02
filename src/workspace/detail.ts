@@ -737,6 +737,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   const auctionBtn = doc.createElement('button');
   auctionBtn.type = 'button';
   auctionBtn.id = 'hist-auction-toggle';
+  auctionBtn.title = '显示 / 隐藏该交易日集合竞价';
   auctionBtn.addEventListener('click', () => ctx.patchConfig({
     historicalAuctionEnabled: !ctx.config().historicalAuctionEnabled,
   }), { signal: s.coverAbort?.signal });
@@ -896,7 +897,7 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   s.histAvailability = {
     trades: trades.length > 0,
     orders: histOrders.length > 0,
-    auction: (dayView.auction ?? []).length > 0,
+    auction: (dayView.auction ?? []).some((p) => p.phase !== 'close'),
     dates: dates.length,
   };
   // 数据写入处直接定下日期控件显隐，不依赖后续 sync 的调用顺序
@@ -1166,7 +1167,7 @@ function applyHistoricalViewState(ctx: WorkspaceContext): void {
   const aBtn = host.querySelector<HTMLButtonElement>('#hist-auction-toggle');
   if (aBtn) {
     aBtn.hidden = !!ha && !ha.auction;
-    aBtn.textContent = `竞价：${auctionOn ? '开' : '关'}`;
+    aBtn.textContent = '竞价';   // 状态由 active 高亮表达
     aBtn.classList.toggle('active', auctionOn);
   }
   const tBtn = host.querySelector<HTMLButtonElement>('#hist-tape-toggle');

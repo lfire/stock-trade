@@ -38,6 +38,7 @@ export {
   createIntradayReplay, REPLAY_STEPS_PER_MINUTE,
   buildMinuteBars, avg5DailyVolume, minuteBucketLabel,
   daySubplotSeries, DAY_SUBPLOTS, isDaySubplotId,
+  findPriceGaps,
   buildDepthScenarios, LIMIT_UP_SEAL_VOLUME, LIMIT_DOWN_SEAL_VOLUME,
   buildVolumeCompare, pickPreviousDay, volumeComparePrevious, depthSideRatio,
   deriveHistoricalDayView, withTradeTrend, isoToDateBase,

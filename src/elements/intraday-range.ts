@@ -16,6 +16,9 @@ export const INTRADAY_RANGE_CSS = rangeVisualCSS('sc-irange');
 
 type Range = { start: number; end: number };
 
+/** 默认选区跨度：最新 1 小时 = 60 个交易分钟（单日分时每点 1 分钟，含末点共 61 点） */
+export const INTRADAY_DEFAULT_RANGE_MINUTES = 60;
+
 export class IntradayRangeLayer {
   private readonly root: HTMLDivElement;
   private readonly band: HTMLDivElement;
@@ -67,11 +70,16 @@ export class IntradayRangeLayer {
   get(): Range | null { return this.range ? { ...this.range } : null; }
 
   /** 默认整段分时（开盘到最新一点），两侧仍可拖动收窄 */
+  /** 默认统计最新 1 小时：末点向前 60 个交易分钟；数据不足时退化为全部可用点。
+   * 单日分时按 session 收盘时刻裁剪（缺省 15:00），尾盘 1 小时天然不跨午休。 */
   startDefault(): void {
     const ctx = this.getCtx();
     if (!ctx || ctx.mode !== 'intraday') return;
     const n = ctx.getSeries().length;
-    if (n) this.set({ start: 0, end: n - 1 });
+    if (!n) return;
+    const end = n - 1;
+    const start = Math.max(0, end - INTRADAY_DEFAULT_RANGE_MINUTES);
+    this.set({ start, end });
   }
 
   set(range: Range | null): void {

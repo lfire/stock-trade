@@ -50,6 +50,8 @@ export interface WorkspaceConfig {
   macd: string | MACDParams;
   auctionEnabled: boolean;
   chipsEnabled: boolean;
+  /** K 线跳空缺口标注开关（工具栏「跳空缺口」/ URL gaps=off） */
+  gapsEnabled: boolean;
   depthScenario: string;
   depthUnit: DepthUnit;
   depthLevels: number;
@@ -109,6 +111,7 @@ export const DEFAULT_WORKSPACE_CONFIG: WorkspaceConfig = {
   macd: '',
   auctionEnabled: true,
   chipsEnabled: true,
+  gapsEnabled: true,
   depthScenario: 'normal',
   depthUnit: 'volume',
   depthLevels: 5,

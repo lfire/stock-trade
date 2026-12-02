@@ -3,7 +3,7 @@
 // 鼠标划过时，通过 crosshair 在 head 区显示时间、OHLC/分时价、均价、成交量等数值。
 import { PaneElement, paneBg, axisScaleText } from './pane-base';
 import { CHART_EVENTS } from '../events';
-import { rgba, line, dashedH, polyline, candle, hollowCandle, limitMark, makeScale, hbar } from '../gl/geometry';
+import { rgba, rect, line, dashedH, polyline, candle, hollowCandle, limitMark, makeScale, hbar } from '../gl/geometry';
 import { drawPaneCrosshair } from './pane-crosshair';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
 import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
@@ -18,6 +18,7 @@ interface IndicatorResult { type: string; values: IndicatorPoint[]; }
 import { PERIOD_LABEL, periodMeta } from '../core/bar-aggregator';
 import { adaptiveMAPeriods } from '../core/indicator-params';
 import { turnoverRateOf } from '../algorithms/vwap';
+import { findPriceGaps } from '../algorithms/price-gaps';
 
 /** 渲染器未启用 alpha 混合：按当前主题背景色预混出低饱和量能底色（帧内 PALETTE 已切到实例色板） */
 const softColor = (fg: string, t = 0.28) => {
@@ -34,6 +35,9 @@ const LIMIT_LABEL: Record<string, string> = {
 export class PricePane extends PaneElement {
   declare rect: SubplotLayout | null;
   static get observedAttributes() { return ['mode', 'height']; }
+
+  /** 当前帧价格→y 映射：buildGeometry 写入，overlayText 复用，保证标注与色带在同一价格轴上 */
+  private priceY: ((v: number) => number) | null = null;
 
   buildGeometry(ctx: ChartContext) {
     const r = this.rect;
@@ -67,6 +71,7 @@ export class PricePane extends PaneElement {
       const lo = pre * (1 - dev), hi = pre * (1 + dev);
       ctx.setPriceScale({ min: lo, max: hi, pre, dev, symmetrical: true });
       y = makeScale(lo, hi, top, bottom, 0);
+      this.priceY = y;
 
       const zeroY = y(pre);
       dashedH(out, pr.x, pr.x + pr.w, zeroY, 1.3, rgba(PALETTE.neutral));   // 0 轴（昨收）虚线
@@ -151,8 +156,38 @@ export class PricePane extends PaneElement {
       }
       ctx.setPriceScale({ min: lo, max: hi });
       y = makeScale(lo, hi, top, bottom);
+      this.priceY = y;
       // 分钟级高周期可能只剩 2~4 根，限制单根最大宽度避免蜡烛被拉满整屏
       const bw = Math.min(24, Math.max(1, (pr.w / ctx.visibleCount()) * 0.68));
+      // 跳空缺口：低饱和预混色带 + 上下沿虚线，从缺口 K 线延伸到首次回补处或视口右端。
+      // 先于蜡烛绘制避免遮挡；色板与背景预混（WebGL 未启用 alpha 混合），明暗主题自动适配。
+      // 分钟级只在同一交易日内检测，排除隔夜不连续造成的假缺口；最多显示最近 6 条。
+      const minuteK = periodMeta(ctx.period)?.kind === 'minute';
+      const gapBars = ctx.getBars();
+      // 工具栏「跳空缺口」开关关闭时不绘制任何缺口带
+      const gapList = ctx.gapsEnabled ? findPriceGaps(gapBars, { withinSameDay: minuteK })
+        .filter((g) => g.index < ctx.viewport.end
+          && (g.filledAt == null || g.filledAt >= ctx.viewport.start))
+        .slice(-6) : [];
+      for (const g of gapList) {
+        const yTop = Math.min(y(g.upper), y(g.lower));
+        const yBottom = Math.max(y(g.upper), y(g.lower));
+        if (yBottom - yTop < 1) continue;
+        const x0 = Math.max(pr.x, ctx.xForIndex(g.index, r) - bw * 0.5);
+        const endIdx = g.filledAt == null ? ctx.viewport.end - 1 : Math.min(g.filledAt, ctx.viewport.end - 1);
+        // 已回补缺口的带至少 3 根 K 线宽，避免退化成看不清的小色块
+        const x1 = Math.max(
+          Math.min(pr.x + pr.w, ctx.xForIndex(endIdx, r) + bw * 0.5),
+          Math.min(pr.x + pr.w, x0 + bw * 3),
+        );
+        if (x1 <= x0) continue;
+        const fg = g.direction === 'up' ? PALETTE.up : PALETTE.down;
+        rect(out, x0, yTop, x1, yBottom, softColor(fg, 0.18));
+        const edge = softColor(fg, 0.7);
+        dashedH(out, x0, x1, yTop, 1, edge, 8, 4);
+        dashedH(out, x0, x1, yBottom, 1, edge, 8, 4);
+        line(out, x0, yTop, x0, yBottom, 1, edge);   // 缺口起点竖线
+      }
       (visible as Bar[]).forEach((b: Bar, i: number) => {
         const gi = ctx.viewport.start + i;
         const x = ctx.xForIndex(gi, r);
@@ -369,8 +404,40 @@ export class PricePane extends PaneElement {
         const tx = Math.max(kpr.x + 2, Math.min(kpr.x + kpr.w - tw, x - tw / 2));
         ktimes.push({ x: tx, y: r.y + r.h - 16, text, color: PALETTE.textMuted });
       }
+      // 跳空缺口标签：方向 / 价格区间 / 是否回补，只标视口内最近 3 条并做纵向避让
+      const gapLabels: OverlayTextItem[] = [];
+      // 与 buildGeometry 的色带共用同一价格→y 映射；缩放后两者始终同步
+      const gy = this.priceY ?? makeScale(min, max, r.y + 10, r.y + r.h - 26);
+      const gapMinute = periodMeta(ctx!.period)?.kind === 'minute';
+      const gapItems = ctx!.gapsEnabled ? findPriceGaps(bars, { withinSameDay: gapMinute })
+        .filter((g) => g.index < ctx!.viewport.end
+          && (g.filledAt == null || g.filledAt >= ctx!.viewport.start))
+        .slice(-3) : [];
+      const placed: Array<{ x: number; y: number }> = [];
+      const LABEL_W = 190;   // 标签估算宽度，用于重叠判定
+      for (const g of gapItems) {
+        // 右边界预留 200px：标签含价格区间与回补后缀，避免压到右侧价格刻度 / 筹码峰
+        const gx = Math.max(kpr.x + 4, Math.min(kpr.x + kpr.w - 200,
+          ctx!.xForIndex(Math.max(g.index, ctx!.viewport.start), r) + 6));
+        const gyTop = Math.min(gy(g.upper), gy(g.lower));
+        let ty = Math.max(r.y + 4, Math.min(r.y + r.h - 30, gyTop - 14));
+        // 仅当与已放置标签在 x / y 都重叠时才下移；不重叠的标签保持贴住自己的色带，
+        // 避免全局 lastY 累加在缩放后把整组标签推离价格带
+        for (let guard = 0; guard < 4; guard += 1) {
+          const clash = placed.some((q) => Math.abs(q.y - ty) < 16 && Math.abs(q.x - gx) < LABEL_W);
+          if (!clash) break;
+          ty = Math.min(r.y + r.h - 30, ty + 18);
+        }
+        placed.push({ x: gx, y: ty });
+        gapLabels.push({
+          x: gx, y: ty,
+          text: `跳空${g.direction === 'up' ? '↑' : '↓'} ${g.lower.toFixed(2)}–${g.upper.toFixed(2)}`
+            + (g.filledAt != null ? '·已补' : ''),
+          color: g.direction === 'up' ? PALETTE.up : PALETTE.down, bar: true,
+        });
+      }
       // K 线：左右都显示价格刻度
-      return [...ktimes,
+      return [...ktimes, ...gapLabels,
         ...axisScaleText(r, r.w, min, max, { count: 5, rightWidth: 58 })];
     }
     const { min, max, pre } = ctx!.priceScale as { min: number; max: number; pre?: number };

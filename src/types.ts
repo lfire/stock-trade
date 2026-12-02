@@ -494,6 +494,7 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   'theme-change': CustomEvent<{ theme: string | null; palette: Record<string, string> }>;
   'auction-toggle': CustomEvent<{ enabled: boolean }>;
   'chips-toggle': CustomEvent<{ enabled: boolean }>;
+  'gaps-toggle': CustomEvent<{ enabled: boolean }>;
   'auction-hover': CustomEvent<{ index: number | null; point: AuctionPoint | null }>;
   'closing-hover': CustomEvent<{ index: number | null; point: AuctionPoint | null }>;
   'depth-levels-change': CustomEvent<{ levels: number }>;

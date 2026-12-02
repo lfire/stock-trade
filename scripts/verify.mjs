@@ -670,8 +670,8 @@ ok(!readFileSync(path.join(root, 'scripts/verify.mjs'), 'utf8').includes(legacyT
 // 竞价文案：图表上删除「集合竞价」标题，开关统一用「竞价」
 ok(ctxSrc.includes("title: ''") && ctxSrc.includes("hoverTitle: '竞价'"),
   '竞价段仍显示「集合竞价」标题');
-ok(html.includes('竞价：开') && html.includes("`竞价：${config.auctionEnabled ? '开' : '关'}`"),
-  '竞价开关文案未改为「竞价」');
+ok(html.includes('>竞价</button>') && html.includes("btn.textContent = '竞价'"),
+  '竞价开关文案未改为纯「竞价」（高亮 / 非高亮表达状态）');
 ok(!htmlRaw.includes('>集合竞价：开<') && !htmlRaw.includes('竞价(开盘+尾盘)'),
   '仍残留「集合竞价」或「竞价(开盘+尾盘)」文案');
 ok(existsSync(path.join(root, 'scripts/tests/multi-day.test.mjs')),

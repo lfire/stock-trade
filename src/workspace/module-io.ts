@@ -52,11 +52,11 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
       '分时区间统计（主力净额 / 四档资金 / 区间指标，占用右列侧栏）'],
   },
   'price-candle': {
-    summary: 'K 线蜡烛：多周期聚合、均线、涨跌停 / 炸板四色',
+    summary: 'K 线蜡烛：多周期聚合、均线、涨跌停 / 炸板四色、跳空缺口标注（可开关）',
     elements: ['price-pane'],
     api: ['stock-chart.setMode', 'stock-chart.setPeriod', 'stock-chart.setMovingAverages', 'stock-chart.addMovingAverage', 'stock-chart.updateMovingAverage', 'stock-chart.removeMovingAverage'],
-    config: ['mode', 'period', 'movingAverages', 'maPanelOpen'],
-    events: ['period-change', 'ma-config-change', 'historical-intraday-request'],
+    config: ['mode', 'period', 'movingAverages', 'maPanelOpen', 'gapsEnabled'],
+    events: ['period-change', 'ma-config-change', 'historical-intraday-request', 'gaps-toggle'],
     outputs: ['日 / 周 / 月 / 季 / 年 K 线（由 bars 聚合）', '1 / 5 / 15 / 30 / 60 / 120 分钟 K 线（最近 5 个交易日分时 + 逐笔推导分钟内开高低，带换手与量比）'],
   },
   auction: {
@@ -132,7 +132,7 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
     summary: '控制栏：模式 / 周期 / 多日 / 主题 / 盘口场景 / 历史分时日期',
     elements: ['stock-workspace（.toolbar 区域）'],
     api: [],
-    config: ['mode', 'period', 'intradayDays', 'theme', 'depthScenario', 'auctionEnabled', 'chipsEnabled', 'historicalIntradayDate'],
+    config: ['mode', 'period', 'intradayDays', 'theme', 'depthScenario', 'auctionEnabled', 'chipsEnabled', 'gapsEnabled', 'historicalIntradayDate'],
     events: ['workspace-config-change'],
     outputs: ['把用户操作写回 config（单向数据流）'],
   },

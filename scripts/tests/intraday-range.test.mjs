@@ -165,3 +165,13 @@ test('侧栏占用状态单一真源：ChartContext 受控 setter 与容器联�
   assert.ok(sc.includes('this.ctx?.setSideStatsActive(!!html)'));
   assert.ok(src('src/architecture/types.ts').includes('sideStatsActive?: boolean'));
 });
+
+test('分时区间统计默认选区：最新 1 小时（60 个交易分钟）', () => {
+  const layer = src('src/elements/intraday-range.ts');
+  assert.ok(layer.includes('INTRADAY_DEFAULT_RANGE_MINUTES = 60')
+    && layer.includes('end - INTRADAY_DEFAULT_RANGE_MINUTES')
+    && layer.includes('this.set({ start, end })'),
+    '默认从末点回退 60 个交易分钟，而不是全日');
+  assert.ok(!layer.includes('this.set({ start: 0, end: n - 1 })'), '不再默认全日区间');
+  assert.ok(src('README.md').includes('默认统计最新 1 小时'));
+});

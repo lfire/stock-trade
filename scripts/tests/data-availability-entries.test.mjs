@@ -66,3 +66,20 @@ test('源码契约：工具栏 / 页签 / 副图指标 / 历史分时按钮按�
   assert.ok(src('src/pure.ts').includes("from './core/data-availability'")
     && src('README.md').includes('缺数据的功能入口'));
 });
+
+test('竞价 phase：开关按盘前节点判定，无尾盘节点时尾盘区块不渲染', () => {
+  const mcl = src('src/architecture/main-canvas-layout.ts');
+  const da = src('src/core/data-availability.ts');
+  const det = src('src/workspace/detail.ts');
+  assert.equal(dataAvailability({ auction: [{ phase: 'open' }] }).auction, true);
+  assert.equal(dataAvailability({ auction: [{ phase: 'close' }] }).auction, false,
+    '只有尾盘数据时竞价开关应隐藏');
+  assert.equal(dataAvailability({ auction: [] }).auction, false);
+  assert.equal(dataAvailability({ auction: [{}] }).auction, true, '简化数据未标注 phase 视为有效');
+  assert.equal(full.auction && dataAvailability(full).auction, true);
+  assert.ok(mcl.includes('openAuctionCount > 0') && mcl.includes('closeAuctionCount > 0')
+    && mcl.includes('showClosing'), '竞价列与尾盘区块分别按 open / close 节点判定');
+  assert.ok(da.includes("p.phase !== 'close'") && det.includes("some((p) => p.phase !== 'close')"),
+    '主图与历史分时的竞价开关同源按盘前节点判定');
+  assert.ok(src('README.md').includes('尾盘竞价区块') && src('docs/07-数据缺失场景与界面表现.md').includes('| A1 |'));
+});

@@ -125,6 +125,8 @@ export class ChartContext {
   declare pointer: { x: number; y: number } | null;
   declare auctionEnabled: boolean;
   declare chipsEnabled: boolean;
+  /** K 线跳空缺口标注开关 */
+  declare gapsEnabled: boolean;
   declare sideStatsActive: boolean;
   /** 历史分时播放头（分时点下标；null = 未播放） */
   declare playhead: number | null;
@@ -179,6 +181,7 @@ export class ChartContext {
     this.pointer = null;              // 鼠标精确像素位置 {x,y}，坐标轴定位标签以它为中心
     this.auctionEnabled = true;       // 同时控制开盘 / 尾盘两段竞价
     this.chipsEnabled = true;
+    this.gapsEnabled = true;
     this.sideStatsActive = false;
     this.playhead = null;
     this.playheadPartial = null;
@@ -216,10 +219,11 @@ export class ChartContext {
   // ---------------------------------------------------------------- 受控状态写入
   // 所有外部（组件层 / 页面层）对 ctx 状态的修改都必须走这里；core 内部仍直接赋值。
   /** 初始化配置：仅 connectedCallback 使用，数据未就绪，不 emit / 不重绘 */
-  configure({ mode, auctionEnabled, chipsEnabled }: { mode?: string; auctionEnabled?: boolean; chipsEnabled?: boolean } = {}) {
+  configure({ mode, auctionEnabled, chipsEnabled, gapsEnabled }: { mode?: string; auctionEnabled?: boolean; chipsEnabled?: boolean; gapsEnabled?: boolean } = {}) {
     if (mode === 'intraday' || mode === 'candle') this.mode = mode;
     if (typeof auctionEnabled === 'boolean') this.auctionEnabled = auctionEnabled;
     if (typeof chipsEnabled === 'boolean') this.chipsEnabled = chipsEnabled;
+    if (typeof gapsEnabled === 'boolean') this.gapsEnabled = gapsEnabled;
     return this;
   }
 
@@ -280,6 +284,7 @@ export class ChartContext {
       get intradayDays() { return ctx.intradayDays; },
       get auctionEnabled() { return ctx.auctionEnabled; },
       get chipsEnabled() { return ctx.chipsEnabled; },
+      get gapsEnabled() { return ctx.gapsEnabled; },
       get dataset() { return ctx.dataset ? { ...ctx.dataset } : null; },
       getSeries: () => ctx.getSeries().slice(),
       getBars: () => ctx.getBars().slice(),
@@ -412,6 +417,13 @@ export class ChartContext {
     this.chipsEnabled = !!on;
     this.emit(CHART_EVENTS.CHIPS_TOGGLE, { enabled: this.chipsEnabled });
     this.applyLayout();
+  }
+
+  /** 跳空缺口标注开关：只影响主图几何与标签，不改变布局 */
+  setGapsEnabled(on: unknown) {
+    this.gapsEnabled = !!on;
+    this.emit(CHART_EVENTS.GAPS_TOGGLE, { enabled: this.gapsEnabled });
+    this.requestRender();
   }
 
   /** 历史分时播放头：推进光标联动（行情条 / 逐笔明细），绘制裁剪由各 pane 读取 playhead */

@@ -35,6 +35,7 @@ interface ChartApi {
   setChipMode(mode: string): void;
   setAuctionEnabled(on: boolean): void;
   setChipsEnabled(on: boolean): void;
+  setGapsEnabled(on: boolean): void;
   setSubplotCount(n: number): void;
   setSubplotIndicator(index: number, name: string): void;
   setIntradayDays(days: number): void;
@@ -287,6 +288,7 @@ export class StockWorkspace extends BaseElement {
     if ('chipMode' in patch) c.setChipMode?.(cfg.chipMode);
     if ('auctionEnabled' in patch) c.setAuctionEnabled?.(cfg.auctionEnabled);
     if ('chipsEnabled' in patch) c.setChipsEnabled?.(cfg.chipsEnabled);
+    if ('gapsEnabled' in patch) c.setGapsEnabled?.(cfg.gapsEnabled);
     if ('subplotCount' in patch) c.setSubplotCount?.(cfg.subplotCount);
     if ('intradayDays' in patch) c.setIntradayDays?.(cfg.intradayDays);
     if ('macd' in patch && cfg.macd) c.setMACDParams?.(cfg.macd);

@@ -123,7 +123,7 @@ export class StockChart extends BaseElement {
   declare sideExpanded: boolean | undefined;
   // symbol/height 不在观察列表：展示用名称由 dataset.manifest 提供，尺寸由 CSS 控制
   static get observedAttributes() {
-    return ['dataset', 'mode', 'auction', 'chips', 'theme', 'macd', 'intraday-days', 'period', 'chip-mode'];
+    return ['dataset', 'mode', 'auction', 'chips', 'gaps', 'theme', 'macd', 'intraday-days', 'period', 'chip-mode'];
   }
 
   constructor() {
@@ -269,6 +269,7 @@ export class StockChart extends BaseElement {
     this.ctx!.configure({
       auctionEnabled: this.getAttribute('auction') !== 'off',
       chipsEnabled: this.getAttribute('chips') !== 'off',
+      gapsEnabled: this.getAttribute('gaps') !== 'off',
       mode: this.getAttribute('mode') === 'intraday' ? 'intraday' : 'candle',
     });
     // 声明式均线配置：<price-pane><ma-line period="5" color="#F0A020">…</price-pane>
@@ -361,6 +362,7 @@ export class StockChart extends BaseElement {
     if (name === 'mode') this.ctx.setMode(newV || 'candle');
     if (name === 'auction') this.ctx.setAuctionEnabled(newV !== 'off');
     if (name === 'chips') this.ctx.setChipsEnabled(newV !== 'off');
+    if (name === 'gaps') this.ctx.setGapsEnabled(newV !== 'off');
     if (name === 'macd') { this.setMACDParams(newV || ''); return; }
     if (name === 'intraday-days') { this.setIntradayDays(newV || 1); return; }
     if (name === 'period') { this.setPeriod(newV || ''); return; }
@@ -945,6 +947,9 @@ export class StockChart extends BaseElement {
   setChipMode(mode: ChipMode) { this.ctx!.setChipMode(mode); }
   setAuctionEnabled(on: boolean) { this.ctx!.setAuctionEnabled(on); }
   setChipsEnabled(on: boolean) { this.ctx!.setChipsEnabled(on); }
+  /** 跳空缺口标注开关（与筹码峰同形态，默认开） */
+  setGapsEnabled(on: boolean) { this.ctx!.setGapsEnabled(on); }
+  getGapsEnabled(): boolean { return this.ctx!.gapsEnabled; }
   setSubplotCount(n: NumericInput) { this.ctx!.setSubplotCount(n as number); }
   /** 主 / 副图高度比例（0.15–0.85，默认 0.5）；分隔条拖动即调用此方法 */
   setSubplotRatio(r: number): number { return this.ctx!.setSubplotRatio(r); }

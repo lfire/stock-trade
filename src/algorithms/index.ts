@@ -205,8 +205,14 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     inputs: '当日分时点、逐笔、前 5 日均量、每分钟大单净额', outputs: '副图序列（柱 / 0 轴折线 / 折线 / 多线 / MACD）',
     sharedBy: ['runtime'], pure: true,
   },
+  'price-gaps': {
+    id: 'price-gaps', concept: 'K 线跳空缺口检测（向上 / 向下、回补判定）',
+    inputs: 'K 线数组（含开高低收与交易日）', outputs: '缺口列表（区间、方向、首次回补索引）',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
 export * from './intraday-replay';
 export * from './minute-bars';
 export * from './day-subplots';
+export * from './price-gaps';
