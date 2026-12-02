@@ -15,8 +15,8 @@ interface ChipSnapshot {
 
 // 位置线用主题中性色（帧内取实例色板），退到辅助信息层级，不与橙/蓝筹码柱抢视觉
 
-/** 按 K 线光标取该交易日的筹码快照：stats 与 histograms 均为 120 日逐日数据。
- *  无光标取最新；聚合周期或更早日期回退到不晚于该日的最近一份。 */
+/** 始终按可见区最右侧一根 K 线柱取该交易日的筹码快照（不受 hover / 定住影响）。
+ *  stats 与 histograms 均为逐日数据；聚合周期或更早日期回退到不晚于该日的最近一份。 */
 const hasChipData = (raw: unknown): boolean => {
   const c = raw as ChipDataset | undefined;
   return !!c && !!c.current && !!c.currentHistogram && Array.isArray(c.histograms)
@@ -28,8 +28,13 @@ export function chipSnapshotAt(ctx: ChartContext): ChipSnapshot | null {
   // 数据集可能只带空数组占位（缺筹码分片）：不返回半成品快照，避免下游读 ratios / stat 抛错
   if (!hasChipData(chips)) return null;
   const bars = ctx.getBars?.() || [];
-  const idx = ctx.crosshair != null ? ctx.crosshair : bars.length - 1;
-  const bar = bars[idx];
+  const n = bars.length;
+  // 筹码峰固定对齐可见区最右侧一根 K 线柱：取 viewport.end-1（而非数据集最后一根），
+  // 也不因鼠标 hover 或单击定住而改变；页头 / 副图数值仍可跟随光标 / 定位。
+  const start = Math.max(0, Math.min(n, Number(ctx.viewport?.start) || 0));
+  const end = Math.max(start, Math.min(n, Number(ctx.viewport?.end) || n));
+  const idx = Math.max(0, end - 1);
+  const bar = bars[Math.max(0, Math.min(n - 1, idx))];
   const date = ctx.mode === 'candle' && bar?.tradeDate ? bar.tradeDate : null;
   const pick = <T extends { date: string }>(arr: T[], cur: T) => {
     if (!date || !arr?.length) return cur;

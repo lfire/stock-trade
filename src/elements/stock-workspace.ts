@@ -36,6 +36,7 @@ interface ChartApi {
   setAuctionEnabled(on: boolean): void;
   setChipsEnabled(on: boolean): void;
   setGapsEnabled(on: boolean): void;
+  setPinnedCandle(index: number | null): void;
   setSubplotCount(n: number): void;
   setSubplotIndicator(index: number, name: string): void;
   setIntradayDays(days: number): void;
@@ -283,6 +284,9 @@ export class StockWorkspace extends BaseElement {
       applyWorkspaceTheme(this, cfg.theme);
       c.setTheme?.(cfg.theme);
     }
+    // 打开 / 切换覆盖视图等配置操作也视为其它交互，取消单击定住的 K 线
+    if ('tapePlacement' in patch || 'tapeSet' in patch
+      || 'historicalIntradayDate' in patch || 'bigOrderDate' in patch) c.setPinnedCandle?.(null);
     if ('mode' in patch) c.setMode?.(cfg.mode);
     if ('period' in patch) c.setPeriod?.(cfg.period);
     if ('chipMode' in patch) c.setChipMode?.(cfg.chipMode);

@@ -28,6 +28,9 @@ import type { Drawing, DrawingPatch, DrawingState, DrawingTool } from '../types'
 import type { DrawingStorage, DrawingStorageOptions } from '../algorithms/drawing-storage';
 import type { RangeSelectionDetail } from './range-selection';
 
+/** 拖动位移超过该像素阈值即视为拖动，松手后的 click 不触发定住 */
+const DRAG_CLICK_THRESHOLD = 4;
+
 interface DefaultMAItem { idx: number; key: string; explicit: boolean; }
 interface DepthSlotElement extends HTMLElement {
   levels?: number;
@@ -93,9 +96,20 @@ export class StockChart extends BaseElement {
   declare _defaultMA: DefaultMAItem[];
   /** 单击定住延迟：与双击打开历史分时互斥，双击到达时取消 */
   private pinTimer = 0;
+  /** 筹码统计面板内容签名：内容不变时不重写 DOM（hover / 拖动时显著减负） */
+  private chipStatsHtml = '';
+  /** 副图信息栏数值签名按 DOM 节点缓存，节点重建后自动失效 */
+  private paneValueSig = new WeakMap<Element, string>();
   declare barsStyle: HTMLStyleElement | null;
   declare dragging: boolean;
   declare lastX: number | null;
+  /** 拖动起点与已应用步数：固定基准累计位移，慢速拖动不丢步 */
+  declare dragAnchorX: number;
+  declare dragApplied: number;
+  /** 视口变化时合并 DOM 刷新到一帧，避免拖动每个整数步都重建面板 */
+  declare viewportRefresh: number;
+  /** 拖动结束后的那次 click 不应触发「单击定住」 */
+  declare suppressClick: boolean;
   declare onPointerUp: (() => void) | null;
   declare depthScenario: string;
   declare depthUnit: DepthUnit;
@@ -140,7 +154,25 @@ export class StockChart extends BaseElement {
     this.barsStyle = null;
     this.dragging = false;
     this.lastX = 0;
-    this.onPointerUp = () => { this.dragging = false; };   // 具名，disconnectedCallback 可配平移除
+    this.dragAnchorX = 0;
+    this.dragApplied = 0;
+    this.viewportRefresh = 0;
+    this.suppressClick = false;
+    this.onPointerUp = () => {
+      // 拖动松开后浏览器仍会派发一次 click：抑制它，避免在 K 线上误添定位线。
+      // 判据用本次按下后的累计平移步数或实际位移，微小抖动（≤4px）仍算单击。
+      const moved = this.lastX != null ? Math.abs(this.lastX - this.dragAnchorX) : 0;
+      if (this.dragApplied !== 0 || moved > DRAG_CLICK_THRESHOLD) {
+        this.suppressClick = true;
+        clearTimeout(this.pinTimer);
+        this.pinTimer = 0;
+      }
+      this.dragging = false;
+      this.dragApplied = 0;
+      this.setDragCursor(false);
+      // 拖动结束立即把筹码峰同步到新的可见区最右一根（视口刷新已合并到 rAF）
+      if (this.ctx?.mode === 'candle' && this.ctx?.chipsEnabled) this.renderChipStats();
+    };   // 具名，断开时配平移除
     // 场景 / 单位 / L2 明细数据由组件自己持有，页面不再维护平行状态
     this.depthScenario = 'normal';
     this.depthUnit = 'volume';
@@ -228,6 +260,46 @@ export class StockChart extends BaseElement {
     this.appendChild(resizer);
     this.paneResizer = resizer;
     this.bindPaneResizer(resizer, this._abort!.signal);
+    // K 线方向键平移：← / → 每次移动一条 K 线柱，视口整体平移且可见根数不变；
+    // 仅 K 线模式生效，输入 / 下拉 / 文本编辑区聚焦时不拦截，避免破坏原生键盘操作。
+    this.ownerDocument.defaultView?.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      if (this.ctx?.mode !== 'candle') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) return;
+      const { start, end } = this.ctx.viewport;
+      const count = end - start;
+      const n = this.ctx.getSeries().length;
+      if (!n || count <= 0) return;
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const s = Math.max(0, Math.min(n - count, start + delta));
+      if (s === start) return;   // 到达序列边界，不重复派发视口事件
+      e.preventDefault();
+      this.ctx.setViewport({ start: s, end: s + count });
+    }, sig);
+    // 单击定住 K 线是临时聚焦：仅「点击画布 / 按钮与配置类操作」自动取消定位。
+    // 滑动鼠标（crosshair / 竞价段 hover）不构成操作，不订阅这些事件；每帧渲染反馈与
+    // 自身 pinned-candle-change 也不订阅，避免刚定住就被清掉。
+    const PIN_CLEAR_EVENTS = [
+      CHART_EVENTS.VIEWPORT_CHANGE,        // 方向键 / 滚轮 / 拖拽平移
+      CHART_EVENTS.CHIPS_TOGGLE, CHART_EVENTS.GAPS_TOGGLE, CHART_EVENTS.AUCTION_TOGGLE,
+      CHART_EVENTS.DEPTH_LEVELS_CHANGE, CHART_EVENTS.DEPTH_UNIT_CHANGE,
+      CHART_EVENTS.DEPTH_SCENARIO_CHANGE, CHART_EVENTS.VIEW_PANORAMA,
+      CHART_EVENTS.PERIOD_CHANGE, CHART_EVENTS.INTRADAY_DAYS_CHANGE,
+      CHART_EVENTS.SUBPLOT_CONFIG_CHANGE, CHART_EVENTS.CHIP_MODE_CHANGE,
+      CHART_EVENTS.MA_CONFIG_CHANGE, CHART_EVENTS.MACD_PARAMS_CHANGE,
+      CHART_EVENTS.THEME_CHANGE, CHART_EVENTS.COMPUTE_MODE_CHANGE,
+      CHART_EVENTS.RANGE_CHANGE, CHART_EVENTS.INTRADAY_RANGE_CHANGE,
+      CHART_EVENTS.DRAWING_CHANGE, CHART_EVENTS.DRAWING_TOOL_CHANGE,
+      CHART_EVENTS.HISTORICAL_INTRADAY_REQUEST,
+    ] as const;
+    for (const name of PIN_CLEAR_EVENTS) {
+      this.addEventListener(name, () => {
+        // 双击让位用的 210ms 待定住定时器也要一并取消，避免其它操作后定位又冒出来
+        if (this.pinTimer) { clearTimeout(this.pinTimer); this.pinTimer = 0; }
+        this.ctx?.setPinnedCandle(null);
+      }, sig);
+    }
     // K 线区间统计选区浮层（手柄 / 起止日期 / 关闭），选区变化派发 range-change
     this.rangeLayer = new RangeSelectionLayer(this, () => this.ctx, this._abort!.signal);
     // 分时区间统计选区（与 K 线区间统计互不干扰）
@@ -249,7 +321,16 @@ export class StockChart extends BaseElement {
       this.updatePaneValues();
       if (this.ctx?.mode === 'candle' && this.ctx?.chipsEnabled) this.renderChipStats();
     }, sig);
-    this.addEventListener(CHART_EVENTS.VIEWPORT_CHANGE, () => this.updatePaneValues(), sig);
+    // 拖动 / 方向键会连续派发 viewport-change：把 DOM 刷新合并到一帧，避免每个整数步重建面板
+    this.addEventListener(CHART_EVENTS.VIEWPORT_CHANGE, () => {
+      if (this.viewportRefresh) return;
+      this.viewportRefresh = window.requestAnimationFrame(() => {
+        this.viewportRefresh = 0;
+        if (!this.ctx) return;
+        this.updatePaneValues();
+        if (this.ctx.mode === 'candle' && this.ctx.chipsEnabled) this.renderChipStats();
+      });
+    }, sig);
     this.addEventListener(CHART_EVENTS.DATA_LOADED, () => this.renderPaneBars(), sig);
     // WebGL 资源重建完成后重绘一帧，否则恢复的画布停留在空白
     this.addEventListener(CHART_EVENTS.WEBGL_CONTEXT_RESTORED, () => this.ctx?.requestRender(), sig);
@@ -336,6 +417,7 @@ export class StockChart extends BaseElement {
     this._sideMo?.disconnect();
     this._sideMo = null;
     this._abort?.abort();       // 一次撤销宿主/canvas/window 上的全部监听
+    if (this.viewportRefresh) { cancelAnimationFrame(this.viewportRefresh); this.viewportRefresh = 0; }
     this._abort = null;
     this.ctx?.destroy();
     this.ctx = null;
@@ -479,7 +561,10 @@ export class StockChart extends BaseElement {
   renderChipStats() {
     const c = chipSnapshotAt(this.ctx!)?.stat;
     // 缺筹码数据时清空统计面板，避免残留上一次数据集的旧数值
-    if (!c || !this.statsEl) { if (this.statsEl) this.statsEl.innerHTML = ''; return; }
+    if (!c || !this.statsEl) {
+      if (this.statsEl && this.chipStatsHtml) { this.statsEl.innerHTML = ''; this.chipStatsHtml = ''; }
+      return;
+    }
     const num = 'font-variant-numeric:tabular-nums';
     const row = (k: string, v: unknown, strong?: boolean) =>
       `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:2px 0">`
@@ -500,10 +585,13 @@ export class StockChart extends BaseElement {
       + `<div style="height:6px;border-radius:3px;background:var(--sw-line,#ECEEF1);overflow:hidden;margin-top:6px">`
       + `<div style="width:${Math.max(0, Math.min(100, pct))}%;height:100%;background:var(--sw-up,#E24B4A)"></div></div></div>`;
     // 软件面板口径：「平均成本」= COST(50)（分布中位/中心），加权平均成本另列
-    this.statsEl.innerHTML = head + main + row('平均成本', c.avgCost.toFixed(2), true)
+    const html = head + main + row('平均成本', c.avgCost.toFixed(2), true)
       + row('加权均成本', c.weightedAvgCost != null ? c.weightedAvgCost.toFixed(2) : '—')
       + group('90% 成本分布', c.cost90Low.toFixed(2), c.cost90High.toFixed(2), `${(c.concentration90 * 100).toFixed(2)}%`)
       + group('70% 成本分布', c.cost70Low.toFixed(2), c.cost70High.toFixed(2), `${(c.concentration70 * 100).toFixed(2)}%`);
+    if (html === this.chipStatsHtml) return;
+    this.statsEl.innerHTML = html;
+    this.chipStatsHtml = html;
   }
 
   bindEvents() {
@@ -519,14 +607,22 @@ export class StockChart extends BaseElement {
       const rect = c.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      this.ctx!.setPointer(x, y);
       if (this.dragging) {
         const main = this.ctx!.mainRect();
         const barPx = main ? main.w / this.ctx!.visibleCount() : 8;
-        const delta = Math.round((x - this.lastX!) / barPx);
-        if (delta !== 0) this.ctx!.panBy(-delta);
+        // 以 pointerdown 的起点为固定基准累计位移：不足一根的残余保留到后续 move，
+        // 旧实现每次都把 lastX 重置为当前 x，慢速拖动时位移被反复丢弃 → 拖不动 / 卡顿。
+        const total = Math.round((x - this.dragAnchorX) / barPx);
+        const steps = total - this.dragApplied;
+        if (steps !== 0) {
+          this.ctx!.panBy(-steps);
+          this.dragApplied = total;
+        }
         this.lastX = x;
+        // 拖动期间不做 hover 联动，避免每步派发光标事件与额外重绘
+        return;
       }
+      this.ctx!.setPointer(x, y);
       // 三段互斥：开盘竞价列 / 尾盘竞价段 / 连续竞价主图区
       const ai = this.ctx!.auctionIndexAtX(x);
       const ci = this.ctx!.closingIndexAtX(x);
@@ -546,6 +642,8 @@ export class StockChart extends BaseElement {
     });
     add(c, 'mouseleave', () => {
       this.dragging = false;
+      this.dragApplied = 0;
+      this.setDragCursor(false);
       this.ctx!.setPointer(null);
       this.ctx!.setCrosshair(null);
       this.ctx!.setAuctionHover(null);
@@ -553,7 +651,16 @@ export class StockChart extends BaseElement {
     });
     // 单击（非双击）定住某根 K 线：稍作延迟，若 dblclick 到达则让位给「打开历史分时」
     add(c, 'click', (e: MouseEvent) => {
+      // 拖动产生的 click 只消费标记，不取消已有定位、也不启动定住定时器
+      if (this.suppressClick) {
+        this.suppressClick = false;
+        clearTimeout(this.pinTimer);
+        this.pinTimer = 0;
+        return;
+      }
       if (this.ctx?.mode !== 'candle' || e.detail > 1) return;
+      // 任何点击都先取消上一次定位；点在 K 线上时再由 210ms 定时器定住这一根
+      this.ctx?.setPinnedCandle(null);
       const x = e.clientX - c.getBoundingClientRect().left;
       const i = this.ctx.indexAtX(x);
       if (i == null) return;
@@ -563,8 +670,17 @@ export class StockChart extends BaseElement {
         this.ctx?.setPinnedCandle(i);
       }, 210);
     });
-    add(c, 'pointerdown', (e: MouseEvent) => { this.dragging = true; this.lastX = e.clientX - c.getBoundingClientRect().left; });
+    add(c, 'pointerdown', (e: MouseEvent) => {
+      // 每次按下重置抑制标记：即使上次拖动没有派发 click，也不会吞掉下一次正常单击
+      this.suppressClick = false;
+      this.dragging = true;
+      this.dragAnchorX = e.clientX - c.getBoundingClientRect().left;
+      this.dragApplied = 0;
+      this.lastX = this.dragAnchorX;
+      this.setDragCursor(true);
+    });
     add(window, 'pointerup', this.onPointerUp!);
+    add(window, 'pointercancel', this.onPointerUp!);
     add(c, 'wheel', (e: WheelEvent) => {
       e.preventDefault();
       const rect = c.getBoundingClientRect();
@@ -809,7 +925,11 @@ export class StockChart extends BaseElement {
     if (!this.ctx?.dataset || !this.paneBars) return;
     for (const b of this.getSubplotLayout()) {
       const el = this.paneBars.querySelector(`[data-vals="${b.index}"]`);
-      if (el) el.innerHTML = this.paneValueText(b.indicator, this.ctx.crosshair ?? this.ctx.pinnedCandle ?? null);
+      if (!el) continue;
+      const text = this.paneValueText(b.indicator, this.ctx.crosshair ?? this.ctx.pinnedCandle ?? null);
+      if (this.paneValueSig.get(el) === text) continue;
+      el.innerHTML = text;
+      this.paneValueSig.set(el, text);
     }
   }
 
@@ -840,6 +960,11 @@ export class StockChart extends BaseElement {
     };
     el.addEventListener('pointerup', end, { signal });
     el.addEventListener('pointercancel', end, { signal });
+  }
+
+  /** 画布拖动时指针切换为手型（grabbing），松开 / 离开恢复十字星；分时与 K 线共用同一画布 */
+  private setDragCursor(on: boolean): void {
+    if (this.canvas) this.canvas.style.cursor = on ? 'grabbing' : 'crosshair';
   }
 
   /** 副图信息栏结构签名：结构不变时只更新位置，不重建 DOM（避免宽度拖动时内容清空再生成） */
@@ -947,6 +1072,8 @@ export class StockChart extends BaseElement {
   setChipMode(mode: ChipMode) { this.ctx!.setChipMode(mode); }
   setAuctionEnabled(on: boolean) { this.ctx!.setAuctionEnabled(on); }
   setChipsEnabled(on: boolean) { this.ctx!.setChipsEnabled(on); }
+  /** 取消 / 设置单击定住的 K 线（workspace 配置变化时调用） */
+  setPinnedCandle(index: number | null) { this.ctx?.setPinnedCandle(index); }
   /** 跳空缺口标注开关（与筹码峰同形态，默认开） */
   setGapsEnabled(on: boolean) { this.ctx!.setGapsEnabled(on); }
   getGapsEnabled(): boolean { return this.ctx!.gapsEnabled; }

@@ -259,6 +259,8 @@ export class ChartContext {
     const clamp = (v: number | undefined, fallback: number) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(n, Number(v))) : fallback);
     const s = clamp(start, 0), e = Math.max(s, clamp(end, n));
     this.viewport = { start: s, end: e };
+    // 横向平移后旧 hover 索引已失效：清掉光标，页头 / 筹码峰回落到可见区最右侧一根
+    if (this.crosshair != null) this.setCrosshair(null);
     this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { start: s, end: e, mode: this.mode });
     this.requestRender();
     return { ...this.viewport };
@@ -691,6 +693,8 @@ export class ChartContext {
     if (start < 0) { end -= start; start = 0; }
     if (end > n) { start -= end - n; end = n; }
     start = Math.max(0, start);
+    // 已到序列边界时不再派发视口事件 / 重绘：拖动顶住边界不会持续触发无效刷新
+    if (start === this.viewport.start && end === this.viewport.end) return;
     this.viewport = { start, end };
     this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport });
     this.requestRender();
@@ -704,6 +708,7 @@ export class ChartContext {
     let start = Math.round(center - count * anchor);
     start = Math.min(Math.max(0, start), n - count);
     this.viewport = { start, end: start + count };
+    if (this.crosshair != null) this.setCrosshair(null);
     this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport });
     this.requestRender();
   }
