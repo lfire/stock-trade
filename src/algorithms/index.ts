@@ -210,6 +210,12 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     inputs: 'K 线数组（含开高低收与交易日）', outputs: '缺口列表（区间、方向、首次回补索引）',
     sharedBy: ['runtime'], pure: true,
   },
+  'tushare-adapter': {
+    id: 'tushare-adapter', concept: 'Tushare Pro 多接口 → ChartDataset 适配（单位 / 代码 / 日期 / 复权 / 涨跌停 / 筹码）',
+    inputs: 'daily / stk_mins / daily_basic / stk_limit / adj_factor / cyq_* / realtime_quote / stock_basic / trade_cal',
+    outputs: 'ChartDataset（bars / intraday / historicalIntraday / chips / depth / manifest）',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
 export * from './intraday-replay';

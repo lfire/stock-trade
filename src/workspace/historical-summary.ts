@@ -57,7 +57,8 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
   const chg = close - pre;
   const shares = ds.manifest.floatShares;
   const turn = bar?.turnoverRate ?? (shares ? (volume / shares) * 100 : null);
-  const lim = limitPricesFor(pre, ds.manifest.symbol, ds.manifest.name, ds.manifest.limitRate);
+  const lim = limitPricesFor(pre, ds.manifest.symbol, ds.manifest.name, ds.manifest.limitRate,
+    ds.manifest.limitPricesByDate?.[date] ?? null);
   return {
     name: ds.manifest.name, symbol: ds.manifest.symbol,
     modeLabel: '历史分时', datetime: date,
@@ -93,7 +94,8 @@ export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadCha
   const pre = m.preCloseByDate?.[m.tradeDate] ?? m.preClose;
   const close = last.price;
   const chg = close - pre;
-  const lim = limitPricesFor(pre, m.symbol, m.name, m.limitRate);
+  const lim = limitPricesFor(pre, m.symbol, m.name, m.limitRate,
+    m.limitPricesByDate?.[m.tradeDate] ?? null);
   return {
     name: m.name, symbol: m.symbol, modeLabel: label,
     datetime: `${m.tradeDate} ${last.time.slice(0, 5)}`,

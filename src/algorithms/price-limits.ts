@@ -29,7 +29,12 @@ export function limitPrices(preClose: number, rate: number): { up: number; down:
  */
 export function limitPricesFor(
   preClose: number, symbol: string, name = '', rate?: number,
+  official?: { up: number; down: number } | null,
 ): { up: number; down: number } {
+  // 官方涨跌停价（Tushare stk_limit）优先：ST / 新股 / 科创板等规则由交易所给定，
+  // 用固定比例反推会产生 1 分钱级别的偏差。未提供时保持原有比例推导。
+  if (official && Number.isFinite(official.up) && Number.isFinite(official.down)
+    && official.up > official.down) return { up: official.up, down: official.down };
   return limitPrices(preClose, rate ?? limitRateFor(symbol, name));
 }
 

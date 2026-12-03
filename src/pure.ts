@@ -8,6 +8,7 @@ export * from './core/bar-aggregator';
 export * from './core/indicator-params';
 export * from './core/market-constants';
 export * from './architecture/index';
+export * from './adapters/tushare';   // Tushare Pro → ChartDataset 适配层（纯函数、SSR 安全）
 // 算法单元总入口：注册表与新增算法具名导出。
 // elapsedMarketMinutes / intradayBucket 已收敛到 algorithms/market-time 的唯一实现，
 // 下面显式从算法总入口导出，与 compute/indicators、core/bar-aggregator 的 re-export

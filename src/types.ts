@@ -141,11 +141,15 @@ export interface DepthSnapshot {
 
 export interface Manifest {
   name: string; symbol: string; tradeDate: string;
+  /** Tushare 标准代码（如 000001.SZ）：symbol 保留 6 位代码，交易所后缀另存 */
+  tsCode?: string;
   close: number; preClose: number; floatShares: number;
   tradeDates?: string[];
   preCloseByDate?: Record<string, number>;
   /** 按代码/名称识别的涨跌幅比例（主板 0.1 / 创业科创 0.2 / ST 主板 0.05 / 北交所 0.3） */
   limitRate?: number;
+  /** 官方每日涨跌停价（stk_limit.up_limit / down_limit），按交易日索引；优先于比例推导 */
+  limitPricesByDate?: Record<string, { up: number; down: number }>;
   adjust?: Adjust;
   session?: Array<{ open: string; close: string }>;
   afterHours?: { open: string; close: string };

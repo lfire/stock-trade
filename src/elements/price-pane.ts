@@ -288,7 +288,8 @@ export class PricePane extends PaneElement {
     const limitBase = ctx!.mode === 'candle' && !minuteK
       ? ((shown as Bar).preClose || baseForDate(shownDate) || m.preClose)
       : (baseForDate(shownDate) || m.preClose);
-    const lim = limitPricesFor(limitBase, m.symbol, m.name, m.limitRate);
+    const lim = limitPricesFor(limitBase, m.symbol, m.name, m.limitRate,
+      m.limitPricesByDate?.[shownDate] ?? null);
     const limitMetrics: HeadMetric[] = [
       { label: '涨停', value: lim.up.toFixed(2), tone: 'up', width: lim.up.toFixed(2).length },
       { label: '跌停', value: lim.down.toFixed(2), tone: 'down', width: lim.down.toFixed(2).length },
