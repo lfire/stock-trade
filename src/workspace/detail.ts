@@ -32,6 +32,8 @@
  */
 import type { WorkspaceContext, DetailSet } from './types';
 import { DEFAULT_WORKSPACE_CONFIG } from './types';
+import { mountDetailRowSelection, syncDetailRowSelection } from './detail-row-selection';
+import { TAPE_WINDOW_FROM_ATTR } from '../core/dom-contract';
 import type {
   ChartMode, DepthUnit, OrderRecord, TradeTick, TradeTapeViewConfig, HeadChange,
   Bar, IntradayPoint, AuctionPoint, Manifest,
@@ -434,6 +436,7 @@ function renderDetailWindow(ctx: WorkspaceContext): void {
   const columns = sliceTimelineColumns({ ...tl, from });
   for (const [g, item] of s.coverTapes.entries()) {
     item.tape.setWindow(columns[g].rows);
+    item.tape.setAttribute(TAPE_WINDOW_FROM_ATTR, String(from + g * L));  // 选中态按全局记录索引定位
     item.head.textContent = columns[g].title;
   }
   const count = coverRegion(ctx, 'cover-count');
@@ -1114,6 +1117,7 @@ function renderHistoricalTapeWindow(ctx: WorkspaceContext): void {
   const columns = sliceTimelineColumns({ ...tl, from });
   for (const [g, item] of s.histGroups.entries()) {
     item.tape.setWindow(columns[g].rows);
+    item.tape.setAttribute(TAPE_WINDOW_FROM_ATTR, String(from + g * L));  // 选中态按全局记录索引定位
     item.head.textContent = columns[g].title;
   }
   const sc = ctx.root.querySelector('.hist-tape-scroll') as HTMLElement | null;
@@ -1474,6 +1478,7 @@ export function syncDetail(ctx: WorkspaceContext): void {
   // 覆盖视图刚创建、数据已就绪时立即应用 tape-scroll（对应原 1884-1889）
   applyPendingScroll(ctx);
   syncCoverHead(ctx);
+  syncDetailRowSelection(ctx);   // 多栏重建 / 虚拟滚动后复原选中行（独立 lifecycle 模块）
 }
 
 /** 覆盖视图各 tab 的页头标题 */
@@ -1506,6 +1511,7 @@ export function mountDetail(ctx: WorkspaceContext): () => void {
   const signal = s.controller.signal;
   const book = bookOf(ctx);
   mountBigOrderEntry(ctx, signal);
+  const cleanupRowSelection = mountDetailRowSelection(ctx, signal);
 
   // index.html:1246-1250 — depth-scenario-change → book.setData([depth]) + renderPanorama()
   ctx.chart.addEventListener(CHART_EVENTS.DEPTH_SCENARIO_CHANGE, (e: Event) => {
@@ -1562,6 +1568,7 @@ export function mountDetail(ctx: WorkspaceContext): () => void {
 
   return () => {
     s.controller.abort(); // 解绑全部持久事件
+    cleanupRowSelection();
     closeDetail(ctx);     // 断 RO、解绑 cover 内事件、remove 覆盖视图
   };
 }

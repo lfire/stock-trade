@@ -7,6 +7,7 @@
  * 只有手柄与关闭按钮可交互。视口 / 布局变化时按 K 线下标重新定位，移出可视区时隐藏但保留选区；
  * 切换周期、切到分时或重新加载数据时退出（下标不再对应同一组 K 线）。
  */
+import { CANVAS_OVERLAY_ATTR } from '../core/dom-contract';
 import type { ChartContext } from '../core/chart-context';
 import type { Bar, RangeSelectionDetail } from '../types';
 import { CHART_EVENTS, emitEvent } from '../events';
@@ -53,6 +54,7 @@ export class RangeSelectionLayer {
       return d;
     };
     this.root = div('sc-range');
+    this.root.setAttribute(CANVAS_OVERLAY_ATTR, 'range');
     this.root.hidden = true;
     this.band = div('band');
     this.handleL = div('handle l');

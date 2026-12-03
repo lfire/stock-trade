@@ -1,5 +1,6 @@
 // 根容器：唯一 WebGL2 context / viewport / priceScale / crosshair 的持有者。
 // 画布由单 canvas + scissor 分区绘制；pane 元素只作为配置节点，不产生可见 DOM。
+import { CHART_OVERLAY_ROLE, CHART_HOVER_ROLE } from '../core/dom-contract';
 import { BaseElement } from './ssr-base';
 import { ChartContext, SUBPLOT_INDICATORS } from '../core/chart-context';
 export { SUBPLOT_INDICATORS };
@@ -16,6 +17,8 @@ import type { SubplotColorKey } from '../core/subplot-indicators';
 import { chipSnapshotAt } from './chip-pane';
 import { adaptiveMAPeriods, parseMACDParams, resolveMACDParams, macdParamsText } from '../core/indicator-params';
 import { emitEvent, CHART_EVENTS } from '../events';
+import { composeChartImage } from './image-export';
+import type { ImageExportOptions, ImageExportResult } from './image-export';
 import { periodMeta } from '../core/bar-aggregator';
 import { sideDataAvailability } from '../core/side-data';
 import { dataAvailability, INDICATOR_DATA_GATE } from '../core/data-availability';
@@ -199,9 +202,11 @@ export class StockChart extends BaseElement {
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;cursor:crosshair;z-index:1';
     const overlay = document.createElement('div');
+    overlay.dataset.role = CHART_OVERLAY_ROLE;   // 整体界面导出时按此定位，避免浮层文字重复合成
     overlay.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2';
     // 竞价 hover 弹层专用顶层容器：必须高于画线层（6）与画线面板（8），否则弹层会被画线穿过
     const hoverTop = document.createElement('div');
+    hoverTop.dataset.role = CHART_HOVER_ROLE;
     hoverTop.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:12';
     this.canvas = canvas;
     this.overlay = overlay;
@@ -1028,6 +1033,40 @@ export class StockChart extends BaseElement {
       }
     }
     this.updatePaneValues();
+  }
+
+  /** 导出当前图形（WebGL 画布 + 浮层文字）为 PNG/JPEG dataURL：先等一帧渲染完成，
+   *  再在 2D 画布上合成，避免 WebGL 缓冲被清空导致空白图。 */
+  async exportImageResult(options: ImageExportOptions = {}): Promise<ImageExportResult> {
+    const empty = { dataUrl: '', width: 0, height: 0, canvas: null as unknown as HTMLCanvasElement };
+    if (!this.canvas || !this.ctx) return empty;
+    this.ctx.requestRender();
+    const view = this.ownerDocument.defaultView;
+    if (view) {
+      await new Promise<void>((resolve) => {
+        view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve()));
+      });
+    }
+    // 只合成主浮层（价格 / 时间 / 竞价 / 缺口标签）；hover 弹层与右侧栏 DOM 不属于图形画布
+    const roots = this.overlay ? [this.overlay] : [];
+    return composeChartImage(this.canvas, roots, options);
+  }
+
+  async exportImage(options: ImageExportOptions = {}): Promise<string> {
+    return (await this.exportImageResult(options)).dataUrl;
+  }
+
+  /** 触发浏览器下载导出的图片；返回同一 dataURL 便于调用方预览 */
+  async downloadImage(filename = 'stock-chart.png', options: ImageExportOptions = {}): Promise<string> {
+    // 未显式指定文件名时，JPEG 导出用 .jpg 后缀
+    if (filename === 'stock-chart.png' && options.format === 'jpeg') filename = 'stock-chart.jpg';
+    const dataUrl = await this.exportImage(options);
+    if (!dataUrl) return '';
+    const a = this.ownerDocument.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    a.click();
+    return dataUrl;
   }
 
   setDataset(dataset: Partial<ChartDataset>) {

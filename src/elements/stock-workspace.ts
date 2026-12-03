@@ -9,6 +9,7 @@
  * 内部把头部行情、工具栏、明细与详情覆盖视图作为私有模块挂载，
  * 页面不再 querySelector 组件内部 DOM、不再直接调用子组件方法。
  */
+import { CANVAS_OVERLAY_ATTR } from '../core/dom-contract';
 import { BaseElement } from './ssr-base';
 import { buildWorkspaceCSS, buildWorkspaceTemplate } from '../workspace/template';
 import { WORKSPACE_SHELL_CSS } from '../workspace/shell-css';
@@ -24,6 +25,10 @@ import { mountDetail, syncDetail, mountSideData, syncSideData } from '../workspa
 import { emitEvent, CHART_EVENTS } from '../events';
 import { validateDatasetInput } from '../core/input-contract';
 import type { ChartDataset, DetailData, MAConfig, MACDParams } from '../types';
+import { composeWorkspaceImage } from './image-export';
+import type { ImageExportOptions, ImageExportResult } from './image-export';
+import { mountImageActions } from '../workspace/image-actions';
+import type { ImageActionsHost } from '../workspace/image-actions';
 
 /** 内部 <stock-chart> 需要用到的公开方法（结构化描述，避免宽松类型） */
 interface ChartApi {
@@ -37,6 +42,11 @@ interface ChartApi {
   setChipsEnabled(on: boolean): void;
   setGapsEnabled(on: boolean): void;
   setPinnedCandle(index: number | null): void;
+  exportImage(options?: ImageExportOptions): Promise<string>;
+  exportImageResult(options?: ImageExportOptions): Promise<ImageExportResult>;
+  get canvas(): HTMLCanvasElement | null;
+  sideSlot?: HTMLElement | null;
+  downloadImage(filename?: string, options?: ImageExportOptions): Promise<string>;
   setSubplotCount(n: number): void;
   setSubplotIndicator(index: number, name: string): void;
   setIntradayDays(days: number): void;
@@ -96,6 +106,8 @@ export class StockWorkspace extends BaseElement {
   private _config: WorkspaceConfig = { ...DEFAULT_WORKSPACE_CONFIG };
   private _connected = false;
   private _cleanups: Array<() => void> = [];
+  /** 图片导出右键菜单 lifecycle 的 cleanup（独立模块，断开时调用） */
+  private _imageActionsCleanup: (() => void) | null = null;
   private _chart: (HTMLElement & Partial<ChartApi>) | null = null;
   private _ctx: WorkspaceContext | null = null;
   /** 当前生效的启用模块清单（resolveModules 结果），供 sync/apply/rebuild 复用 */
@@ -130,6 +142,7 @@ export class StockWorkspace extends BaseElement {
     const chart = this._chart;
     this.buildContext();
     this.mountLifecycles();
+    this._imageActionsCleanup = mountImageActions(this as unknown as ImageActionsHost);
     // 子元素升级是同步的，但用微任务兜底，确保 chart 的 connectedCallback 已完成；
     // rebuildModules 替换 #chart 后按引用比对跳过，避免对旧实例重复应用配置
     queueMicrotask(() => {
@@ -149,6 +162,8 @@ export class StockWorkspace extends BaseElement {
 
   disconnectedCallback() {
     this._connected = false;
+    this._imageActionsCleanup?.();
+    this._imageActionsCleanup = null;
     this._maAbort?.abort();
     this._maAbort = null;
     for (const fn of this._cleanups) { try { fn(); } catch { /* 清理失败不阻塞卸载 */ } }
@@ -180,6 +195,63 @@ export class StockWorkspace extends BaseElement {
       get(this: StockWorkspace): Readonly<WorkspaceConfig> { return { ...this._config }; },
       set(this: StockWorkspace, v: Partial<WorkspaceConfig>) { this.setConfig(v); },
     });
+  }
+
+  /** 导出整体界面（页头 / 工具栏 / 图形画布 / 右侧栏）；scope:'chart' 时只导出图形画布。
+   *  界面底图由 foreignObject 渲染，图形位图按实际坐标贴回；合成失败时降级为图形导出。 */
+  async exportImage(options: ImageExportOptions = {}): Promise<string> {
+    const chart = this._chart;
+    if (!chart?.canvas) return '';
+    if (options.scope === 'chart') return chart.exportImage?.(options) ?? '';
+    const chartResult = await chart.exportImageResult?.(options);
+    if (!chartResult?.dataUrl) return '';
+    // 叠在画布之上的 DOM：右侧栏（盘口 / 筹码统计）与覆盖视图，导出时按坐标复原
+    const wr = this.getBoundingClientRect();
+    const rects: Array<{ x: number; y: number; w: number; h: number; transparentBg?: boolean }> = [];
+    // 画布上方的 DOM 覆盖层：右侧栏、覆盖视图、分时/K线选区浮层与画线层（图形位图会盖住它们）
+    const layers: Array<{ el: HTMLElement | null | undefined; trans: boolean }> = [
+      { el: chart.sideSlot, trans: false },
+      { el: this.querySelector<HTMLElement>('.detail-cover'), trans: false },
+      ...Array.from(chart.querySelectorAll<HTMLElement>(`[${CANVAS_OVERLAY_ATTR}]`))
+        .map((el) => ({ el, trans: true })),   // 选区 / 画线：浅色背景透明化后叠回图形
+    ];
+    for (const { el, trans } of layers) {
+      if (!el || !el.getClientRects().length) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rects.push({ x: r.left - wr.left, y: r.top - wr.top, w: r.width, h: r.height, transparentBg: trans });
+      }
+    }
+    const whole = await composeWorkspaceImage(this, chart.canvas, chartResult.canvas, options, rects);
+    return whole.dataUrl || chartResult.dataUrl;
+  }
+
+  /** 下载整体界面图片 */
+  async downloadImage(filename = 'stock-workspace.png', options: ImageExportOptions = {}): Promise<string> {
+    if (filename === 'stock-workspace.png' && options.format === 'jpeg') filename = 'stock-workspace.jpg';
+    const dataUrl = await this.exportImage(options);
+    if (!dataUrl) return '';
+    const a = this.ownerDocument.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    a.click();
+    return dataUrl;
+  }
+
+  /** 把整体界面图片复制到系统剪贴板（需 HTTPS 与剪贴板写权限，失败返回 false） */
+  async copyImage(options: ImageExportOptions = {}): Promise<boolean> {
+    const dataUrl = await this.exportImage({ ...options, format: 'png' });
+    if (!dataUrl) return false;
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const view = this.ownerDocument.defaultView;
+      type ClipCtor = new (items: Record<string, Blob>) => unknown;
+      const Ctor = (view as unknown as { ClipboardItem?: ClipCtor } | null)?.ClipboardItem;
+      const write = view?.navigator.clipboard?.write as ((items: unknown[]) => Promise<void>) | undefined;
+      if (!write || !Ctor) return false;
+      await write.call(view!.navigator.clipboard, [new Ctor({ 'image/png': blob })]);
+      return true;
+    } catch { return false; }
   }
 
   setData(value: ChartDataset | null): void {

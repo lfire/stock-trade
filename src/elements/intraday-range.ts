@@ -5,6 +5,7 @@
  * 与 K 线的 RangeSelectionLayer 完全独立（互不干扰）：本组件只在分时模式生效，
  * 切到 K 线 / 换数据 / 换周期自动关闭；关闭后由 workspace 恢复右侧栏的盘口与明细。
  */
+import { CANVAS_OVERLAY_ATTR } from '../core/dom-contract';
 import type { ChartContext } from '../core/chart-context';
 import { CHART_EVENTS, emitEvent } from '../events';
 import { computeIntradayRangeStats } from '../algorithms/intraday-range-stats';
@@ -40,6 +41,7 @@ export class IntradayRangeLayer {
       const d = doc.createElement('div'); d.className = cls; return d;
     };
     this.root = div('sc-irange'); this.root.hidden = true;
+    this.root.setAttribute(CANVAS_OVERLAY_ATTR, 'intraday-range');   // 整体界面导出时按坐标贴回画布上层
     this.band = div('band');
     this.handleL = div('handle l'); this.handleR = div('handle r');
     this.handleL.title = '拖动调整区间起点'; this.handleR.title = '拖动调整区间终点';

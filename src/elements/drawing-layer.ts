@@ -8,6 +8,7 @@
  *  - 仅分时单日启用；K 线 / 多日 / 通过 drawing="off" 关闭的实例自动停用，数据留在内存。
  *  - 状态只存内存，对外经 drawing-change 事件与 stock-chart 的公开 API 暴露。
  */
+import { CANVAS_OVERLAY_ATTR } from '../core/dom-contract';
 import type {
   Bar, ChartMode, Drawing, DrawingAnchor, DrawingPatch, DrawingState, DrawingTool, IntradayPoint,
 } from '../types';
@@ -141,6 +142,7 @@ export class DrawingLayer {
     const doc = host.ownerDocument;
     this.root = doc.createElement('div');
     this.root.className = 'sc-drawing';
+    this.root.setAttribute(CANVAS_OVERLAY_ATTR, 'drawing');
     this.svg = doc.createElementNS(SVG_NS, 'svg');
     this.tip = doc.createElement('div');
     this.tip.className = 'tip';

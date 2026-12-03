@@ -49,7 +49,8 @@ export class WebGL2Renderer {
   declare uRes: WebGLUniformLocation | null;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    // preserveDrawingBuffer：导出图片时需在渲染帧之外读取 WebGL 缓冲，否则 toDataURL 会得到空白
+    this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true });
     if (!this.gl) throw new Error('WebGL2 不可用');
     this.width = 1; this.height = 1; this.dpr = 1;
     this.lost = false;
