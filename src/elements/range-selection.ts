@@ -127,11 +127,14 @@ export class RangeSelectionLayer {
   startDefault(count = DEFAULT_RANGE_BARS): void {
     const ctx = this.getCtx();
     if (!ctx || ctx.mode !== 'candle') return;
-    const end = ctx.getSeries().length - 1;
+    // 右端锚定可视区最右侧的一根 K 线；左端按默认跨度向左，且不越过可视区左边界
+    const vp = ctx.viewport;
+    const last = ctx.getSeries().length - 1;
+    const end = Math.max(vp.start, Math.min(last, vp.end - 1));
     const pinned = ctx.pinnedCandle;
     const start = pinned != null
-      ? Math.min(Math.max(0, pinned), end)
-      : Math.max(0, end - count + 1);
+      ? Math.min(Math.max(vp.start, pinned), end)
+      : Math.max(vp.start, end - count + 1);
     this.set({ start, end });
   }
 

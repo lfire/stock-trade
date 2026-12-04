@@ -28,6 +28,9 @@ import { RangeSelectionLayer, RANGE_CSS } from './range-selection';
 import { IntradayRangeLayer, INTRADAY_RANGE_CSS } from './intraday-range';
 import { DrawingLayer, DRAWING_CSS } from './drawing-layer';
 import type { Drawing, DrawingPatch, DrawingState, DrawingTool } from '../types';
+import type { ModeStateMap } from '../core/mode-state';
+import { captureModeState, restoreModeState, rememberModeState, savedModeState, exportModeStates, importModeStates } from './mode-state-store';
+import type { ModeStateHost } from './mode-state-store';
 import type { DrawingStorage, DrawingStorageOptions } from '../algorithms/drawing-storage';
 import type { RangeSelectionDetail } from './range-selection';
 
@@ -1100,7 +1103,45 @@ export class StockChart extends BaseElement {
     this.updateSide(this.ctx!.sideRect);
     emitEvent(this, CHART_EVENTS.DATASET_READY, { dataset: ds });
   }
-  setMode(mode: ChartMode) { this.ctx!.setMode(mode); }
+  /** 切换模式前保存离开模式的状态，切换后恢复目标模式状态（按实例内存常驻） */
+  setMode(mode: ChartMode) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.mode === mode) return;
+    const host = this.modeStateHost();
+    rememberModeState(host, ctx.mode as 'intraday' | 'candle', captureModeState(host));
+    ctx.setMode(mode);
+    const saved = savedModeState(host, ctx.mode as 'intraday' | 'candle');
+    if (saved) restoreModeState(host, saved);
+  }
+
+  /** 状态快照：导出 / 导入两种模式的常驻状态 */
+  getModeStates(): ModeStateMap { return exportModeStates(this.modeStateHost()); }
+  setModeStates(map: ModeStateMap): void { importModeStates(this.modeStateHost(), map); }
+
+  /** 把本组件包装成状态仓库所需的结构化 API 子集；缓存同一对象作为 WeakMap 键 */
+  private _modeHostObj: ModeStateHost | null = null;
+  private modeStateHost(): ModeStateHost {
+    if (this._modeHostObj) return this._modeHostObj;
+    const c = this;
+    const ctx = () => c.ctx!;
+    this._modeHostObj = {
+      get mode() { return ctx().mode as 'intraday' | 'candle'; },
+      get pinnedCandle() { return ctx().pinnedCandle ?? null; },
+      getState: () => c.getState(),
+      getDrawingState: () => c.getDrawingState(),
+      getRangeSelection: () => c.getRangeSelection(),
+      getIntradayRange: () => c.getIntradayRange(),
+      setViewport: (v) => c.setViewport(v),
+      setCrosshair: (i) => ctx().setCrosshair(i),
+      setPinnedCandle: (i) => c.setPinnedCandle(i),
+      setDrawings: (list) => c.setDrawings(list),
+      setDrawingEditable: (on) => c.setDrawingEditable(on),
+      setDrawingTool: (tool) => c.setDrawingTool(tool),
+      setRangeSelection: (r) => c.setRangeSelection(r),
+      setIntradayRange: (r) => c.setIntradayRange(r),
+    };
+    return this._modeHostObj;
+  }
   setPeriod(period: string) { this.ctx!.setPeriod(period); }
   getPeriod() { return this.ctx!.period; }
   /** 选中的历史分时交易日：只记录状态并请求重绘，主图数据源不切换（覆盖视图独立实例承载）。 */

@@ -175,21 +175,49 @@ export function mountBigOrderEntry(ctx: WorkspaceContext, signal: AbortSignal): 
  * @param host 覆盖视图的 .cover-bigorder 区域
  * @param count 覆盖视图顶部居中的计数文本元素（可空）
  */
+/** 大单透视的局部操作状态（区间开关 / 起止 / 游标 / 日期键），供状态快照导出导入 */
+export interface BigOrderOpState {
+  dayKey: string;
+  rangeOn: boolean;
+  range: [number, number];
+  cursor: number | null;
+}
+export function exportBigOrderState(ctx: WorkspaceContext): BigOrderOpState {
+  const s = stateOf(ctx);
+  return { dayKey: s.dayKey, rangeOn: s.rangeOn, range: [...s.range], cursor: s.cursor };
+}
+export function importBigOrderState(ctx: WorkspaceContext, st: BigOrderOpState | null): void {
+  if (!st) return;
+  const s = stateOf(ctx);
+  s.dayKey = st.dayKey || '';
+  s.rangeOn = !!st.rangeOn;
+  s.range = [Number(st.range?.[0]) || 0, Number(st.range?.[1]) || 0];
+  s.cursor = Number.isFinite(st.cursor) ? st.cursor : null;
+}
+
 export function renderBigOrder(ctx: WorkspaceContext, host: HTMLElement, count: HTMLElement | null): void {
   const s = stateOf(ctx);
   const ds = ctx.data();
   s.count = count;
   if (!ds) { host.replaceChildren(); return; }
-  if (s.host !== host || s.shellOf !== ds || !host.querySelector('.bo-root')) buildShell(ctx, host);
+  const prevKey = s.dayKey;
+  const prevData = s.shellOf;
+  if (s.host !== host || prevData !== ds || !host.querySelector('.bo-root')) buildShell(ctx, host);
   const date = bigOrderViewDate(ctx);
   const key = `${date}|${ds.manifest.tradeDate}`;
-  if (s.dayKey !== key || !s.day) {
+  if (prevKey !== key || !s.day || prevData !== ds) {
+    const first = !prevKey && !s.day;
+    const dayOrDataChanged = (!!prevKey && prevKey !== key) || (!!prevData && prevData !== ds);
     s.day = loadDay(ctx, date);
     s.dayKey = key;
-    s.cursor = null;
-    s.hover = null;
-    s.scopeKey = '';
-    if (s.day) s.range = defaultRange(s.day, effectiveMin(ctx, s.day));
+    if (dayOrDataChanged) {
+      s.cursor = null;
+      s.hover = null;
+      s.scopeKey = '';
+      if (s.day) s.range = defaultRange(s.day, effectiveMin(ctx, s.day));
+    } else if (first && s.day) {
+      s.range = defaultRange(s.day, effectiveMin(ctx, s.day));
+    }
   }
   s.nav?.sync();
   refresh(ctx);
@@ -203,7 +231,8 @@ function buildShell(ctx: WorkspaceContext, host: HTMLElement): void {
   const signal = s.abort.signal;
   s.host = host;
   s.shellOf = ctx.data();
-  s.dayKey = '';
+  // 不清除 dayKey：重建外壳时保留区间 / 游标，仅日期或数据集真变化才复位
+  s.scopeKey = '';
   // 筛选档位固定为 30 / 50 / 100 / 300 / 1000 万，不再提供「自动」与动态追加档位
   const levels = BIG_ORDER_LEVELS.map((v) => `<option value="${v}">${v / 1e4}万</option>`).join('');
   host.innerHTML = `

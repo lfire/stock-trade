@@ -9,11 +9,21 @@ export const CHART_OVERLAY_ROLE = 'chart-overlay';
 export const CHART_HOVER_ROLE = 'chart-hover';
 /** 图片导出右键菜单 */
 export const IMAGE_MENU_ROLE = 'image-export-menu';
+/** 状态 JSON 粘贴弹窗 */
+export const STATE_JSON_DIALOG_ROLE = 'state-json-dialog';
 /** 导出时需要冻结 scrollTop 的 light DOM 虚拟列表 */
+export const COVER_SCROLL_SELECTOR = '.cover-scroll';
+export const HIST_TAPE_SCROLL_SELECTOR = '.hist-tape-scroll';
 export const SCROLL_FREEZE_SELECTORS: readonly string[] = [
-  '.bo-list', '.cover-scroll', '.pano-list', '.hist-tape-scroll',
+  '.bo-list', COVER_SCROLL_SELECTOR, '.pano-list', HIST_TAPE_SCROLL_SELECTOR,
 ];
 /** Shadow DOM 内联时需要冻结 scrollTop 的滚动容器 */
 export const SHADOW_SCROLL_SELECTORS: readonly string[] = ['.view'];
 /** 多栏 tape 当前窗口在全局时间线中的起点（由 workspace 窗口渲染函数写入） */
 export const TAPE_WINDOW_FROM_ATTR = 'data-window-from';
+
+/** workspace 状态模块采集 / 写回局部操作状态时用到的 DOM 契约 */
+export const COVER_ACTIVE_TAB_SELECTOR = '[data-set].on';
+export const DRAW_UI_SELECTOR = '.draw-ui';
+export const SIDE_OPEN_SELECTOR = '.tape-card.side-open';
+export const HIST_MINI_SELECTOR = '.cover-intraday stock-chart';

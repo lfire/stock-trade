@@ -36,7 +36,9 @@ export const MODULE_IO: Readonly<Record<string, ModuleIoSpec>> = Object.freeze({
   core: {
     summary: '组件根与 WebGL 画布基座：接收 data / config，持有唯一 ChartContext',
     elements: ['stock-workspace', 'stock-chart', 'price-pane'],
-    api: ['stock-workspace.data', 'stock-workspace.config', 'stock-workspace.exportImage', 'stock-workspace.downloadImage', 'stock-workspace.copyImage', 'stock-chart.setDataset', 'stock-chart.setTheme', 'stock-chart.getState', 'stock-chart.exportImage', 'stock-chart.downloadImage'],
+    api: ['stock-workspace.data', 'stock-workspace.config', 'stock-workspace.exportImage', 'stock-workspace.downloadImage', 'stock-workspace.copyImage',
+      'stock-workspace.exportState', 'stock-workspace.exportStateJson', 'stock-workspace.importState',
+      'stock-workspace.setStateDataResolver', 'stock-chart.setDataset', 'stock-chart.setTheme', 'stock-chart.getState', 'stock-chart.exportImage', 'stock-chart.downloadImage'],
     config: ['modules', 'preset', 'theme', 'mode'],
     events: ['workspace-ready', 'dataset-ready', 'data-validate', 'workspace-config-change', 'chart-error', 'layout-change', 'viewport-change', 'crosshair-change', 'theme-change'],
     outputs: ['画布与主图区域布局', '十字光标 / 视口状态'],

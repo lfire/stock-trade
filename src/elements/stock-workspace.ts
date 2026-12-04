@@ -29,6 +29,8 @@ import { composeWorkspaceImage } from './image-export';
 import type { ImageExportOptions, ImageExportResult } from './image-export';
 import { mountImageActions } from '../workspace/image-actions';
 import type { ImageActionsHost } from '../workspace/image-actions';
+import { exportWorkspaceState, serializeWorkspaceState, parseWorkspaceState, applyWorkspaceState, setStateDataResolver } from '../workspace/state-snapshot';
+import type { WorkspaceStateSnapshot, StateExportOptions, StateApplyOptions, StateApplyResult, StateDataResolver } from '../workspace/state-snapshot';
 
 /** 内部 <stock-chart> 需要用到的公开方法（结构化描述，避免宽松类型） */
 interface ChartApi {
@@ -142,7 +144,8 @@ export class StockWorkspace extends BaseElement {
     const chart = this._chart;
     this.buildContext();
     this.mountLifecycles();
-    this._imageActionsCleanup = mountImageActions(this as unknown as ImageActionsHost);
+    const actionsCtx = this._ctx;
+    if (actionsCtx) this._imageActionsCleanup = mountImageActions(this as unknown as ImageActionsHost, actionsCtx);
     // 子元素升级是同步的，但用微任务兜底，确保 chart 的 connectedCallback 已完成；
     // rebuildModules 替换 #chart 后按引用比对跳过，避免对旧实例重复应用配置
     queueMicrotask(() => {
@@ -224,6 +227,30 @@ export class StockWorkspace extends BaseElement {
     }
     const whole = await composeWorkspaceImage(this, chart.canvas, chartResult.canvas, options, rects);
     return whole.dataUrl || chartResult.dataUrl;
+  }
+
+  /** 注册按股票代码关联详细数据的解析器：导入他人状态时用它取对应行情数据（组件本身不 fetch） */
+  setStateDataResolver(resolver: StateDataResolver | null): void {
+    setStateDataResolver(this, resolver);
+  }
+
+  /** 导出当前工作台状态（股票代码 / 配置 / 画线 / 选区 / 界面 / 选中集合），不含详细数据 */
+  exportState(options: StateExportOptions = {}): WorkspaceStateSnapshot {
+    if (!this._ctx) throw new Error('组件尚未挂载');
+    return exportWorkspaceState(this._ctx, options);
+  }
+  /** 导出状态为格式化 JSON 字符串（可直接写文件 / 传给后端） */
+  exportStateJson(options: StateExportOptions = {}): string {
+    return serializeWorkspaceState(this.exportState(options));
+  }
+  /** 程序输入口子：传入状态对象或 JSON 字符串，依此切换工作台状态 */
+  importState(input: WorkspaceStateSnapshot | string, options: StateApplyOptions = {}): StateApplyResult {
+    if (!this._ctx) return { ok: false, warnings: ['组件尚未挂载'] };
+    try {
+      return applyWorkspaceState(this._ctx, parseWorkspaceState(input), options);
+    } catch (e) {
+      return { ok: false, warnings: [e instanceof Error ? e.message : String(e)] };
+    }
   }
 
   /** 下载整体界面图片 */

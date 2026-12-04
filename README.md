@@ -14,7 +14,7 @@
 
 ## 目录
 
-[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [图片导出](#图片导出) · [多栏明细行选中](#多栏明细行选中) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [键鼠交互](#键鼠交互k-线--分时) · [画线（分时 / K 线）](#画线分时--k-线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
+[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [图片导出](#图片导出) · [状态快照](#状态快照导出--导入) · [多栏明细行选中](#多栏明细行选中) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [跳空缺口](#跳空缺口k-线) · [键鼠交互](#键鼠交互k-线--分时) · [画线（分时 / K 线）](#画线分时--k-线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
 
 ---
 
@@ -270,7 +270,7 @@ URL 辅助解析支持 `?mode=candle&period=1w&theme=dark&panes=5&ma=5,20,60&his
 
 ### 分时区间统计
 
-分时模式下工具栏「分时统计」按钮（**仅单日分时可用**）**默认统计最新 1 小时**（末点向前 60 个交易分钟，尾盘 14:00–15:00；数据不足时退化为全部可用点），在分时图上框出一段分钟区间，两侧红色手柄可拖动调整起止；× / Esc / 再次点击关闭，切到 K 线或换数据自动关闭。它与 K 线区间统计（页头汇总）**互不干扰**。
+分时模式下工具栏「分时统计」按钮（**仅单日分时可用**）**默认统计可视区最右侧点位向前 1 小时**（60 个交易分钟；全量视口时为尾盘 14:00–15:00，左端不越过可视区左边界，数据不足时退化为全部可用点），在分时图上框出一段分钟区间，两侧红色手柄可拖动调整起止；× / Esc / 再次点击关闭，切到 K 线或换数据自动关闭。它与 K 线区间统计（页头汇总）**互不干扰**。
 
 默认选区效果（最右侧 1 小时）：
 
@@ -500,11 +500,75 @@ await chart.downloadImage('K线.png');
 ![大单透视区间导出示例](docs/images/workspace-export-bigorder.png)
 
 
-### 多栏明细行选中
+## 状态快照（导出 / 导入）
+
+状态 JSON **只记录界面操作，不携带详细行情数据**（约 2–5 KB）：`identity` 记录股票代码与交易日，`config` / `chart` / `ui` 记录操作后留下的状态，`modes` 记录分时 / K 线两种模式各自常驻的运行时状态。
+
+**单次操作状态内存常驻**：在分时图上画线、框选分时统计，切到 K 线（同样可画线、框选区间统计），再切回来，两侧的画线、选区、视口、定位等都会原样恢复；这些按模式分域的状态由 `src/elements/mode-state-store.ts` 按组件实例用 `WeakMap` 保存，`src/core/mode-state.ts` 定义契约。导出时会带上 `modes.intraday` / `modes.candle`，导入后在两种模式间切换即可重现。
+
+**历史分时**：mini 图表的缩放与左右平移（视口）按 workspace 实例 + 交易日由 `src/workspace/historical-view-state.ts` 用 `WeakMap` 内存常驻——切页签、返回图表、切主图模式销毁 mini 前保存，切回来重建后恢复；仓库在 mini 的 `viewport-change` 事件上**实时记录**缩放 / 平移（按 mini 实际渲染的日期保存，不受模式按钮先清空 `historicalIntradayDate` 影响），并保留「最后一次查看的日期与视口」作为回退；因此点工具栏分时 / K 线按钮、返回图表、或再次进入页签落到最新交易日时，仍会回到上次查看的日期并恢复缩放与拖动位置。即使当前不在历史分时页签，导出也会回退读仓库把该状态带走。`ui.activeSet` 记录覆盖视图实际激活页签（不再只靠 `config.tapeSet` 判断，避免在历史分时里选中的日期被误清）；`config.historicalIntradayDate / historicalAuctionEnabled / historicalTapeExpanded` 记录日期、竞价列与明细展开；`ops.historical` 记录覆盖视图内独立 mini 图表的缩放视口 / 十字线 / 定位，导入后在下一帧写回 mini；`ui.histScrollTop` 记录历史明细滚动，选中项以 `hist:` 前缀常驻。
+
+**局部操作状态 `ops`**：大单透视的区间开关 / 起止 / 游标（选中的时间点）/ 日期键、画线工具面板当前激活项（颜色 / 线宽 / 线型 / 吸附）、侧栏展开态，由 `src/workspace/operation-state.ts` 统一采集与写回；`src/workspace/big-order.ts` 暴露局部状态接口。大单透视的选区与时间点在**切到别的页签再切回来**时也常驻（只在查看日期或数据集真变化时复位）；按成交量 / 按金额、周期、分时多日、副图个数与各位置指标、逐笔展示模式等都随 `config` 一起导出，导入后逐项恢复。连同逐笔 / 全部挂单 / 历史明细的选中项与覆盖视图滚动位置，所有操作状态都按组件实例常驻，并随导出 JSON 带走、导入后重现。播放进度属于瞬时动画状态，不纳入持久化。详细数据由**股票代码关联**：同标的直接用当前数据，跨标的由宿主按代码提供数据。
+
+右键图表区域菜单新增「导出当前状态」「导入状态数据」，点击后各提供两种方式的二级选择：
+
+- **导出**：「下载 JSON 文件」生成 `stock-state-<symbol>-<时间戳>.json`；「复制 JSON 字符串」写入系统剪贴板（无剪贴板权限时弹出可全选的 JSON 文本框，按 Ctrl+C 复制）。内容包含配置快照（模式 / 周期 / 主题 / 覆盖视图页签 / 历史交易日 / 逐笔展示模式 / 大单参数…）、图表状态（视口 / 十字线 / 定住 / 画线 / K 线与分时区间统计选区）、界面状态（覆盖视图与历史明细滚动位置、多栏列表选中集合）。
+- **导入**：「选择本地 JSON 文件」打开系统文件选择；「粘贴状态 JSON 串」弹出自定义文本框，粘贴后点「导入」。两种方式都依此切换配置、画线、选区、打开的界面、滚动位置与选中项。
+
+按股票代码关联详细数据（程序入口，组件本身不 fetch）：
+
+```js
+const ws = document.querySelector('stock-workspace');
+const snap = ws.exportState();          // JSON 对象
+const json = ws.exportStateJson();      // 格式化 JSON 字符串（约 12 KB）
+ws.importState(json);                   // 也可直接传对象
+
+// 导入他人状态时：状态标的与当前数据不一致，按 identity.symbol / tsCode 取对应数据
+ws.setStateDataResolver((identity) => myDatasetBySymbol[identity.symbol] ?? null);
+ws.setStateDataResolver(null);          // 取消解析器
+```
+
+导入时若状态标的与当前标的相同 → 直接恢复界面；不同 → 调用解析器取数据并注入，未注册解析器或未匹配到数据时**仅恢复界面状态**并提示标的差异。状态文件里的 `modules` / `preset` 不随导入应用（它们属于工程装载配置，应用会触发组件重建并丢失界面状态）；若关联到的数据 K 线数量不同，区间统计选区会按数据边界钳制。
+
+状态数据（`version: 1`，`src/workspace/state-snapshot.ts` 定义）：
+
+```json
+{
+  "version": 1,
+  "generatedAt": "2026-12-04T03:00:00.000Z",
+  "identity": { "symbol": "600519.SH", "name": "贵州茅台", "tradeDate": "2026-11-13" },
+  "config": { "...": "WorkspaceConfig 快照" },
+  "chart": {
+    "state": {}, "viewport": { "start": 815, "end": 935 },
+    "crosshair": null, "pinned": null, "drawings": null,
+    "rangeSelection": null, "intradayRange": null
+  },
+  "ui": { "pickedRows": [], "coverScrollTop": 0, "histScrollTop": 0 },
+  "modes": {
+    "intraday": { "viewport": {...}, "drawings": {...}, "intradayRange": {...} },
+    "candle": { "viewport": {...}, "drawings": {...}, "rangeSelection": {...} }
+  },
+  "ops": {
+    "bigOrder": { "dayKey": "...", "rangeOn": true, "range": [52, 66], "cursor": null },
+    "drawingUi": { "color": null, "lineWidth": null, "dash": null, "snap": null },
+    "sideExpanded": false
+  }
+}
+```
+
+边界说明：`historicalIntradayDate` 非空会强制打开历史分时视图并压过 `tapeSet`；因此当前不在「历史分时」页签时，导出与导入都会把它清成 `null`（只在 `tapeSet === 'intraday'` 时保留），否则覆盖视图会渲染成空白历史分时视图、看不到逐笔明细与选中项。`chart.state` 中的 `pano`（数据集派生的完整盘口明细）属于详细数据，不写入状态文件。
+
+兼容说明：v1 早期文件可能仍带 `dataset` 段或 `chart.state.pano`，导入时**忽略**（不再随状态注入数据）。导入点击后先关闭弹窗 / 文件框并显示「正在导入状态…」，解析与应用放到下一帧；状态 JSON 必须完整包含 `identity` / `config` / `chart` / `ui` 段，被截断的文本会提示「状态 JSON 解析失败：文本不完整或被截断」。
+
+**数据缺失场景**：组件缺少某些分片数据时，对应功能会按 `dataAvailability` 自动隐藏 / 置灰（如 Level-2 委托流、历史分时、竞价等），但状态快照**不受影响**——导出只需 `identity / config / chart / ui / modes / ops`，不读取可用性判定；导入时被禁用的页签按既有降级规则回退（例如缺委托流时 `orders` 回退 `trades`），历史分时 mini / 大单视图在无数据时安全空转，不抛错。缺数据页面导出的快照导入到完整数据页面同样可正常重现并再次导出。
+
+`state-snapshot` 事件在导出 / 导入完成时派发（`action` / `ok` / `symbol` / `dataResolved`），便于埋点。实现按模块化拆分：状态契约与序列化 / 应用在 `src/workspace/state-snapshot.ts`（数据解析器按实例 `WeakMap` 隔离），二级菜单、剪贴板复制、文件选择与粘贴弹窗在右键菜单模块 `image-actions.ts`（弹窗角色常量登记于 `src/core/dom-contract.ts`），编程 API 由 `<stock-workspace>` 暴露；不引入全局状态单例，选中集合仍按实例隔离。 各状态模块采集 / 写回局部操作状态所用的 DOM 选择器（滚动容器、激活页签、画线面板、侧栏展开、历史分时 mini）统一登记在 `src/core/dom-contract.ts`，不在模块内硬编码，保持单一真源。
+
+## 多栏明细行选中
 
 覆盖视图的【逐笔明细】【全部挂单】、历史分时展开态的【历史明细】多栏列表支持**多选**：点击一行高亮（浅蓝底 + 左侧蓝色竖条），**再次点击同一行只取消这一项**，其它已选项（含其它栏）保持选中。逐笔明细的【列表】与【买卖单】两种展示模式都支持。
 
-逐笔明细的【列表】与【买卖单】是同一份数据，选中态按「数据集 + 全局记录索引」标识，两个视图**共享**：在其中一个视图选中 / 取消，切换后另一视图同步；切到不同数据集（如全部挂单）时清空。
+逐笔明细的【列表】与【买卖单】是同一份数据，选中态按「数据集 + 全局记录索引」标识，两个视图**共享**：在其中一个视图选中 / 取消，切换后另一视图同步。选中集合按数据集前缀（`trades:` / `orders:` / `hist:`）分别常驻，切到全部挂单、大单透视再切回来，各自的选中项都还在。
 
 多栏是同一条时间线的连续分段，滚动时 `setWindow()` 会重新分配每栏窗口，**同一条记录会从一栏迁移到相邻栏**。选中集合是全局的（按「数据集 + 全局记录索引」标识，不绑定具体栏），行 DOM 重建后对**所有栏**的可见行重新匹配：记录滚到哪一栏就在哪一栏保持高亮，滚出视野的项滚回时也会恢复；选中态同样随整体界面导出到图片。
 
@@ -528,10 +592,11 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 
 | 类别 | 事件（`CHART_EVENTS`） |
 |---|---|
-| 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change` |
+| 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change`、`workspace-status` |
 | 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`pinned-candle-change`（K 线单击定住的数据点）、`auction-hover`、`closing-hover` |
 | 配置变化 | `viewport-change`、`layout-change`、`period-change`、`chip-mode-change`、`ma-config-change`、`macd-params-change`、`intraday-days-change`、`subplot-config-change`、`theme-change`、`compute-mode-change` |
 | 缩放边界 | `zoom-limit`（K 线缩到最小级后继续缩小） |
+| 状态快照 | `state-snapshot`（导出 / 导入完成，`action` / `ok` / `symbol`） |
 | 交互开关 | `auction-toggle`、`chips-toggle`、`gaps-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change`、`intraday-range-change`（分时区间选区，携带 range 与 stats）、`depth-unit-request`（盘口单位切换请求） |
 | 渲染上下文 | `webglcontext-lost`、`webglcontext-restored`、`module-mounted`（架构层反向事件，由 `ARCH_EVENTS` 登记） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
@@ -630,7 +695,7 @@ ws.config = { theme: { up: '#D33', down: '#090', bg: '#101418' } };  // 未给�
 
 ## 区间统计
 
-K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线，**终点恒为当日最新 K 线**：无定位时**从当日前推 5 个周期**统计，有定位 K 柱时**从定位柱一直统计到当日最新 K 线**（周期数随定位位置变化）：两侧手柄可拖动调整起止，顶部显示日期与「N周期」，点 × / 按 Esc / 再点按钮退出，切周期或切到分时自动退出。选区期间页头显示区间汇总：
+K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线，**右端锚定可视区最右侧的一根 K 线**（随缩放 / 平移变化）：无定位时**从该点前推 5 个周期**统计（左端不越过可视区左边界），有定位 K 柱时**从定位柱一直统计到可视区最右点**（周期数随定位位置变化）：两侧手柄可拖动调整起止，顶部显示日期与「N周期」，点 × / 按 Esc / 再点按钮退出，切周期或切到分时自动退出。选区期间页头显示区间汇总：
 
 - **区间涨跌**：终点收盘价相对**起点 K 线昨收**的涨跌额 / 涨跌幅（与「至今」同口径）；停在最新一根时即当日涨跌幅。
 - **周期**：起止含两端的 K 线根数。
@@ -639,7 +704,7 @@ K 线模式下，工作台工具栏的「区间统计」会框选连续 K 线，
 - **大单净额**：单笔成交额 ≥ 30 万的主动买入减主动卖出；区间内任一交易日缺少逐笔数据时显示「—」，不用部分数据凑数。
 
 ```js
-chart.setRangeSelection({ start: 100, end: 104 }); // 传 null 退出；不传参数 = 以当日最新 K 线为终点（无定位前推 5 周期，有定位从定位柱到当日）
+chart.setRangeSelection({ start: 100, end: 104 }); // 传 null 退出；不传参数 = 以可视区最右侧 K 线为终点（无定位前推 5 周期，有定位从定位柱到最右点）
 const range = chart.getRangeSelection();           // { start, end, startLabel, endLabel, stats }
 chart.addEventListener('range-change', (e) => console.log(e.detail.range?.stats.pct));
 

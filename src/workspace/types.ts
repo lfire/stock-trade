@@ -151,6 +151,8 @@ export const WORKSPACE_EVENTS = Object.freeze({
   STATUS: 'workspace-status',
   /** 数据注入后按输入契约校验的结果（非致命：errors 表示口径会出错，warnings 为可容忍偏差） */
   DATA_VALIDATE: 'data-validate',
+  /** 状态快照导出 / 导入完成（action: 'export' | 'import'） */
+  STATE_SNAPSHOT: 'state-snapshot',
 });
 
 /** 组件内部模块共用的上下文（由主元素注入，模块不直接持有 HTMLElement 根） */

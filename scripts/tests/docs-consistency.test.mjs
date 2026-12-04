@@ -25,4 +25,13 @@ test('文档与模块化契约一致：分层、速查、选中口径与调研�
     && layering.includes('workspace/detail.ts → workspace/detail-row-selection.ts'),
     'layering 门禁把新模块纳入生命周期约束');
   assert.ok(d06.includes('2026-12-03 复核提示') && d06.includes('08-Tushare接口对齐分析.md'));
+  assert.ok(src('src/core/dom-contract.ts').includes('COVER_ACTIVE_TAB_SELECTOR')
+    && src('src/core/dom-contract.ts').includes('HIST_MINI_SELECTOR')
+    && !src('src/workspace/state-snapshot.ts').includes("'.cover-scroll'")
+    && !src('src/workspace/operation-state.ts').includes("'.draw-ui")
+    && !src('src/workspace/historical-view-state.ts').includes("'.cover-intraday stock-chart'"),
+    '状态模块的 DOM 选择器统一登记在 core/dom-contract，保持单一真源');
+  assert.ok(readme.includes('[跳空缺口](#跳空缺口k-线)'), 'README 目录覆盖全部章节');
+  assert.ok(readme.includes('workspace-status') && readme.includes('state-snapshot'),
+    'WORKSPACE_EVENTS 状态事件与状态快照事件均在事件表登记');
 });

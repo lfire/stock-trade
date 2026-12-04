@@ -66,7 +66,8 @@ test('可用性规则（源码契约）：工具栏按模块 / 覆盖视图隐�
     && det.includes('b.title = empty') && det.includes('需 Level-2 逐笔委托数据')
     && det.includes('需 Level-2 十档全景数据'),
     '覆盖视图 tab：模块未启用隐藏、L2 缺数据置灰并说明原因');
-  assert.ok(det.includes('historicalDates(ctx).at(-1)'), '未选日期进入历史分时须默认最近一日');
+  assert.ok(det.includes('dates.at(-1)') && det.includes('lastHistoricalDate(ctx)'),
+    '未选日期进入历史分时优先回到上次查看的日期，否则默认最近一日');
   assert.ok(det.includes("setAttribute?.('panorama', moduleOn(ctx, 'panorama') ? 'on' : 'off')"));
   assert.ok(src('src/elements/depth-book.ts').includes("this.getAttribute('panorama') === 'off'"));
   const bo = src('src/workspace/big-order.ts');
@@ -414,12 +415,13 @@ test('hover 虚线 / 定住实线常驻；区间统计默认 5 周期且从定�
     && !indicator.includes('ctx.xForIndex(ctx.crosshair, r)'),
     '主图与所有指标副图共用同一绘制，两条竖线都延展到副图且线型一致');
   assert.ok(range.includes('DEFAULT_RANGE_BARS = 5')
-    && range.includes('const end = ctx.getSeries().length - 1')
+    && range.includes('vp.end - 1')
+    && range.includes('Math.max(vp.start, end - count + 1)')
     && range.includes('const pinned = ctx.pinnedCandle')
-    && range.includes('end - count + 1')
     && !range.includes('start + count - 1'),
-    '终点恒为当日最新 K 线；无定位前推 5 个周期，有定位从定位柱统计到当日（不再固定 5 根）');
-  assert.ok(src('README.md').includes('前推 5 个周期'));
+    '右端锚定可视区最右侧点位；无定位前推 5 周期且不越过可视区左边界，有定位从定位柱到最右点');
+  assert.ok(src('README.md').includes('可视区最右侧')
+    && src('src/elements/intraday-range.ts').includes('vp.end - 1'));
 });
 
 test('分时多日改为周期同形态下拉：节约工具栏空间、切换仍走 patchConfig', () => {

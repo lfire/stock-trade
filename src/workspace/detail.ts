@@ -46,6 +46,7 @@ import { deriveHistoricalDayView, deriveHistoricalOrderFlow } from '../algorithm
 import { withTradeTrend } from '../algorithms/trade-series';
 import { assignTradeOrderNos, buildOrderRuns } from '../algorithms/trade-order-runs';
 import { createDateNav } from './date-nav';
+import { rememberHistoricalView, restoreHistoricalView, lastHistoricalDate, recordHistoricalViewport } from './historical-view-state';
 import { el, moduleOn } from './context-utils';
 import { historicalMap, historicalDates, hasHistoricalSeries, isCoverOpen, bigOrderViewDate } from './view-state';
 import { notifyNoHistoricalData, clearNotice, showNotice } from './notice';
@@ -299,6 +300,9 @@ function histSubplotBase(ctx: WorkspaceContext): string {
 /** 释放覆盖视图内独立分时图实例：remove 触发 disconnectedCallback → ctx.destroy() 回收 WebGL */
 function disposeIntradayMini(ctx: WorkspaceContext): void {
   const s = getState(ctx);
+  // 用 mini 实际渲染的日期保存；模式按钮会先清空 config.historicalIntradayDate
+  rememberHistoricalView(ctx, s.renderedIntradayDate);
+
   if (s.histRaf != null) {
     ctx.root.ownerDocument.defaultView?.cancelAnimationFrame?.(s.histRaf);
     s.histRaf = null;
@@ -883,6 +887,15 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   mini.attachDetailCard?.(tapeCard);   // mini 已连接、tradeHost 已创建后再挂入
   s.intradayMini = mini;
   s.renderedIntradayDate = date;
+  // 视口一变化就记录（缩放 / 左右平移），避免销毁时 config 日期已被清空
+  mini.addEventListener(CHART_EVENTS.VIEWPORT_CHANGE, (e: Event) => {
+    const v = (e as CustomEvent<{ start: number; end: number }>).detail;
+    if (v && Number.isFinite(v.start) && Number.isFinite(v.end)) {
+      recordHistoricalViewport(ctx, s.renderedIntradayDate, { start: v.start, end: v.end });
+    }
+  });
+  // 等本次渲染（含 setDataset 等同步重置）完成后恢复该交易日已保存的视口
+  queueMicrotask(() => restoreHistoricalView(ctx));
 
   const base = ctx.data();
   // 算法层具名派生：一次性产出 dayBars / auction / trades / manifest，UI 只消费返回值
@@ -1345,7 +1358,10 @@ export function openDetail(ctx: WorkspaceContext): void {
         const set = (b.dataset.set || 'trades') as DetailSet;
         // 尚未选中交易日时进入「历史分时」：默认打开最近一个有数据的交易日（先写日期再切 tab）
         if (set === 'intraday' && !hasHistoricalSeries(ctx, ctx.config().historicalIntradayDate)) {
-          const latest = historicalDates(ctx).at(-1);
+          const dates = historicalDates(ctx);
+          const remembered = lastHistoricalDate(ctx);
+          // 返回图表 / 切页签后再次进入：优先回到上次查看的交易日，保住该日的缩放与平移
+          const latest = remembered && dates.includes(remembered) ? remembered : dates.at(-1);
           if (!latest) return;
           ctx.patchConfig({ historicalIntradayDate: latest, tapeSet: set });
           switchDetailSet(ctx, set);
@@ -1545,6 +1561,13 @@ export function mountDetail(ctx: WorkspaceContext): () => void {
       if (!card.classList.contains('tape-in-side')) return;
       const target = e.target as Element | null;
       if (target?.closest('#tape-detail')) {
+        // 「返回图表」会清空选中的历史交易日；再次打开明细时回到上次查看的日期，
+        // 历史分时 mini 随之重建并由状态仓库恢复缩放 / 平移。
+        const remembered = lastHistoricalDate(ctx);
+        if (!ctx.config().historicalIntradayDate && remembered
+          && hasHistoricalSeries(ctx, remembered)) {
+          ctx.patchConfig({ historicalIntradayDate: remembered, tapeSet: 'intraday' });
+        }
         openDetail(ctx);
         ctx.patchConfig({ tapePlacement: 'detail' });
         return;

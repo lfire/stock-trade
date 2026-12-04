@@ -70,6 +70,9 @@ function findRowAt(root: HTMLElement, x: number, y: number): { row: HTMLElement;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   for (const tape of root.querySelectorAll<HTMLElement>('trade-tape')) {
     if (!isMultiTape(tape)) continue;
+    // 覆盖视图切换后旧多栏可能仍在 DOM 但被隐藏：不能把点开关 / 按钮误判为选中某行
+    const tr = tape.getBoundingClientRect();
+    if (!tr.width || !tr.height || !tape.offsetParent) continue;
     for (const row of pickedRows(tape)) {
       const r = row.getBoundingClientRect();
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { row, tape };
@@ -98,6 +101,16 @@ function watchTapeSpacers(root: HTMLElement): void {
     mo.observe(spacer, { childList: true });
     observers!.set(spacer, mo);
   }
+}
+
+/** 导出本实例的选中集合（状态快照用） */
+export function exportPickedRows(root: HTMLElement): string[] {
+  return Array.from(pickedByRoot.get(root) ?? []);
+}
+/** 导入选中集合并立即重应用（状态快照恢复用） */
+export function importPickedRows(root: HTMLElement, keys: readonly string[]): void {
+  pickedByRoot.set(root, new Set(keys.filter((k): k is string => typeof k === 'string')));
+  reapplyPickedRows(root);
 }
 
 /** 挂载选中交互；返回 cleanup（只清理本实例的观察器与状态，事件监听由 signal 统一解绑） */
@@ -145,10 +158,8 @@ export function mountDetailRowSelection(ctx: WorkspaceContext, signal: AbortSign
 /** 数据 / 布局刷新后由 syncDetail 调用：挂新栏观察器并复原选中行 */
 export function syncDetailRowSelection(ctx: WorkspaceContext): void {
   const root = ctx.root;
-  const next = currentRecordSet(ctx);
-  const prev = recordSetByRoot.get(root);
-  if (prev && prev !== next) pickedByRoot.set(root, new Set());  // 换数据集清空选中
-  recordSetByRoot.set(root, next);
+  // key 已带数据集前缀（trades:/orders:/hist:），切换页签时各自保留、互不串选
+  recordSetByRoot.set(root, currentRecordSet(ctx));
   watchTapeSpacers(root);
   reapplyPickedRows(root);
 }
