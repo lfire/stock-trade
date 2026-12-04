@@ -15,6 +15,8 @@ export const CHART_EVENTS = Object.freeze({
   CROSSHAIR_CHANGE: 'crosshair-change',
   PINNED_CANDLE_CHANGE: 'pinned-candle-change',   // K 线单击定住的数据点变化
   VIEWPORT_CHANGE: 'viewport-change',
+  /** 缩放到最小级后继续缩小：由 workspace 提示「已无法再缩小」 */
+  ZOOM_LIMIT: 'zoom-limit',
   FRAME_RENDERED: 'frame-rendered',   // 一帧画布渲染完成（priceScale / 布局已稳定）
   LAYOUT_CHANGE: 'layout-change',
   PERIOD_CHANGE: 'period-change',

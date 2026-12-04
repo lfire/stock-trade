@@ -7,6 +7,7 @@ export * from './compute/indicators';
 export * from './core/bar-aggregator';
 export * from './core/indicator-params';
 export * from './core/market-constants';
+export * from './core/zoom';
 export * from './architecture/index';
 export * from './adapters/tushare';   // Tushare Pro → ChartDataset 适配层（纯函数、SSR 安全）
 // 算法单元总入口：注册表与新增算法具名导出。

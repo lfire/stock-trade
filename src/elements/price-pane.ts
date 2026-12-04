@@ -137,8 +137,13 @@ export class PricePane extends PaneElement {
       drawSegments(pricePts, 1.6, rgba(PALETTE.chipLoss));
       drawSegments(avgPts, 1.4, rgba(PALETTE.avg));
     } else {
+      const curve = ctx.isCurveMode();
       let lo = Infinity, hi = -Infinity;
-      for (const b of visible as Bar[]) { lo = Math.min(lo, b.low); hi = Math.max(hi, b.high); }
+      for (const b of visible as Bar[]) {
+        if (curve) { lo = Math.min(lo, b.close); hi = Math.max(hi, b.close); }
+        else { lo = Math.min(lo, b.low); hi = Math.max(hi, b.high); }
+      }
+      if (curve && lo === hi) { lo -= 1; hi += 1; }
       // 均线由 ChartContext.maConfig 驱动，可任意添加 / 改周期 / 改颜色
       // 高周期根数少时缩短 MA 周期，保证均线不会全为 null（信息栏同步显示实际参数）
       const barsAll = ctx.getBars();
@@ -149,6 +154,7 @@ export class PricePane extends PaneElement {
         data: (ctx.compute.indicator('MA', barsAll, { n }) as IndicatorResult).values,
       }));
       for (const s of maSeries) {
+        if (curve) break;   // 压缩曲线只画一条收盘价线，不带均线
         for (const v of s.data.slice(ctx.viewport.start, ctx.viewport.end)) {
           if (v.value == null) continue;
           lo = Math.min(lo, v.value); hi = Math.max(hi, v.value);
@@ -165,7 +171,7 @@ export class PricePane extends PaneElement {
       const minuteK = periodMeta(ctx.period)?.kind === 'minute';
       const gapBars = ctx.getBars();
       // 工具栏「跳空缺口」开关关闭时不绘制任何缺口带
-      const gapList = ctx.gapsEnabled ? findPriceGaps(gapBars, { withinSameDay: minuteK })
+      const gapList = !curve && ctx.gapsEnabled ? findPriceGaps(gapBars, { withinSameDay: minuteK })
         .filter((g) => g.index < ctx.viewport.end
           && (g.filledAt == null || g.filledAt >= ctx.viewport.start))
         .slice(-6) : [];
@@ -189,6 +195,7 @@ export class PricePane extends PaneElement {
         line(out, x0, yTop, x0, yBottom, 1, edge);   // 缺口起点竖线
       }
       (visible as Bar[]).forEach((b: Bar, i: number) => {
+        if (curve) return;   // 最小级：蜡烛形态让位于收盘价曲线
         const gi = ctx.viewport.start + i;
         const x = ctx.xForIndex(gi, r);
         // 普通 K 线红涨绿跌；涨跌停四态各用独立颜色 + 形状：涨停 / 跌停实心，炸板空心，
@@ -206,7 +213,16 @@ export class PricePane extends PaneElement {
           limitMark(out, x, upSide ? y(b.high) : y(b.low), w, upSide, color);
         }
       });
+      if (curve) {
+        // 最小级缩放：仅一条收盘价折线（不保持 K 线形态），颜色随主题深浅适配
+        const curvePts: number[][] = [];
+        (visible as Bar[]).forEach((b: Bar, i: number) => {
+          curvePts.push([ctx.xForIndex(ctx.viewport.start + i, r), y(b.close)]);
+        });
+        if (curvePts.length > 1) polyline(out, curvePts, 1.6, rgba(PALETTE.link));
+      }
       for (const s of maSeries) {
+        if (curve) break;
         const pts: number[][] = [];
         s.data.slice(ctx.viewport.start, ctx.viewport.end).forEach((v: IndicatorPoint, i: number) => {
           if (v.value == null) return;
@@ -410,7 +426,7 @@ export class PricePane extends PaneElement {
       // 与 buildGeometry 的色带共用同一价格→y 映射；缩放后两者始终同步
       const gy = this.priceY ?? makeScale(min, max, r.y + 10, r.y + r.h - 26);
       const gapMinute = periodMeta(ctx!.period)?.kind === 'minute';
-      const gapItems = ctx!.gapsEnabled ? findPriceGaps(bars, { withinSameDay: gapMinute })
+      const gapItems = !ctx!.isCurveMode() && ctx!.gapsEnabled ? findPriceGaps(bars, { withinSameDay: gapMinute })
         .filter((g) => g.index < ctx!.viewport.end
           && (g.filledAt == null || g.filledAt >= ctx!.viewport.start))
         .slice(-3) : [];

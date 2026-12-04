@@ -27,7 +27,7 @@ import type { DrawingDash, DrawingPatch, DrawingState, DrawingTool } from '../ty
 import { el, moduleOn } from './context-utils';
 import { dataAvailability } from '../core/data-availability';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
-import { notifyNoHistoricalData } from './notice';
+import { notifyNoHistoricalData, showNotice } from './notice';
 import { mountSideStats } from './intraday-range-panel';
 
 
@@ -282,6 +282,9 @@ function normalizeSeparators(root: HTMLElement): void {
 export function mountControls(ctx: WorkspaceContext): () => void {
   const controller = new AbortController();
   const signal = controller.signal;
+  // 缩到最小级（收盘价曲线）后继续缩小：轻提示，3 秒内不重复弹出
+  ctx.root.addEventListener(CHART_EVENTS.ZOOM_LIMIT,
+    () => showNotice(ctx, 'zoom-limit', '已无法再缩小'), { signal });
   bindToolbarLayout(ctx, signal);
   bindHistoricalEntry(ctx, signal);
   mountSideStats(ctx, signal);

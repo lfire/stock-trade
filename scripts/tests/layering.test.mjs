@@ -84,9 +84,14 @@ test('组件层：除工作区宿主 <stock-workspace> 外，元素只可引用�
 });
 
 test('工作区生命周期模块互不依赖（共享逻辑放在无状态的共享模块里）', () => {
-  const LIFECYCLE = ['workspace/controls.ts', 'workspace/head.ts', 'workspace/detail.ts', 'workspace/big-order.ts'];
-  // 覆盖视图宿主组合其中的视图：detail 承载大单透视视图、并在历史分时期间覆盖页头
-  const ALLOWED = new Set(['workspace/detail.ts → workspace/big-order.ts', 'workspace/detail.ts → workspace/head.ts']);
+  const LIFECYCLE = ['workspace/controls.ts', 'workspace/head.ts', 'workspace/detail.ts',
+    'workspace/big-order.ts', 'workspace/detail-row-selection.ts', 'workspace/image-actions.ts'];
+  // 覆盖视图宿主组合其中的视图：detail 承载大单透视、历史分时页头覆盖与多栏行选中模块
+  const ALLOWED = new Set([
+    'workspace/detail.ts → workspace/big-order.ts',
+    'workspace/detail.ts → workspace/head.ts',
+    'workspace/detail.ts → workspace/detail-row-selection.ts',
+  ]);
   const bad = [];
   for (const f of LIFECYCLE) {
     for (const d of graph.get(f)) {

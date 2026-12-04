@@ -3,6 +3,7 @@
 //   左列 = 开盘集合竞价 9:15–9:25（上价格 / 下挂单量+成交量），仅分时且开启时显示
 //   中列 = 上主图（连续竞价 9:30–15:00 或 K 线）+ 右端尾盘竞价 14:57–15:00 放大列 + 下多个副图
 //   右列 = 上筹码峰横条（K 线且开启）+ 下筹码统计；分时模式右列给十档盘口
+import { minZoomCount, isCurveMode } from './zoom';
 import { BUILTIN_SUBPLOT_INDICATORS, isSubplotIndicator, subplotVisibleIn } from './subplot-indicators';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R, withPalette } from '../types';
 import { buildPhaseGeometry } from './auction-layer';
@@ -550,6 +551,16 @@ export class ChartContext {
   }
   getVisible() { return this.getSeries().slice(this.viewport.start, this.viewport.end); }
   visibleCount() { return Math.max(1, this.viewport.end - this.viewport.start); }
+  /** 最小缩放级别的可见根数上限 */
+  minZoomCount() { return minZoomCount(this.getSeries().length); }
+  /** 缩到最小级：K 线改绘一条收盘价曲线（不保持蜡烛形态） */
+  isCurveMode() {
+    return this.mode === 'candle' && isCurveMode(this.getSeries().length, this.visibleCount());
+  }
+  /** 是否已到达缩放终点（再缩小只提示） */
+  isMinZoom() {
+    return this.mode === 'candle' && this.visibleCount() >= this.minZoomCount();
+  }
 
   mainRect() { return this.panes.find((p) => p.tagName.toLowerCase() === 'price-pane')?.rect || null; }
 
@@ -702,8 +713,14 @@ export class ChartContext {
 
   zoomBy(factor: number, anchor = 0.5) {
     const s = this.getSeries(), n = s.length;
+    const minCount = minZoomCount(n);
+    // 最小级（收盘价曲线）后再缩小：不改视口，派发到界事件交给 workspace 轻提示
+    if (this.mode === 'candle' && factor > 1 && this.visibleCount() >= minCount) {
+      this.emit(CHART_EVENTS.ZOOM_LIMIT, { atMin: true, mode: this.mode });
+      return;
+    }
     let count = Math.round(this.visibleCount() * factor);
-    count = Math.min(n, Math.max(20, count));
+    count = Math.min(minCount, Math.max(20, count));
     const center = this.viewport.start + this.visibleCount() * anchor;
     let start = Math.round(center - count * anchor);
     start = Math.min(Math.max(0, start), n - count);

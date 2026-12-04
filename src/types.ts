@@ -485,6 +485,8 @@ export interface StockChartEventMap extends HTMLElementEventMap {
   /** K 线单击定住的数据点；划出图表后页头 / 副图数值回落到它 */
   'pinned-candle-change': CustomEvent<{ index: number | null }>;
   'viewport-change': CustomEvent<{ start: number; end: number; mode?: ChartMode }>;
+  /** 缩到最小级后继续缩小 */
+  'zoom-limit': CustomEvent<{ atMin: true; mode: ChartMode }>;
   'layout-change': CustomEvent<{ bars: SubplotLayout[] }>;
   'period-change': CustomEvent<{ period: string; label: string; count: number }>;
   'chip-mode-change': CustomEvent<{ mode: ChipMode }>;

@@ -216,6 +216,11 @@ export const ALGORITHMS: Readonly<Record<string, AlgorithmMeta>> = Object.freeze
     outputs: 'ChartDataset（bars / intraday / historicalIntraday / chips / depth / manifest）',
     sharedBy: ['runtime'], pure: true,
   },
+  'zoom-level': {
+    id: 'zoom-level', concept: 'K 线最小缩放级别与收盘价曲线判定',
+    inputs: '序列总长度、当前可见根数', outputs: '最小级可见根数、是否进入曲线模式',
+    sharedBy: ['runtime'], pure: true,
+  },
 });
 export * from './intraday-range-stats';
 export * from './intraday-replay';

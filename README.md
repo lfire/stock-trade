@@ -14,7 +14,7 @@
 
 ## 目录
 
-[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [图片导出](#图片导出) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [键鼠交互](#键鼠交互k-线--分时) · [画线（分时 / K 线）](#画线分时--k-线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
+[安装](#安装) · [快速开始](#快速开始) · [使用内存数据](#使用内存数据) · [数据输入契约](#数据输入契约) · [组件与标签](#组件与标签) · [配置](#配置) · [组件 API](#组件-api) · [图片导出](#图片导出) · [多栏明细行选中](#多栏明细行选中) · [事件](#事件) · [副图指标](#副图指标) · [主题](#主题) · [区间统计](#区间统计) · [键鼠交互](#键鼠交互k-线--分时) · [画线（分时 / K 线）](#画线分时--k-线) · [框架接入](#框架接入) · [纯函数子入口](#纯函数子入口) · [子路径导出](#子路径导出) · [扩展点](#扩展点) · [常见问题](#常见问题) · [开发](#开发) · [通过 GitHub Actions 发布](#通过-github-actions-发布) · [许可](#许可)
 
 ---
 
@@ -506,7 +506,7 @@ await chart.downloadImage('K线.png');
 
 逐笔明细的【列表】与【买卖单】是同一份数据，选中态按「数据集 + 全局记录索引」标识，两个视图**共享**：在其中一个视图选中 / 取消，切换后另一视图同步；切到不同数据集（如全部挂单）时清空。
 
-多栏是同一条时间线的连续分段，滚动时 `setWindow()` 会重新分配每栏窗口，**同一条记录会从一栏迁移到相邻栏**。选中集合是全局的（按记录文本标识，不绑定具体栏），行 DOM 重建后对**所有栏**的可见行重新匹配：记录滚到哪一栏就在哪一栏保持高亮，滚出视野的项滚回时也会恢复；选中态同样随整体界面导出到图片。
+多栏是同一条时间线的连续分段，滚动时 `setWindow()` 会重新分配每栏窗口，**同一条记录会从一栏迁移到相邻栏**。选中集合是全局的（按「数据集 + 全局记录索引」标识，不绑定具体栏），行 DOM 重建后对**所有栏**的可见行重新匹配：记录滚到哪一栏就在哪一栏保持高亮，滚出视野的项滚回时也会恢复；选中态同样随整体界面导出到图片。
 
 主图侧栏「交易明细」不在范围内：这里点击仍是**原有的展开 / 收起明细**功能，不受选中态影响。
 
@@ -531,6 +531,7 @@ ws.addEventListener(WORKSPACE_EVENTS.DATA_VALIDATE, (e) => console.log(e.detail.
 | 数据 / 状态 | `load-start`、`data-loaded`、`dataset-ready`、`chart-error`、`data-validate`（`WORKSPACE_EVENTS`）、`workspace-ready`、`workspace-config-change` |
 | 页头 / 十字线 | `head-change`、`detail-data-change`、`crosshair-change`、`pinned-candle-change`（K 线单击定住的数据点）、`auction-hover`、`closing-hover` |
 | 配置变化 | `viewport-change`、`layout-change`、`period-change`、`chip-mode-change`、`ma-config-change`、`macd-params-change`、`intraday-days-change`、`subplot-config-change`、`theme-change`、`compute-mode-change` |
+| 缩放边界 | `zoom-limit`（K 线缩到最小级后继续缩小） |
 | 交互开关 | `auction-toggle`、`chips-toggle`、`gaps-toggle`、`depth-scenario-change`、`depth-unit-change`、`depth-levels-change`、`tape-scroll`、`view-panorama`、`historical-intraday-request`、`range-change`、`intraday-range-change`（分时区间选区，携带 range 与 stats）、`depth-unit-request`（盘口单位切换请求） |
 | 渲染上下文 | `webglcontext-lost`、`webglcontext-restored`、`module-mounted`（架构层反向事件，由 `ARCH_EVENTS` 登记） |
 | 画线 / 帧渲染 | `drawing-change`、`drawing-tool-change`、`frame-rendered`（画布一帧渲染完成，浮层据此按稳定布局补重绘） |
@@ -655,6 +656,9 @@ const stats = computeRangeStats(bars, 100, 119, { floatShares, bigNet });
 拖动画布（分时与 K 线）时鼠标指针变为**手型 `grabbing`**，松开 / 鼠标离开 / 指针取消后恢复十字星，便于区分「查看」与「拖动平移」两种状态。
 
 K 线模式下按 `←` / `→` 方向键可左右平移 K 线图，**每次移动一条 K 线柱**：视口整体平移、可见根数保持不变，到序列两端自动停止；长按可连续逐根移动。输入框 / 下拉 / 文本编辑区聚焦时不拦截方向键，分时模式不响应；组件独立使用（不依赖 `<stock-workspace>`）时同样生效。平移复用既有 `setViewport()` 与 `viewport-change` 事件，缩放、滚轮、区间选区等交互不受影响。
+
+滚轮缩放 K 线时，缩到**最小级**（可见根数上限 `MAX_ZOOM_OUT_BARS`）后不再保持蜡烛形态，改绘**一条收盘价曲线**（隐藏均线与缺口色带，副图仍保留）；此时继续缩小视口不再变化，界面轻提示「已无法再缩小」。放大离开该级后自动恢复蜡烛。数据不足以压缩（少于 `MIN_CURVE_BARS` 根）时始终保留蜡烛。缩放级别判定集中在 `src/core/zoom.ts`（`pure` 子入口可导出），到界通过 `zoom-limit` 事件交给 workspace 轻提示。
+
 
 横向平移 / 缩放 / 拖动视口时，**筹码峰始终联动对齐可见区最右侧一根 K 线柱**：筹码快照恒取 `viewport.end - 1`（而非数据集最后一根），不受鼠标 hover / 单击定住影响；右侧统计面板在视口变化与拖动结束时同步刷新。页头 / 副图数值仍可跟随光标 / 定位。
 
