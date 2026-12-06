@@ -1,6 +1,6 @@
 // 通用指标副图：一个组件通过 indicator 属性注册 VOL / AMOUNT / MACD / KDJ / VOL_RATIO。
 // 分时模式下 VOL/AMOUNT 切换为分时增量口径，其余指标仍按日线口径显示（并在标题标注）。
-import { PaneElement, paneBg, axisScaleText } from './pane-base';
+import { PaneElement, paneBg, axisScaleText, subplotRows } from './pane-base';
 import { rgba, rect, line, dashedH, polyline, makeScale } from '../gl/geometry';
 import { PALETTE, AXIS_GUTTER_L } from '../types';
 import { adaptiveMAPeriods } from '../core/indicator-params';
@@ -40,7 +40,7 @@ export class IndicatorPane extends PaneElement {
     if (!r || !ctx.dataset) return [];
     const out: number[] = [];
     // 副图加高后网格随之加密，避免只剩 1 个副图时刻度被拉得过稀
-    const rows = Math.max(3, Math.min(8, Math.round(r.h / 45)));
+    const rows = subplotRows(r.h);
     paneBg(out, r, rows, ctx.leftInset());
     const name = (this.getAttribute('indicator') || 'VOL').toUpperCase();
     const isIntraday = ctx.mode === 'intraday';
@@ -338,9 +338,18 @@ export class IndicatorPane extends PaneElement {
     const { d, u, dec } = pickUnit(Math.max(Math.abs(ax?.lo ?? 0), Math.abs(ax?.hi ?? 0)), axName);
     if (ax) ax.unit = { d, u, dec };   // 供坐标轴定位标签复用同一缩放单位
     const tickFmt = (v: number) => (axName === 'KDJ' ? v.toFixed(0) : (v / d).toFixed(dec));
+    // 网格行数与 paneBg 同源；数值按该副图的 makeScale（含 pad 与 top/bottom 留白）反算，
+    // 文字中心精确落在对应水平网格线上。
+    const rows = subplotRows(r.h);
+    const span = (ax?.hi ?? 1) - (ax?.lo ?? 0) || 1;
+    const paddedLo = (ax?.lo ?? 0) - span * (ax?.pad ?? 0);
+    const paddedHi = (ax?.hi ?? 1) + span * (ax?.pad ?? 0);
+    const valueAt = (y: number): number => paddedHi
+      - ((y - (ax?.top ?? r.y)) / ((ax?.bottom ?? r.y + r.h) - (ax?.top ?? r.y) || 1)) * (paddedHi - paddedLo);
     return ax ? axisScaleText(r, ctx!.plotWidth(r), ax.lo, ax.hi, {
-      // 矮副图只保留能放下的刻度，避免文字互相压叠：<50px 上沿 + 单位；<90px 上沿 / 中线 + 单位
-      count: r.h < 50 ? 1 : r.h < 90 ? 2 : Math.max(3, Math.min(8, Math.round(r.h / 45))),
+      gridRows: rows, valueAt,
+      // 每条水平网格线都有对应刻度；行数与 paneBg 同源，间隔至少 r.h/8 且不超过 8 档
+      count: rows,
       leftFmt: tickFmt, rightFmt: tickFmt, unit: u,
       leftX: isIntraday ? AXIS_GUTTER_L - 6 : undefined,   // 分时模式对齐全局左栏右边缘
     }) : [];

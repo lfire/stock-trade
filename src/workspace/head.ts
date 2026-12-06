@@ -12,6 +12,7 @@ import { el } from './context-utils';
 import type { HeadChange } from '../types';
 import type { RangeSelectionDetail } from '../elements/range-selection';
 import { fmtHeadQty, fmtHeadMoney, toneOf } from '../algorithms/format';
+import { mountMetricsOverflow, syncMetricsOverflow } from './metrics-overflow';
 
 /** 每个 root 缓存最近一次 head-change detail，供 syncHead 在无新事件时兜底重绘 */
 const lastHead = new WeakMap<HTMLElement, HeadChange>();
@@ -121,7 +122,8 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
   set('head-mode', d.modeLabel);
   const dt = el(ctx, 'head-datetime');
   if (dt) {
-    dt.classList.toggle('wide', !!d.wideDatetime);
+    // 固定槽位只放得下 YYYY-MM-DD；带时刻（分时 hover / 分钟 K）时自动放宽，避免省略
+    dt.classList.toggle('wide', !!d.wideDatetime || (d.datetime || '').length > 10);
     dt.textContent = d.datetime || '';
     dt.title = d.datetime || ''; // 固定槽位省略时 hover 可看完整时间
   }
@@ -158,25 +160,32 @@ function renderHead(ctx: WorkspaceContext, d: HeadChange): void {
     }
     lg.style.display = lgKey ? 'flex' : 'none';
   }
-  const box = el(ctx, 'head-metric-list');
-  if (box) {
-    const key = (d.metrics || []).map((m) => m.label).join(',');
+  const fill = (box: HTMLElement | null, items: typeof d.metrics): void => {
+    if (!box) return;
+    const key = (items || []).map((m) => m.label).join(',');
     if (box.dataset.key !== key) {
-      box.innerHTML = (d.metrics || [])
+      box.innerHTML = (items || [])
         .map((m) => `<span class="metric"><i>${m.label}</i><b></b></span>`)
         .join('');
       box.dataset.key = key;
     }
     const vals = box.querySelectorAll<HTMLElement>('.metric b');
-    (d.metrics || []).forEach((m, i) => {
+    (items || []).forEach((m, i) => {
       if (!vals[i]) return;
       vals[i].textContent = m.value;
       vals[i].className = m.tone ?? '';
       vals[i].style.width = m.width ? `${m.width}ch` : '';
     });
-  }
+    box.classList.toggle('muted', !d.active);
+  };
+  // 涨停 / 跌停固定放第二行左侧，其余指标由 metrics-overflow 按 2 行排布在右侧
+  const all = d.metrics || [];
+  const limits = all.filter((m) => m.label === '涨停' || m.label === '跌停');
+  fill(el(ctx, 'head-limit-metrics'), limits);
+  fill(el(ctx, 'head-metric-list'), all.filter((m) => m.label !== '涨停' && m.label !== '跌停'));
   const metrics = el(ctx, 'head-metrics');
   if (metrics) metrics.classList.toggle('muted', !d.active);
+  syncMetricsOverflow(ctx);
 }
 
 /** 判断兜底来源是否携带完整头部结构（仅当 chart.getState 暴露头部状态时可用） */
@@ -199,7 +208,8 @@ export function mountHead(ctx: WorkspaceContext): () => void {
   );
   // K 线区间统计的汇总已由右侧栏统计面板承担：页头不响应 range-change，
   // 始终按 HEAD_CHANGE 显示常规行情（随 hover / 定住联动），不再叠加区间 override。
-  return () => controller.abort();
+  const overflowCleanup = mountMetricsOverflow(ctx, controller.signal);
+  return () => { controller.abort(); overflowCleanup(); };
 }
 
 /** data / config 变化后的兜底重渲染：无新事件时复用最近一次 detail，否则尝试 chart.getState?.() */

@@ -79,6 +79,11 @@ test('竞价 phase：开关按盘前节点判定，无尾盘节点时尾盘区�
   assert.equal(full.auction && dataAvailability(full).auction, true);
   assert.ok(mcl.includes('openAuctionCount > 0') && mcl.includes('closeAuctionCount > 0')
     && mcl.includes('showClosing'), '竞价列与尾盘区块分别按 open / close 节点判定');
+  assert.ok(mcl.includes('AUCTION_TIME_RATIO = 2 / 3')
+    && mcl.includes('netW / (fullCount + auctionUnits)') && mcl.includes('const fullCount = seriesCount > 0 ? seriesCount : 1;')
+    && src('src/core/chart-context.ts').includes('this.applyLayout?.()')
+    && src('README.md').includes('竞价时间尺固定对标'),
+    '竞价时间尺按固定 2:3 对标主图时间轴，缩放视口 / 宽度时按每格宽度一起缩放');
   assert.ok(da.includes("p.phase !== 'close'") && det.includes("some((p) => p.phase !== 'close')"),
     '主图与历史分时的竞价开关同源按盘前节点判定');
   assert.ok(src('README.md').includes('尾盘竞价区块') && src('docs/07-数据缺失场景与界面表现.md').includes('| A1 |'));

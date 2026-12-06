@@ -32,8 +32,8 @@ test('页头明细着色：高开红 / 低开绿，高低价、量比、量额�
     && pane.includes("{ label: '跌停', value: lim.down.toFixed(2), tone: 'down'"), '涨跌停保持原色');
   // DOM 与样式：tone 写入 className，默认态仅弱化中性项
   assert.ok(head.includes("vals[i].className = m.tone ?? ''"));
-  assert.ok(tpl.includes('.metrics .metric b.up { color: var(--sw-up')
-    && tpl.includes('.metrics .metric b.down { color: var(--sw-down')
+  assert.ok(tpl.includes('.metrics .metric b.up, .limit-values .metric b.up { color: var(--sw-up')
+    && tpl.includes('.metrics .metric b.down, .limit-values .metric b.down { color: var(--sw-down')
     && tpl.includes('.head-line2.muted .metric b:not(.up):not(.down)'));
   assert.ok(src('README.md').includes('### 页头明细着色'));
 });

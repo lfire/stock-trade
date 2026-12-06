@@ -29,6 +29,7 @@ import { dataAvailability } from '../core/data-availability';
 import { isCoverOpen, hasHistoricalSeries } from './view-state';
 import { notifyNoHistoricalData, showNotice } from './notice';
 import { mountSideStats } from './intraday-range-panel';
+import { mountToolbarOverflow, syncToolbarOverflow } from './toolbar-overflow';
 
 
 /** 拖动取色器时不重建 ma-list DOM，避免打断交互（对应原 maSkipRender） */
@@ -231,6 +232,7 @@ function syncAvailability(ctx: WorkspaceContext, cover: boolean): void {
   }
   const tools = ctx.root.querySelector<HTMLElement>('.chart-tools');
   if (tools) normalizeSeparators(tools);
+  syncToolbarOverflow(ctx);
 }
 
 /** 分隔线只出现在两个可见控件之间：容器内递归按文档序处理 */
@@ -307,14 +309,16 @@ function bindToolbarLayout(ctx: WorkspaceContext, signal: AbortSignal): void {
   const toolsEl = ctx.root.querySelector<HTMLElement>('.chart-tools');
   const RO = ctx.root.ownerDocument.defaultView?.ResizeObserver;
   let lastW = -1;
+  const overflowCleanup = mountToolbarOverflow(ctx, signal, normalizeSeparators);
   const toolsRO = toolsEl && RO ? new RO(() => {
     const w = Math.round(toolsEl.clientWidth);
     if (w === lastW) return;
     lastW = w;
     normalizeSeparators(toolsEl);
+    syncToolbarOverflow(ctx);
   }) : null;
   if (toolsEl) toolsRO?.observe(toolsEl);
-  signal.addEventListener('abort', () => toolsRO?.disconnect());
+  signal.addEventListener('abort', () => { toolsRO?.disconnect(); overflowCleanup(); });
 }
 
 /** 历史分时入口：工具栏功能按钮 / 日 K 双击蜡烛 */

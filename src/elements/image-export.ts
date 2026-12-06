@@ -217,9 +217,10 @@ export async function composeWorkspaceImage(
   // 1) canvas：主图留透明占位，其它换成位图 <img>
   const sourceCanvas = Array.from(workspace.querySelectorAll('canvas'));
   const cloneCanvas = Array.from(clone.querySelectorAll('canvas'));
-  sourceCanvas.forEach((cv, i) => {
+  for (let i = 0; i < sourceCanvas.length; i += 1) {
+    const cv = sourceCanvas[i];
     const target = cloneCanvas[i];
-    if (!target) return;
+    if (!target) continue;
     const style = target.getAttribute('style') || '';
     if (cv === glCanvas) {
       const holder = doc.createElement('div');
@@ -227,12 +228,23 @@ export async function composeWorkspaceImage(
       holder.style.background = 'transparent';
       target.replaceWith(holder);
     } else {
+      // 覆盖视图里的 <stock-chart>（历史分时 mini）也用自身的浮层合成位图，
+      // 否则只有 WebGL 几何、坐标刻度等 DOM 浮层文字会在第 2 步被清空后丢失。
+      let url = cv.toDataURL('image/png');
+      const mini = cv.closest('stock-chart') as
+        (HTMLElement & { exportImageResult?: (o?: ImageExportOptions) => Promise<ImageExportResult> }) | null;
+      if (mini && typeof mini.exportImageResult === 'function') {
+        try {
+          const res = await mini.exportImageResult({ ...options, scope: 'chart' });
+          if (res.dataUrl) url = res.dataUrl;
+        } catch { /* 合成失败时退回原始位图 */ }
+      }
       const img = doc.createElement('img');
-      img.setAttribute('src', cv.toDataURL('image/png'));
+      img.setAttribute('src', url);
       img.setAttribute('style', `${style};object-fit:fill`);
       target.replaceWith(img);
     }
-  });
+  }
   // 2) 浮层文字已包含在图形位图中，清空克隆里的浮层避免重复绘制
   clone.querySelectorAll(`[data-role="${CHART_OVERLAY_ROLE}"], [data-role="${CHART_HOVER_ROLE}"]`)
     .forEach((el) => { el.innerHTML = ''; });

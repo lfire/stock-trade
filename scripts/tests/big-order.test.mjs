@@ -238,6 +238,10 @@ test('大单透视统计条：窄容器自适应两列，避免后两列压成 0
     && tpl.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'),
     '统计条按 .bo-main 自身宽度切换为两行两列');
   assert.ok(tpl.includes('.detail-cover .bo-stats > * { min-width: 0; }'), '各列不允许被内容撑破');
+  assert.ok(tpl.includes('clamp(288px, 26%, 330px)')
+    && tpl.includes('.detail-cover .bo-row span { white-space: nowrap; }')
+    && tpl.includes('top: 20px') && tpl.includes('transform: translateY(-50%)'),
+    '左栏按比例收缩到最小宽度后固定、内容不换行且列间隙保持；图例文本与操作控件同心');
   assert.ok(tpl.includes('grid-template-columns: 150px 170px minmax(0, 1fr) minmax(0, 1fr)'),
     '宽容器仍保持原有四列');
 });

@@ -69,7 +69,7 @@ test('页头 / 时间轴 / 区间统计 / 大单净额：分钟 K 口径', () =>
   const pane = src('src/elements/price-pane.ts');
   assert.ok(pane.includes("minuteK ? `${shown.tradeDate} ${shown.label ?? ''}`.trim()"), '页头时间带交易日');
   assert.ok(pane.includes('ctx!.mode === \'candle\' && !minuteK'), '分钟 K 涨跌停按交易日昨收');
-  assert.ok(pane.includes("minuteK ? '量比' : '日量比'") && pane.includes('turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)'));
+  assert.ok(pane.includes("{ label: '量比'") && pane.includes('turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)'));
   assert.ok(pane.includes('`${bar.tradeDate.slice(5)} ${bar.label ?? \'\'}`.trim()'), '时间轴带日期');
   assert.ok(src('src/elements/range-selection.ts').includes("b.label && b.label.includes(':')"), '区间起止带日期');
   const sub = src('src/core/subplot-indicators.ts');

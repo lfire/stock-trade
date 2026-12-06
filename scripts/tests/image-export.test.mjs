@@ -48,6 +48,8 @@ test('导出契约：缓冲保留、浮层与整体界面合成、组件 / works
     && composer.includes('data:image/svg+xml') && composer.includes('domOverlayRects')
     && composer.includes('CHART_OVERLAY_ROLE') && composer.includes('CHART_HOVER_ROLE'),
     '整体界面：data URL SVG + foreignObject、浮层去重、侧栏 DOM 区域复原');
+  assert.ok(composer.includes("cv.closest('stock-chart')") && composer.includes('mini.exportImageResult'),
+    '覆盖视图的历史分时 mini 也走自身浮层合成，导出图不丢坐标刻度');
   assert.ok(chart.includes('overlay.dataset.role = CHART_OVERLAY_ROLE')
     && chart.includes('async exportImageResult('), '浮层标记与图形位图结果');
   assert.ok(ws.includes('composeWorkspaceImage(') && ws.includes('scope === \'chart\'')

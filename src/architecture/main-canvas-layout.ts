@@ -10,6 +10,9 @@
  *   chip(右列上) / side(右列 DOM 侧栏) | timeline / divider(画布级装饰)
  */
 import { AXIS_GUTTER_L, AXIS_GUTTER_R, LAYOUT } from '../types';
+
+/** 竞价节点宽度 : 分时主图每格宽度（竞价段节点密集，按 2:3 压缩对标主图时间轴） */
+const AUCTION_TIME_RATIO = 2 / 3;
 import type { Rect, SideRect, SubplotLayout } from '../types';
 import type { Layout, LayoutInput, LayoutSnapshot, Region } from './types';
 
@@ -40,14 +43,26 @@ export class MainCanvasLayout implements Layout {
   compute(input: LayoutInput): LayoutSnapshot {
     const { w: width, h: height } = input.size;
     const { mode, auctionEnabled, chipsEnabled, isMultiDay, sideStatsActive = false,
-      openAuctionCount, closeAuctionCount, panes } = input.state;
+      openAuctionCount, closeAuctionCount, seriesCount = 0, panes } = input.state;
     const hints = input.hints;
     const isIntraday = mode === 'intraday';
     const auctionOn = auctionEnabled && isIntraday && !isMultiDay && openAuctionCount > 0;
     // 缺筹码分布时右列不占位：K 线主图直接占满画布（与分时缺数据整列隐藏同口径）
     const chipsOn = chipsEnabled && !isIntraday && !sideStatsActive && !hints.chipsHidden;
 
-    const auctionW = auctionOn ? (hints.auctionWidth || 150) : 0;
+    // 竞价列按全量视口的每格宽度 × 2/3 定宽：滚轮缩放视口不改变竞价空间比例，
+    // 只有组件宽度（netW）变化时才同比缩放。解 A = plotW + 竞价节点数×比例×unit 得基准 unit。
+    const auctionUnits = (openAuctionCount + closeAuctionCount) * AUCTION_TIME_RATIO;
+    const baseAuctionW = hints.auctionWidth || 150;
+    const rightWForUnit = hints.sideHidden && !sideStatsActive
+      ? 0 : (isIntraday || sideStatsActive ? (hints.sideWidth || 210) : (chipsOn ? (hints.chipWidth || 170) : 0));
+    const netW = Math.max(1, width - (isIntraday ? AXIS_GUTTER_L : 0) - rightWForUnit - AXIS_GUTTER_R);
+    const baseUnit = openAuctionCount > 0 ? baseAuctionW / (openAuctionCount * AUCTION_TIME_RATIO) : 0;
+    const fullCount = seriesCount > 0 ? seriesCount : 1;
+    const unit = netW / (fullCount + auctionUnits);
+    const auctionW = auctionOn
+      ? Math.max(32, Math.min(Math.round(width * 0.4),
+        Math.round(openAuctionCount * AUCTION_TIME_RATIO * (unit || baseUnit)))) : 0;
     // 左侧主 / 副图列可用高度：扣除底部预留（右侧栏仍按全高 height 布局）
     const inset = Math.max(0, Math.min(height - 40, Math.round(hints.bottomInset || 0)));
     const plotH = height - inset;
@@ -112,7 +127,7 @@ export class MainCanvasLayout implements Layout {
       ? clampRect({ x: leftBar, y: mainH, w: auctionW, h: firstSlotH }, width, height) : null;
     const showClosing = auctionOn && closeAuctionCount > 0 && openAuctionCount > 0;
     const closingW = showClosing
-      ? Math.max(32, Math.round(auctionW * (closeAuctionCount / openAuctionCount))) : 0;
+      ? Math.min(auctionW, Math.max(32, Math.round(closeAuctionCount * AUCTION_TIME_RATIO * (unit || baseUnit)))) : 0;
     const cx = mainX + mainW - AXIS_GUTTER_R - closingW;
     const closingPriceRect: Rect | null = showClosing
       ? clampRect({ x: cx, y: 0, w: closingW, h: mainH }, width, height) : null;

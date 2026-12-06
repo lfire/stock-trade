@@ -93,6 +93,8 @@ interface TapeApi extends HTMLElement {
   visibleRows(): number;
   readonly viewHeight: number;
   paint(): void;
+  /** 高亮该分钟的行（跟随定位时同时滚动） */
+  setActiveTime?(time: string | null): void;
   /** 把首个匹配分钟（'HH:MM'）的行滚到视口中央；首行时即滚到顶部 */
   scrollToTime?(time: string): void;
 }
@@ -799,7 +801,14 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   // 迷你图自身的 head-change（与主图页头同源数据）驱动工具栏行情条；须在 setDataset 前绑定
   // 竞价段悬停时迷你图的页头事件本身就不联动（保持收盘状态），行情条直接跟随即可
   mini.addEventListener(CHART_EVENTS.HEAD_CHANGE, (e: Event) => {
-    renderHistQuote(quote, (e as CustomEvent<HeadChange>).detail);
+    const d = (e as CustomEvent<HeadChange>).detail;
+    renderHistQuote(quote, d);
+    // 标题日期带上时刻：hover / 定位取该分钟，收盘回落 15:00；与行情条同源
+    if (count) {
+      const t = (d.datetime || '').split(' ')[1] || (series ? '15:00' : '');
+      count.textContent = `历史分时 · ${date ?? '未选择交易日'}${t ? ` ${t}` : ''}${series ? '' : ' · 无数据'}`;
+      count.title = count.textContent;
+    }
   }, { signal: s.coverAbort?.signal });
   const price = doc.createElement('price-pane');
   price.setAttribute('height', '50');
@@ -975,14 +984,32 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
     setDepthAt(time, replay.snapshot(i, k)?.price);
   };
   syncSideAt(null);   // 初始：收盘盘口 + 全量逐笔
-  // 鼠标划过：盘口随划过的时间点回放该时刻挂单簿；移出回到收盘。
-  // 播放期间光标由播放头独占（hover 不改变 crosshair），盘口由播放帧驱动，这里跳过。
+  // 单击定住的数据点索引：右侧栏按 hover 同款效果回落（盘口回放 + 逐笔高亮定位）
+  let pinIndex: number | null = null;
+  const pinTime = (): string | null => {
+    if (pinIndex == null) return null;
+    const t = series?.points?.[pinIndex]?.time?.slice(0, 5) ?? replay.timeOf(pinIndex, replay.steps).slice(0, 5);
+    return t && t <= '15:00' ? t : null;
+  };
+  const showSideAt = (t: string | null): void => {
+    setDepthAt(t ?? '15:00', t ? (priceAt.get(t) ?? closePrice) : closePrice);
+    tape.setActiveTime?.(t);   // 高亮该分钟并滚动到可见区（follow-crosshair）
+  };
+  mini.addEventListener(CHART_EVENTS.PINNED_CANDLE_CHANGE, (e: Event) => {
+    if (s.histPlayback?.isActive()) return;
+    pinIndex = (e as CustomEvent<{ index: number | null }>).detail?.index ?? null;
+    showSideAt(pinTime());
+  }, { signal: s.coverAbort?.signal });
+  // 鼠标划过：盘口与逐笔明细随划过的时间点联动；移出回落到定位点，未定位则回到收盘。
+  // 播放期间光标由播放头独占，这里跳过。
   mini.addEventListener(CHART_EVENTS.CROSSHAIR_CHANGE, (e: Event) => {
     if (s.histPlayback?.isActive()) return;
     const item = (e as CustomEvent<{ item?: { time?: string } | null }>).detail?.item;
     const hhmm = item?.time ? item.time.slice(0, 5) : '';
-    const t = hhmm && hhmm <= '15:00' ? hhmm : '15:00';
-    setDepthAt(t, priceAt.get(t) ?? closePrice);
+    const t = hhmm && hhmm <= '15:00' ? hhmm : '';
+    // hover 时逐笔明细由 <trade-tape> 自身监听十字线高亮；移出后重新设回定位点
+    if (!t) showSideAt(pinTime());
+    else setDepthAt(t, priceAt.get(t) ?? closePrice);
   }, { signal: s.coverAbort?.signal });
   tape.setViewConfig({
     heads: ['时间', '价格', '成交量', '方向'],
@@ -1046,6 +1073,8 @@ function renderHistoricalIntraday(ctx: WorkspaceContext): void {
   body.appendChild(playback.el);   // 放进 .hist-body（定位上下文），由 align() 定位到左列底部预留区
   s.histPlayback = playback;
   playBtn.addEventListener('click', () => {
+    // 播放条在「历史明细」展开态被隐藏：先收起明细再进入播放界面，避免点了没反应
+    if (ctx.config().historicalTapeExpanded) ctx.patchConfig({ historicalTapeExpanded: false });
     playback.start();
     playBtn.disabled = true;
   }, { signal: s.coverAbort?.signal });

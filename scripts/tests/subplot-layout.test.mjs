@@ -91,4 +91,9 @@ test('0 副图 + 竞价开启：预留下部量柱区并铺同款底色，竞价
     && src('src/core/chart-context.ts').includes('hasSubplots: this.getSubplotLayout().length > 0'),
     '0 副图预留带与竞价列同款灰底，避免中列白色断层');
   assert.ok(src('README.md').includes('竞价开启') && src('README.md').includes('挂单量 / 成交量柱'));
+  assert.ok(src('src/elements/pane-base.ts').includes('export function subplotRows')
+    && src('src/elements/pane-base.ts').includes('gridRows?: number')
+    && src('src/elements/indicator-pane.ts').includes('gridRows: rows, valueAt')
+    && src('src/elements/indicator-pane.ts').includes('count: rows,'),
+    '所有副图刻度与水平网格线同源：按线反算数值、文字中心落在线上');
 });

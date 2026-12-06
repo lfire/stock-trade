@@ -12,6 +12,16 @@ interface AxisOptions {
   leftColor?: AxisColor;
   rightColor?: AxisColor;
   skipLeftLast?: boolean;
+  /** 主图右下角留给收盘 / 日期刻度：最底一档右侧价格数字不显示 */
+  skipRightLast?: boolean;
+  /** 网格线等分数（与 paneBg 同源，count 可少于它以防矮副图文字压叠） */
+  gridRows?: number;
+  /** 按网格线 y 反算该线对应的数值（分时价格轴与 pane 等分网格不同源时使用） */
+  valueAt?: (y: number) => number;
+  /** 最下一档文字的 top（默认沉到时间轴带） */
+  lastY?: number;
+  /** 中间刻度文字中心与网格线对齐时的文字高度一半（默认 7.7 @ 11px/1.4） */
+  halfText?: number;
   leftX?: number;
   unit?: string;
   rightWidth?: number;
@@ -44,6 +54,11 @@ export function paneBg(out: number[], r: SubplotLayout, rows = 4, leftInset = AX
  * @param opts { count, leftFmt, rightFmt, leftColor, rightColor, skipLeftLast }
  *   count = 网格等分数（主图 5 / 副图 3），颜色可传函数按刻度值着色
  */
+/** 副图网格行数：buildGeometry 与 overlayText 共用同一推导 */
+export function subplotRows(h: number): number {
+  return Math.max(3, Math.min(8, Math.round(h / 45)));
+}
+
 export function axisScaleText(r: SubplotLayout, _width: number, lo: number, hi: number, opts: AxisOptions = {}) {
   const count = opts.count || 4;
   const leftFmt = opts.leftFmt || ((v: number) => v.toFixed(2));
@@ -54,12 +69,17 @@ export function axisScaleText(r: SubplotLayout, _width: number, lo: number, hi: 
   const rightX = r.x + r.w - AXIS_GUTTER_R + 6;
   const unit = opts.unit || '';                              // 单位沉底：最后一行只显示单位
   const out: OverlayTextItem[] = [];
+  const rows = opts.gridRows ?? count;
   for (let i = 0; i <= count; i += 1) {
-    const t = i / count;
-    const v = hi - (hi - lo) * t;
+    const j = Math.round((i * rows) / count);   // 文字档位映射到实际网格线序号
+    const t = j / rows;
     const isLast = i === count;
+    const gridY = r.y + (r.h * j) / rows;
+    // 中间档严格取该水平网格线对应的数值，并把文字中心落在网格线上
+    const v = !isLast && i !== 0 && opts.valueAt ? opts.valueAt(gridY) : hi - (hi - lo) * t;
     const y = i === 0 ? r.y + 2
-      : (isLast ? r.y + r.h - 16 : r.y + (r.h * i) / count - 6);
+      : (isLast ? (opts.lastY ?? r.y + r.h - 16)
+        : gridY - (opts.halfText ?? 7.7));
     const isUnit = !!(unit && isLast);
     const lText = isUnit ? unit : leftFmt(v);
     const rText = isUnit ? unit : rightFmt(v);
@@ -70,7 +90,9 @@ export function axisScaleText(r: SubplotLayout, _width: number, lo: number, hi: 
     if (!(opts.skipLeftLast && isLast)) {
       out.push({ x: leftX, align: 'right', y: Math.round(y), text: lText, color: lc });
     }
-    out.push({ x: rightX, y: Math.round(y), text: rText, color: rc });
+    if (!(opts.skipRightLast && isLast)) {
+      out.push({ x: rightX, y: Math.round(y), text: rText, color: rc });
+    }
   }
   return out;
 }

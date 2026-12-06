@@ -31,10 +31,9 @@ test('分时 / K 线 / 历史分时页头都追加涨停价与跌停价', () => 
     'K 线以当前 K 线昨收为基准，随 hover / 定住联动');
   assert.ok((hist.match(/limitPricesFor\(/g) || []).length === 2
     && (hist.match(/label: '涨停'/g) || []).length === 2
-    && hist.includes("item('涨停', metric('涨停'), 7, 'up')")
-    && hist.includes("item('跌停', metric('跌停'), 7, 'down')"),
-    '历史分时汇总页头 / 收盘页头各算一次，工具栏行情条复用 metrics');
+    && !hist.includes("item('涨停'") && !hist.includes("item('跌停'"),
+    '历史分时汇总页头仍算涨停跌停，工具栏行情条不再展示这两项');
   assert.ok(tpl.includes('min-height: 20px') && tpl.includes('max-height: 40px'),
-    '行情条追加两项后允许两行完整显示');
+    '行情条两行时完整显示，不出现半截文字');
   assert.ok(src('README.md').includes('涨停价'));
 });

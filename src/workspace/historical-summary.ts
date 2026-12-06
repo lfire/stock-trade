@@ -5,12 +5,12 @@
 import type { WorkspaceContext } from './types';
 import type { HeadChange } from '../types';
 import { historicalMap } from './view-state';
-import { fmtHeadQty, fmtHeadMoney, toneOf } from '../algorithms/format';
-import { turnoverRateOf } from '../algorithms/vwap';
+import { fmtHeadQty, fmtHeadMoney, toneOf, toneUpDown } from '../algorithms/format';
+import { turnoverRateOf, vwapOf } from '../algorithms/vwap';
 import { limitPricesFor } from '../algorithms/price-limits';
 
 /**
- * 历史分时行情条：时间 / 价格 / 涨跌 / 涨跌幅 / 均价 / 量 / 额。每项定宽（数值 ch 宽 + 等宽数字），
+ * 历史分时行情条：价格 / 涨跌 / 均价 / 幅 / 量 / 额 共 6 项，标签与值统一宽度，
  * 鼠标划过不会推动相邻项；价格与涨跌按昨收涨红跌绿，均价与分时均价线同色；
  * 空间不足时整体换到第二行（两行完整显示，不出现半截文字）；含涨停 / 跌停价。
  */
@@ -20,21 +20,18 @@ export function renderHistQuote(el: HTMLElement, d: HeadChange | undefined): voi
   const q = d.quote;
   const tone = toneOf(q.change, 0);
   const sign = q.change > 0 ? '+' : '';
-  const time = (d.datetime || '').split(' ')[1] || '—';
   const item = (label: string, value: string, w: number, cls = '') =>
-    `<span class="hq-item"><i>${label}</i><b class="${cls}" style="width:${w}ch">${value}</b></span>`;
+    `<span class="hq-item"><i>${label}</i><b class="${cls}" style="--hq-w:${w}ch">${value}</b></span>`;
   el.classList.toggle('active', !!d.active);
   el.title = d.active ? '' : '鼠标划过分时图查看各分钟数据';
-  // 时间槽固定按 HH:MM:SS 留宽：播放（带秒）/ hover（整分钟）/ 收盘切换时相邻项不被推动
-  el.innerHTML = item(d.active ? '时间' : '收盘', time, 8)
-    + item('价格', q.price, 7, tone)
-    + item('涨跌', `${sign}${q.change.toFixed(2)}`, 6, tone)
-    + item('幅', `${sign}${q.pct.toFixed(2)}%`, 6, tone)
-    + item('均价', metric('均'), 7, 'avg')
+  el.innerHTML = '<div class="hq-grid">'
+    + item('价格', q.price, 8, tone)
+    + item('涨跌', `${sign}${q.change.toFixed(2)}`, 8, tone)
+    + item('均价', metric('均'), 8, 'avg')
+    + item('幅', `${sign}${q.pct.toFixed(2)}%`, 8, tone)
     + item('量', metric('量'), 8)
     + item('额', metric('额'), 8)
-    + item('涨停', metric('涨停'), 7, 'up')
-    + item('跌停', metric('跌停'), 7, 'down');
+    + '</div>';
 }
 
 /**
@@ -64,14 +61,17 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
     modeLabel: '历史分时', datetime: date,
     quote: { price: close.toFixed(2), change: chg, pct: pre ? (chg / pre) * 100 : 0, up: chg >= 0, base: pre.toFixed(2) },
     maValues: [], legend: [],
+    // 与分时信息栏统一：顺序、内容与涨红跌绿口径（价格类相对该交易日昨收，量额随涨跌方向）
     metrics: [
-      { label: '开', value: open.toFixed(2) },
-      { label: '高', value: high.toFixed(2) },
-      { label: '低', value: low.toFixed(2) },
-      { label: '收', value: close.toFixed(2) },
-      { label: '量', value: fmtHeadQty(volume) },
-      { label: '额', value: fmtHeadMoney(amount) },
+      { label: '高', value: high.toFixed(2), tone: toneUpDown(high - pre) },
+      { label: '低', value: low.toFixed(2), tone: toneUpDown(low - pre) },
+      { label: '均', value: (pts[pts.length - 1].avgPrice ?? vwapOf(amount, volume, bar)).toFixed(2),
+        tone: toneUpDown((pts[pts.length - 1].avgPrice ?? vwapOf(amount, volume, bar)) - pre) },
+      { label: '开', value: open.toFixed(2), tone: toneUpDown(open - pre) },
+      { label: '量', value: fmtHeadQty(volume), tone: toneUpDown(chg) },
+      { label: '额', value: fmtHeadMoney(amount), tone: toneUpDown(chg) },
       { label: '换', value: turn == null ? '—' : `${turn.toFixed(2)}%` },
+      { label: '收', value: close.toFixed(2), tone: toneUpDown(close - pre) },
       { label: '涨停', value: lim.up.toFixed(2), tone: 'up' },
       { label: '跌停', value: lim.down.toFixed(2), tone: 'down' },
     ],

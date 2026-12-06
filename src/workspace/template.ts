@@ -27,6 +27,15 @@ const fullModules: string[] = resolveModules({ preset: 'full' });
  */
 const CSS_SOURCE: string = `
 /* @module:base */
+      /* 组件宽度自适应范围：根元素随容器在 [640, 1600] 内伸缩；宽度增量由
+         main-canvas-layout 全部分配给中列主图 / 副图，右侧栏保持定宽（210 / 170）。 */
+      stock-workspace {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 640px;
+        max-width: 1600px;
+      }
       /* 滚动条全工程单一真源（与大单透视左侧栏一致）：细滑块 + 透明轨道。
          scrollbar-color 由 applyScrollbarTheme 写在主题根元素、可继承；
          scrollbar-width 用 :where() 降低优先级统一为 thin —— 刻意隐藏滚动条的
@@ -203,7 +212,8 @@ const CSS_SOURCE: string = `
         background: var(--sw-panel, #F7F8FA);
         border-bottom: 1px solid var(--sw-line, #ECEEF1);
         position: relative;
-      }
+              container-type: inline-size;
+}
       .hdr-row {
         display: flex;
         align-items: center;
@@ -222,8 +232,11 @@ const CSS_SOURCE: string = `
         flex-wrap: wrap;
         row-gap: 4px;
         margin-left: auto;
+        /* 占满左侧 context 之外的剩余宽度：指标溢出收纳的稳定基准 */
+        flex: 1 1 auto;
+        min-width: 0;
       }
-      .hdr-row + .hdr-row .metrics { flex-wrap: wrap; row-gap: 4px; }
+      .hdr-row + .hdr-row .metrics { flex-wrap: nowrap; row-gap: 4px; }
       .hdr-left {
         display: flex;
         align-items: center;
@@ -326,7 +339,7 @@ const CSS_SOURCE: string = `
       }
       /* 日期时间固定槽位 + 等宽数字：hover 时字符宽度变化不会推动后面的 MA 参数 */
       .context #head-datetime {
-        flex: 0 0 104px;
+        flex: 0 0 76px;
         text-align: left;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -397,63 +410,144 @@ const CSS_SOURCE: string = `
       .chart-tools .theme-toggle {
         min-width: 44px;
       }
+      /* 收纳模式下控件不收缩，避免按钮被压窄后文字换行把工具栏撑高 */
+      .chart-tools > *, .chart-tools .tool-group > * { flex-shrink: 0; }
+      /* 溢出收纳：「更多」浮层脱离工具栏文档流，窄宽度时保持单行 */
+      .chart-tools [data-role="toolbar-overflow-menu"] {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 150px;
+        padding: 6px;
+        border: 1px solid var(--sw-line, #ECEEF1);
+        border-radius: 6px;
+        background: var(--sw-panel, #FAFBFC);
+        color: var(--sw-text, #1F2329);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .16);
+      }
+      .chart-tools [data-role="toolbar-overflow-menu"][hidden] { display: none !important; }
+      .chart-tools [data-role="toolbar-overflow-menu"] .sep { display: none; }
+      .chart-tools [data-role="toolbar-overflow-menu"] > * {
+        width: 100%;
+        text-align: left;
+        white-space: nowrap;
+      }
 /* @module:header */
+      /* 左右两行信息区共用同一套文字口径：11px、muted 色、等宽数字、不折行 */
+      .head-line2, .limit-values {
+        white-space: nowrap;
+        min-width: 0;
+        font: 11px/1.4 system-ui, -apple-system, sans-serif;
+        color: var(--sw-muted, #6B7280);
+        font-variant-numeric: tabular-nums;
+      }
       .head-line2 {
         display: flex;
         align-items: center;
-        justify-content: flex-end;
+        justify-content: flex-start;
         gap: 8px;
-        white-space: nowrap;
-        min-width: 0;
-        font:
-          11px/1.4 system-ui,
-          -apple-system,
-          sans-serif;
-        color: var(--sw-muted, #6B7280);
       }
-      /* 四色涨跌停图例移到头部右侧，与指标行之间用竖线分隔 */
-      .head-line2 .legend {
+      /* 固定两行是一整块信息区：行间不再画横线，仅工具栏与信息行之间保留分界 */
+      .hdr-row.head-metrics-row { flex-wrap: nowrap; }
+
+      .limit-values > .legend {
         display: flex;
         align-items: center;
         gap: 6px;
         white-space: nowrap;
-        padding-right: 8px;
-        border-right: 1px solid var(--sw-line, #ECEEF1);
+        margin-left: auto;
       }
-      .head-line2 .legend span {
+      /* 颜色说明与信息行 / 指标行文字同口径：11px、muted 色、等距色块 */
+      .limit-values > .legend span {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        font-size: 10px;
+        font: 11px/1.4 system-ui, -apple-system, sans-serif;
         color: var(--sw-muted, #6B7280);
+        font-variant-numeric: tabular-nums;
       }
-      .head-line2 .legend i {
+      .limit-values > .legend i {
         display: inline-block;
         width: 8px;
         height: 8px;
         border-radius: 2px;
         flex: 0 0 8px;
       }
-      .metrics {
-        display: flex;
+      /* 第二行左侧固定放涨停 / 跌停；右侧其余指标按 2 行右对齐 */
+      /* 左侧两行：四色图例在上、涨停 / 跌停在下，与右侧两行指标对齐 */
+      /* 左侧两行共用一个两列网格：第一列放信息 / 涨停跌停，第二列 MA 值 / 图例同起点对齐 */
+      .limit-values {
+        display: grid;
+        grid-template-columns: max-content 1fr;
         align-items: center;
-        gap: 8px;
-        white-space: nowrap;
+        justify-items: start;
+        column-gap: 6px;
+        row-gap: 4px;
+        min-height: 34px;
+        flex: 0 0 auto;
       }
-      .metrics .metric {
+      /* 显式格位：MA 值 / 图例隐藏时不会打乱两行的列归属 */
+      .limit-values > .context { grid-area: 1 / 1; }
+      .limit-values > .ma-values { grid-area: 2 / 2; }
+      .limit-values > .limit-metrics { grid-area: 2 / 1; }
+      .limit-values > .legend { grid-area: 1 / 2; margin-left: 0; }
+      .limit-metrics { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+      .metrics {
+        display: grid;
+        align-content: start;
+        justify-content: end;
+        column-gap: 8px;
+        row-gap: 4px;
+        min-height: 34px;
+        white-space: nowrap;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .metrics .metric, .limit-values .metric {
         display: inline-flex;
         align-items: baseline;
         gap: 4px;
         white-space: nowrap;
       }
-      .metrics .metric i {
+      .metrics .metric i, .limit-values .metric i {
         font-style: normal;
         color: var(--sw-muted, #6B7280);
       }
-      .metrics .metric b.up { color: var(--sw-up, #E24B4A); }
-      .metrics .metric b.down { color: var(--sw-down, #1D9E75); }
-      .metrics .metric b.flat { color: var(--sw-muted, #6B7280); }
-      .metrics .metric b {
+      .metrics .metric b.up, .limit-values .metric b.up { color: var(--sw-up, #E24B4A); }
+      .metrics .metric b.down, .limit-values .metric b.down { color: var(--sw-down, #1D9E75); }
+      .metrics .metric b.flat, .limit-values .metric b.flat { color: var(--sw-muted, #6B7280); }
+      /* 溢出收纳：指标不收缩、放不下的尾部指标进「+N」浮层，保持第二行单行 */
+      .metrics .metric, .limit-values .metric { flex-shrink: 0; }
+      #btn-metrics-more {
+        flex-shrink: 0;
+        box-sizing: border-box;
+        height: 15px;
+        font: 10px/13px system-ui, -apple-system, sans-serif;
+        padding: 0 6px;
+        min-width: 30px;
+      }
+      .metrics [data-role="metrics-overflow-menu"] {
+        position: absolute;
+        top: 100%;
+        right: 0;
+        z-index: 25;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px 8px;
+        border: 1px solid var(--sw-line, #ECEEF1);
+        border-radius: 6px;
+        background: var(--sw-panel, #F7F8FA);
+        color: var(--sw-muted, #6B7280);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, .16);
+      }
+      .metrics [data-role="metrics-overflow-menu"][hidden] { display: none !important; }
+      .metrics [data-role="metrics-overflow-menu"] .metric { justify-content: space-between; gap: 12px; }
+      .metrics .metric b, .limit-values .metric b {
         font-weight: 500;
         width: 58px;
         text-align: right;
@@ -463,7 +557,8 @@ const CSS_SOURCE: string = `
         text-overflow: ellipsis;
       }
       /* 未 hover 时仅弱化中性数值；已着色的涨 / 跌项保持红绿，避免默认状态整行灰掉 */
-      .head-line2.muted .metric b:not(.up):not(.down) {
+      .head-line2.muted .metric b:not(.up):not(.down),
+      .limit-values.muted .metric b:not(.up):not(.down) {
         color: var(--sw-muted, #6B7280);
       }
 /* @module:base */
@@ -1132,7 +1227,8 @@ const CSS_SOURCE: string = `
         border-left: 1px solid var(--sw-line, #E3E6EB);
       }
       .detail-cover .hist-date-icon { width: 26px; padding: 0; flex: 0 0 26px; }
-      .detail-cover .hist-date-trigger { min-width: 124px; }
+      /* 触发器按「日期文字 + 图标 + padding」的最小需求留宽，历史分时与大单透视共用 */
+      .detail-cover .hist-date-trigger { min-width: 104px; }
       /* 日期文字与 12px SVG 使用同高内容盒，避免 line-height:1 造成视觉重心偏移 */
       .detail-cover .hist-date-trigger > span {
         display: flex;
@@ -1263,12 +1359,8 @@ const CSS_SOURCE: string = `
         max-height: 40px;
         height: auto;
         overflow: hidden;
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        align-items: center;
-        align-content: center;
-        column-gap: 14px;
+        /* 以行情条自身可用宽度（而非整条 toolbar）决定两档排列 */
+        container-type: inline-size;
         margin: 0 12px;
         font: 12px/20px system-ui, -apple-system, "PingFang SC", sans-serif;
         font-variant-numeric: tabular-nums;
@@ -1283,13 +1375,38 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .hist-quote i {
         font-style: normal;
+        width: 2em;          /* 标签统一宽度，6 项形成规整列 */
+        flex: 0 0 2em;
         color: var(--sw-muted, #6B7280);
+      }
+      /* 6 项所需约 610px：不足即切 2 行各 3 项，只允许这两种排列 */
+      .detail-cover .hq-grid {
+        display: grid;
+        grid-template-columns: repeat(6, max-content);
+        grid-template-rows: 20px;
+        justify-content: center;
+        align-content: center;
+        column-gap: 14px;
+      }
+      @container (max-width: 620px) {
+        .detail-cover .hq-grid {
+          grid-template-columns: repeat(3, max-content);
+          grid-template-rows: 20px 20px;
+        }
       }
       .detail-cover .hist-quote b {
         display: inline-block;
+        width: var(--hq-w);
         font-weight: 500;
         text-align: left;
       }
+      /* 极窄：只压缩尺寸不改变排列，保证 3 项一行仍完整可见；变量覆写 inline 定宽 */
+      @container (max-width: 320px) {
+        .detail-cover .hq-grid { column-gap: 6px; font-size: 10px; }
+        .detail-cover .hist-quote b { --hq-w: 6.5ch !important; }
+        .detail-cover .hist-quote i { width: 1.6em; flex-basis: 1.6em; }
+      }
+
       .detail-cover .hist-quote b.up { color: var(--sw-up, #E24B4A); }
       .detail-cover .hist-quote b.down { color: var(--sw-down, #1D9E75); }
       .detail-cover .hist-quote b.flat { color: var(--sw-muted, #6B7280); }
@@ -1570,7 +1687,8 @@ const CSS_SOURCE: string = `
       }
       .detail-cover .bo-root {
         display: grid;
-        grid-template-columns: 330px minmax(0, 1fr);
+        /* 左栏按容器比例适当变窄，到 288px（头部日期控件 + 筛选下拉 + padding 的最小需求）后固定 */
+        grid-template-columns: clamp(288px, 26%, 330px) minmax(0, 1fr);
         height: 100%;
         min-height: 0;
       }
@@ -1640,6 +1758,8 @@ const CSS_SOURCE: string = `
         box-sizing: border-box;
         font-variant-numeric: tabular-nums;
       }
+      .detail-cover .bo-cols span,
+      .detail-cover .bo-row span { white-space: nowrap; }
       .detail-cover .bo-cols {
         flex: 0 0 auto;
         height: 24px;
@@ -1952,7 +2072,8 @@ const CSS_SOURCE: string = `
       .detail-cover .bo-tip.boxed { border: 1px solid var(--sw-up, #E24B4A); }
       .detail-cover .bo-ctrl {
         position: absolute;
-        top: 7px;
+        top: 20px;   /* 顶部留白 (0..top=40) 正中，与 SVG 图例文本 y=top-20(=20) 同心 */
+        transform: translateY(-50%);
         right: 54px;
         display: flex;
         align-items: center;
@@ -2305,19 +2426,18 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
             </div>
 `, owners: ['toolbar'] },
   { id: 'header-tail', text: `          </div>
-          <!-- 第二行：左侧模式/日期/MA 实时值，右侧四色图例 + 固定槽位指标 -->
-          <div class="hdr-row">
-            <div class="context">
-              <span id="head-mode">分时</span><i>·</i
-              ><span id="head-datetime">—</span>
+          <!-- 左右各占两行：左侧信息 / 涨停跌停与图例，右侧其余指标 -->
+          <div class="hdr-row head-metrics-row">
+            <div class="limit-values muted" id="head-limit-values">
+              <div class="context">
+                <span id="head-mode">分时</span><i>·</i
+                ><span id="head-datetime">—</span>
+              </div>
               <span class="ma-values" id="head-ma-values"></span>
+              <div class="limit-metrics" id="head-limit-metrics"></div>
+              <span class="legend" id="head-legend" style="display: none"></span>
             </div>
             <div class="head-line2 muted" id="head-metrics">
-              <span
-                class="legend"
-                id="head-legend"
-                style="display: none"
-              ></span>
               <span class="metrics" id="head-metric-list"></span>
             </div>
           </div>

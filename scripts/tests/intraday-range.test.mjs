@@ -174,5 +174,11 @@ test('分时区间统计默认选区：可视区最右点向前 1 小时（60 �
     && layer.includes('this.set({ start, end })'),
     '右端锚定可视区最右点，默认回退 60 个交易分钟，而不是全日');
   assert.ok(!layer.includes('this.set({ start: 0, end: n - 1 })'), '不再默认全日区间');
+  assert.ok(layer.includes('const visiblePin = pin != null && pin >= vp.start && pin < vp.end')
+    && layer.includes('ctx.pinnedCandle') && layer.includes('Math.min(pin, end)'),
+    '有可见分时定位点时左端取该点，否则保持默认 1 小时区间');
+  assert.ok(layer.includes('const visiblePin = pin != null && pin >= vp.start && pin < vp.end')
+    && layer.includes('ctx.pinnedCandle') && layer.includes('Math.min(pin, end)'),
+    '有可见分时定位点时左端取该点，否则保持默认 1 小时区间');
   assert.ok(src('README.md').includes('可视区最右侧点位向前 1 小时'));
 });

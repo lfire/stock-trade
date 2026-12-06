@@ -71,6 +71,9 @@ test('侧栏同步契约：与主图同构的右侧栏、播放帧回调、退�
     '按该分钟现价撮合，交给主图同款 depth-book 渲染');
   assert.ok(det.includes('CHART_EVENTS.CROSSHAIR_CHANGE') && det.includes('s.histPlayback?.isActive()')
     && det.includes('depthCache'), '鼠标划过盘口随时间点回放；播放中由播放帧驱动；按分钟缓存');
+  assert.ok(det.includes('CHART_EVENTS.PINNED_CANDLE_CHANGE') && det.includes('showSideAt(pinTime())')
+    && det.includes('tape.setActiveTime?.(t)') && det.includes('if (!t) showSideAt(pinTime());'),
+    '单击定位时右侧栏走 hover 同款效果：盘口按分钟回放、逐笔高亮定位并滚动，移出回落到定位');
   assert.ok(det.includes('CHART_EVENTS.DEPTH_UNIT_REQUEST') && det.includes('depthBox.setUnit('),
     '盘口单位切换请求在隔离的 mini 内回写，量 / 额切换可用');
   assert.ok(src('README.md').includes('右侧栏'));

@@ -897,7 +897,7 @@ function drawChart(ctx: WorkspaceContext): void {
     const v = shown.get(i) || amountNet.get(i)!;
     parts.push(`<circle class="bo-dot ${v > 0 ? 'up' : 'down'}" cx="${f2(x(i))}" cy="${f2(y(pts[i].price))}" r="${radius.get(i)!.toFixed(2)}"/>`);
   }
-  parts.push(`<text class="bo-ax bo-legend" x="${PAD_L + 6}" y="${top - 12}">点越大 · 大单${cfg.bigOrderMetric === 'volume' ? '净量' : '净额'}绝对值越大（红净买 / 绿净卖）</text>`);
+  parts.push(`<text class="bo-ax bo-legend" x="${PAD_L + 6}" y="${top - 20}">点越大 · 大单${cfg.bigOrderMetric === 'volume' ? '净量' : '净额'}绝对值越大（红净买 / 绿净卖）</text>`);
 
   // 选中时刻：十字线 + 圆点
   if (!s.rangeOn && s.cursor != null) {

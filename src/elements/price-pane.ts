@@ -10,6 +10,7 @@ import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextI
 import type { ChartContext } from '../core/chart-context';
 import { fmtHeadQty, fmtHeadMoney, toneUpDown } from '../algorithms/format';
 import { returnToLatest } from '../algorithms/returns';
+import { TIME } from '../core/market-constants';
 import { limitPricesFor } from '../algorithms/price-limits';
 
 interface IndicatorPoint { value: number | null; }
@@ -19,6 +20,9 @@ import { PERIOD_LABEL, periodMeta } from '../core/bar-aggregator';
 import { adaptiveMAPeriods } from '../core/indicator-params';
 import { turnoverRateOf } from '../algorithms/vwap';
 import { findPriceGaps } from '../algorithms/price-gaps';
+
+/** '11:30/13:00' 中 '/' 中心距文字左边界的偏移（11px system-ui 实测） */
+const NOON_SLASH_OFFSET = 29.3;
 
 /** 渲染器未启用 alpha 混合：按当前主题背景色预混出低饱和量能底色（帧内 PALETTE 已切到实例色板） */
 const softColor = (fg: string, t = 0.28) => {
@@ -137,6 +141,16 @@ export class PricePane extends PaneElement {
       drawSegments(pricePts, 1.6, rgba(PALETTE.chipLoss));
       drawSegments(avgPts, 1.4, rgba(PALETTE.avg));
     } else {
+      // K 线时间轴日期刻度标志：与 overlayText 的 6 等分标签同源，在底部轴带画短竖线，
+      // 标出每个日期标签对应的精确刻度位置（标签因边界钳制可偏移，标志始终在真实 x）。
+      const tickBars = ctx.getBars();
+      const tickColor = rgba(PALETTE.textMuted);
+      for (let i = 0; i <= 5; i += 1) {
+        const bi = Math.min(tickBars.length - 1,
+          ctx.viewport.start + Math.round((ctx.visibleCount() - 1) * i / 5));
+        const tx = ctx.xForIndex(bi, r);
+        line(out, tx, r.y + r.h - 22, tx, r.y + r.h - 17, 1.2, tickColor);
+      }
       const curve = ctx.isCurveMode();
       let lo = Infinity, hi = -Infinity;
       for (const b of visible as Bar[]) {
@@ -317,7 +331,7 @@ export class PricePane extends PaneElement {
       // K 线明细：开 / 高 / 低 / 量比 / 换手 / 成交量 / 成交额 / 涨停 / 跌停
       // 收盘价与涨跌幅已由第一行的强调报价承担，明细里不再重复
       const b = item || last;
-      // 量比：日 K 及以上为「本根量 ÷ 前 5 根均量」（日量比）；分钟 K 为标准量比
+      // 量比：日 K 及以上为「本根量 ÷ 前 5 根均量」，分钟 K 为标准量比；两种口径共用标签「量比」
       // （当日截至本根的每分钟均量 ÷ 前 5 日每分钟均量，algorithms/minute-bars）
       const vr = minuteK
         ? (b as Bar & { volumeRatio?: number }).volumeRatio
@@ -337,7 +351,7 @@ export class PricePane extends PaneElement {
         { label: '开', value: b.open.toFixed(2), width: priceW, tone: toneUpDown(b.open - base) },
         { label: '高', value: b.high.toFixed(2), width: priceW, tone: toneUpDown(b.high - base) },
         { label: '低', value: b.low.toFixed(2), width: priceW, tone: toneUpDown(b.low - base) },
-        { label: minuteK ? '量比' : '日量比', value: vr != null ? vr.toFixed(2) : '—', width: 5,
+        { label: '量比', value: vr != null ? vr.toFixed(2) : '—', width: 5,
           tone: vr != null ? toneUpDown(vr - 1) : undefined },
         { label: '换', value: `${turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)}%`, width: 6.5 },
         { label: '量', value: fmtHeadQty(b.volume), tone: toneUpDown(side) },
@@ -358,21 +372,32 @@ export class PricePane extends PaneElement {
       const today = ctx!.isMultiDay && pointDate
         ? (daily.find((b: Bar) => b.tradeDate === pointDate) || daily[daily.length - 1] || {})
         : (daily[daily.length - 1] || {});
-      // 分时同口径：高 / 低 / 均相对该交易日昨收；量额随现价涨跌方向；换手率保持中性
+      // 分时同口径：价格类相对该交易日昨收；量额随现价涨跌方向；换手率保持中性
       const iBase = baseForDate(pointDate) || m.preClose;
       const dir = (p.price ?? m.close) - iBase;
+      // 收盘时刻由 manifest.session 决定；序列尚未走到收盘时刻时「收」显示 -
+      const end = ctx!.dataset?.manifest?.session?.at?.(-1)?.close || TIME.SESSION_END;
+      const series = ctx!.getSeries();
+      const lastPt = series[series.length - 1] as IntradayPoint | undefined;
+      const closed = !!lastPt && (lastPt.time || '').slice(0, 5) >= end;
+      const openPrice = (today as Bar).open ?? m.close;
+      const closePrice = (today as Bar).close ?? p.price ?? m.close;
       metrics = [
         { label: '高', value: ((today as Bar).high ?? m.close).toFixed(2),
           tone: toneUpDown(((today as Bar).high ?? m.close) - iBase) },
         { label: '低', value: ((today as Bar).low ?? m.close).toFixed(2),
           tone: toneUpDown(((today as Bar).low ?? m.close) - iBase) },
         { label: '均', value: (p.avgPrice ?? m.close).toFixed(2), tone: toneUpDown((p.avgPrice ?? m.close) - iBase) },
+        { label: '开', value: openPrice.toFixed(2), tone: toneUpDown(openPrice - iBase) },
         { label: '量', value: fmtHeadQty(p.volume ?? 0), tone: toneUpDown(dir) },
         { label: '额', value: fmtHeadMoney(p.amount ?? 0), tone: toneUpDown(dir) },
         { label: '换', value: `${turnoverRateOf(p.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+        { label: '收', value: closed ? closePrice.toFixed(2) : '-',
+          tone: closed ? toneUpDown(closePrice - iBase) : undefined },
         ...limitMetrics,
       ];
       if (!item) note = '最新 · 划过图表查看明细';
+      else if (ctx!.pinnedCandle != null && ctx!.crosshair == null) note = '已定住 · 单击其他位置切换';
     }
     // 强调报价：当前价 / 涨跌额 / 涨跌幅，随光标实时联动
     const qBase = item || last;
@@ -417,9 +442,10 @@ export class PricePane extends PaneElement {
         const text = ctx!.period === '1d' ? bar.tradeDate.slice(5)
           : minuteAxis ? `${bar.tradeDate.slice(5)} ${bar.label ?? ''}`.trim()
             : (bar.label || bar.tradeDate.slice(5));
-        const tw = minuteAxis ? 72 : 50;
-        const tx = Math.max(kpr.x + 2, Math.min(kpr.x + kpr.w - tw, x - tw / 2));
-        ktimes.push({ x: tx, y: r.y + r.h - 16, text, color: PALETTE.textMuted });
+        // 标签严格以刻度 x 为中心：按实际文字半宽（日 K ≈15.5、分钟 ≈30）定位；
+        // 绘图区两侧留白（AXIS_GUTTER_L/R）足够容纳，故不再做边界钳制避免中心偏移。
+        const half = minuteAxis ? 30 : 15.5;
+        ktimes.push({ x: x - half, y: r.y + r.h - 16, text, color: PALETTE.textMuted });
       }
       // 跳空缺口标签：方向 / 价格区间 / 是否回补，只标视口内最近 3 条并做纵向避让
       const gapLabels: OverlayTextItem[] = [];
@@ -455,29 +481,37 @@ export class PricePane extends PaneElement {
       }
       // K 线：左右都显示价格刻度
       return [...ktimes, ...gapLabels,
-        ...axisScaleText(r, r.w, min, max, { count: 5, rightWidth: 58 })];
+        ...axisScaleText(r, r.w, min, max,
+          { count: 5, rightWidth: 58, skipLeftLast: true, skipRightLast: true })];
     }
     const { min, max, pre } = ctx!.priceScale as { min: number; max: number; pre?: number };
     // 时间轴统一基线 y=mainH-14：竞价段 9:15/9:20、连续竞价半小时刻度、收盘 15:00 同一行。
-    // 9:30 左对齐贴绘图区起点（避开竞价列 9:20），11:30/13:00 长文本居中，15:00 右对齐贴右端。
+    // 所有标签一律以刻度线为中心（x = 刻度 x - 文本半宽）；11:30/13:00 取两刻度中点，
+    // 15:00 用收盘数据点中心，不再做左 / 右贴边特例。
     const times: OverlayTextItem[] = [];
-    const pr = ctx!.plotRect(r);
+    const marks = ctx!.halfHourMarks(r);
     if (ctx!.isMultiDay) {
       // 多日：只在每个交易日起点标日期（MM/DD），避免 5 日重复半小时标签挤成一团
-      for (const m of ctx!.halfHourMarks(r)) {
+      for (const m of marks) {
         if (!m.dayStart) continue;
         const d = String(m.tradeDate || '');
         times.push({ x: m.x + 4, y: r.y + r.h - 16, text: d.slice(5), color: PALETTE.textMuted });
       }
     } else {
-      for (const m of ctx!.halfHourMarks(r)) {
+      for (const m of marks) {
         if (m.time === '13:00') continue;
-        const text = m.time === '11:30' ? '11:30/13:00' : m.time;
-        const x = m.time === '09:30' ? pr.x + 4
-          : (m.time === '11:30' ? m.x - 32 : m.x - 14);
-        times.push({ x, y: r.y + r.h - 16, text, color: PALETTE.textMuted });
+        if (m.time === '11:30') {
+          const pm = marks.find((k) => k.time === '13:00');
+          const center = pm ? (m.x + pm.x) / 2 : m.x;   // 11:30 与 13:00 两刻度正中间（||）
+          // 以「/」本身对齐中点：11:30 宽约 27.56 + '/' 半宽 1.71 @ 11px system-ui，
+          // 比整串半宽更精确，保证 / 与中间的 || 垂直对齐。
+          times.push({ x: center - NOON_SLASH_OFFSET, y: r.y + r.h - 16, text: '11:30/13:00', color: PALETTE.textMuted });
+          continue;
+        }
+        times.push({ x: m.x - 14, y: r.y + r.h - 16, text: m.time, color: PALETTE.textMuted });
       }
-      times.push({ x: pr.x + pr.w - 34, y: r.y + r.h - 16, text: '15:00', color: PALETTE.textMuted });
+      const last = ctx!.getSeries().length - 1;
+      times.push({ x: ctx!.xForIndex(last, r) - 14, y: r.y + r.h - 16, text: '15:00', color: PALETTE.textMuted });
     }
     // 口径统一：分时 pre 由 ctx.intradayBasePrice（单日昨收 / 多日末交易日昨收）每帧写入，
     // 右侧百分比刻度以它为统一 ref，单日与多日一致；pre 缺失时回退到该基准，避免除零/NaN。
@@ -488,12 +522,21 @@ export class PricePane extends PaneElement {
       return `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`;
     };
     // 分时：左边价格刻度、右边百分比刻度（0 轴居中单独标注）
+    // 分时价格轴 top..bottom 与 pane 等分网格不同源：按网格线 y 反算数值，
+    // 文字值与水平线严格对应；最下一档百分比上移到绘图区内侧底部，避开时间轴带的 15:00。
+    const axisTop = r.y + 10, axisBottom = r.y + r.h - 26;
+    const valueAt = (y: number): number => max - ((y - axisTop) / (axisBottom - axisTop)) * (max - min);
     return [...times,
       ...axisScaleText(r, width, min, max, {
         count: 5, leftX: AXIS_GUTTER_L - 6, rightFmt: pctFmt, skipLeftLast: true,   // 左刻度右对齐全局栏右边缘
+        // 最下档文字中心正落在价格轴下端（对应 lo / 端点百分比），底边刚好在时间轴带上方
+        valueAt, lastY: axisBottom - 7.7,
         rightColor: (v: number) => (v > ref + 1e-6 ? PALETTE.up : (v < ref - 1e-6 ? PALETTE.down : PALETTE.textMuted)),   // 红涨绿跌，基准为统一 ref
       }),
-      { x: r.x + r.w - AXIS_GUTTER_R + 6, y: r.y + r.h / 2 - 6, text: '0.00%', color: PALETTE.textMuted },
+      // 0 轴虚线的 y 与价格映射同源，文字中心精确落在虚线上
+      { x: r.x + r.w - AXIS_GUTTER_R + 6,
+        y: axisTop + ((max - ref) / (max - min)) * (axisBottom - axisTop) - 7.7,
+        text: '0.00%', color: PALETTE.textMuted },
     ];
   }
 }

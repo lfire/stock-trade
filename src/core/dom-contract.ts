@@ -11,6 +11,10 @@ export const CHART_HOVER_ROLE = 'chart-hover';
 export const IMAGE_MENU_ROLE = 'image-export-menu';
 /** 状态 JSON 粘贴弹窗 */
 export const STATE_JSON_DIALOG_ROLE = 'state-json-dialog';
+/** 工具栏溢出收纳浮层 */
+export const TOOLBAR_OVERFLOW_ROLE = 'toolbar-overflow-menu';
+/** 页头第二行指标溢出收纳浮层 */
+export const METRICS_OVERFLOW_ROLE = 'metrics-overflow-menu';
 /** 导出时需要冻结 scrollTop 的 light DOM 虚拟列表 */
 export const COVER_SCROLL_SELECTOR = '.cover-scroll';
 export const HIST_TAPE_SCROLL_SELECTOR = '.hist-tape-scroll';

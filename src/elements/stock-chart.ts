@@ -657,7 +657,7 @@ export class StockChart extends BaseElement {
       this.ctx!.setAuctionHover(null);
       this.ctx!.setClosingHover(null);
     });
-    // 单击（非双击）定住某根 K 线：稍作延迟，若 dblclick 到达则让位给「打开历史分时」
+    // 单击（非双击）定住某根数据点（K 线 / 分时 / 历史分时通用）：稍作延迟，若 dblclick 到达则让位
     add(c, 'click', (e: MouseEvent) => {
       // 拖动产生的 click 只消费标记，不取消已有定位、也不启动定住定时器
       if (this.suppressClick) {
@@ -666,8 +666,8 @@ export class StockChart extends BaseElement {
         this.pinTimer = 0;
         return;
       }
-      if (this.ctx?.mode !== 'candle' || e.detail > 1) return;
-      // 任何点击都先取消上一次定位；点在 K 线上时再由 210ms 定时器定住这一根
+      if (!this.ctx || e.detail > 1) return;
+      // 任何点击都先取消上一次定位；点在数据区内时再由 210ms 定时器定住该点
       this.ctx?.setPinnedCandle(null);
       const x = e.clientX - c.getBoundingClientRect().left;
       const i = this.ctx.indexAtX(x);

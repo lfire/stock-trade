@@ -79,10 +79,15 @@ export class IntradayRangeLayer {
     if (!ctx || ctx.mode !== 'intraday') return;
     const n = ctx.getSeries().length;
     if (!n) return;
-    // 右端锚定可视区最右侧的一个分时点位；左端按默认 1 小时向左，且不越过可视区左边界
+    // 右端锚定可视区最右侧的一个分时点位；左端优先取界面上可见的分时定位点，
+    // 否则按默认 1 小时向左，且不越过可视区左边界
     const vp = ctx.viewport;
     const end = Math.max(vp.start, Math.min(n - 1, vp.end - 1));
-    const start = Math.max(vp.start, end - INTRADAY_DEFAULT_RANGE_MINUTES);
+    const pin = ctx.pinnedCandle;
+    const visiblePin = pin != null && pin >= vp.start && pin < vp.end;
+    const start = visiblePin
+      ? Math.max(vp.start, Math.min(pin, end))
+      : Math.max(vp.start, end - INTRADAY_DEFAULT_RANGE_MINUTES);
     this.set({ start, end });
   }
 

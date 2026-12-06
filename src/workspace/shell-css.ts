@@ -98,14 +98,14 @@ export const WORKSPACE_SHELL_CSS: string = `
       }
       main {
         padding: 16px 20px;
-        max-width: 1500px;
+        max-width: 1640px;
         margin: 0 auto;
       }
       footer {
         padding: 14px 20px 28px;
         color: var(--page-muted);
         font-size: 12px;
-        max-width: 1500px;
+        max-width: 1640px;
         margin: 0 auto;
       }
       a {

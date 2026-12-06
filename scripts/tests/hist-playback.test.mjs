@@ -49,6 +49,9 @@ test('播放头单一真源：受控状态 + 曲线裁剪 + 光标独占 + 视�
   assert.ok(det.includes('hist-play-btn') && det.includes('createHistPlayback(')
     && det.includes('s.histPlayback?.destroy()'), '控制条挂载且在切离视图时销毁');
   assert.ok(tpl.includes('.detail-cover .hist-play {') && tpl.includes('.detail-cover .hist-play .hp-speeds {'));
+  assert.ok(det.includes("if (ctx.config().historicalTapeExpanded) ctx.patchConfig({ historicalTapeExpanded: false });")
+    && tpl.includes('.cover-intraday.hist-tape-expanded .hist-play { display: none; }'),
+    '历史明细展开态点播放先收起明细，避免播放条仍被隐藏');
   assert.ok(src('README.md').includes('历史分时播放'));
 });
 
@@ -75,7 +78,8 @@ test('播放体验：竞价自动关闭 / 恢复、进度条对齐时间轴、�
     && src('src/core/chart-context.ts').includes('declare playheadLive: boolean')
     && src('src/elements/indicator-pane.ts').includes('!ctx.playheadLive || liveBar'),
     '每帧时间都带秒，走完的分钟仍按完整数据绘制');
-  assert.ok(hs.includes("item(d.active ? '时间' : '收盘', time, 8)"), '时间槽固定 8ch，相邻项不被推动');
+  assert.ok(hs.includes("item('价格', q.price, 8, tone)") && !hs.includes("const time = (d.datetime"),
+    '历史行情条不再显示时间槽，价格起头且仍按 ch 定宽');
 });
 
 test('控制条只占左侧主副图列：布局层左列底部预留，右侧栏保持全高；控件两端对齐', async () => {

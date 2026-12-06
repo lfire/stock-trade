@@ -14,7 +14,7 @@ export function drawPaneCrosshair(out: number[], ctx: ChartContext, r: Rect): vo
     const x = ctx.xForIndex(ctx.crosshair, r);
     dashedV(out, r.y, r.y + r.h, x, 1, rgba(PALETTE.crosshair), 8, 5);
   }
-  if (ctx.mode === 'candle' && ctx.pinnedCandle != null) {
+  if (ctx.pinnedCandle != null) {
     const x = ctx.xForIndex(ctx.pinnedCandle, r);
     line(out, x, r.y, x, r.y + r.h, 1, rgba(PALETTE.crosshair));
   }

@@ -562,8 +562,9 @@ const mtSrc = readFileSync(path.join(root, 'src/algorithms/market-time.ts'), 'ut
 ok(aggSrc.includes('buildMinuteBars(') && mbSrc.includes('intradayBucket(m.p.time, n)')
   && mtSrc.includes('SESSION_MINUTES - 1'),
   '分钟 K 未按时段边界分桶');
-ok(readFileSync(path.join(root, 'src/elements/price-pane.ts'), 'utf8').includes("'日量比'"),
-  'K 线面板未标注日线量比口径');
+ok(readFileSync(path.join(root, 'src/elements/price-pane.ts'), 'utf8').includes("{ label: '量比'")
+  && !readFileSync(path.join(root, 'src/elements/price-pane.ts'), 'utf8').includes("'日量比'"),
+  'K 线面板量比标签未统一');
 ok(existsSync(path.join(root, 'scripts/tests/algorithm-regression.test.mjs')),
   '缺少独立基准的数值回归测试');
 // MACD 参数：固定默认 + 可配置
@@ -603,7 +604,8 @@ ok(existsSync(path.join(root, 'scripts/tests/p1-algorithm.test.mjs')),
 ok(ppSrc.includes("{ label: '高'") && ppSrc.includes("{ label: '低'")
   && /today[^\n]*\.high/.test(ppSrc) && /today[^\n]*\.low/.test(ppSrc),
   '分时明细缺少今日最高/最低价');
-ok(!ppSrc.includes("{ label: '价'") && !ppSrc.includes("{ label: '量比'"),
+const intradayDetail = ppSrc.slice(ppSrc.indexOf('// 分时明细：今日最高'), ppSrc.indexOf('// 强调报价'));
+ok(!ppSrc.includes("{ label: '价'") && !intradayDetail.includes("{ label: '量比'"),
   '分时明细仍显示「价」或「量比」');
 // K 线周期：11 个选项、顺序、默认日 K（复用上方 aggSrc）
 ok(aggSrc.includes("DEFAULT_PERIOD = '1d'"), '缺少默认日 K 常量');

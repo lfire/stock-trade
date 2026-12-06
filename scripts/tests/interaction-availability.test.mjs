@@ -158,10 +158,16 @@ test('历史分时行情条：迷你图 head-change 驱动，定宽项、涨跌�
     '行情条须由迷你图自身的 head-change 驱动（与主图页头同源）');
   const at = det.indexOf('mini.addEventListener(CHART_EVENTS.HEAD_CHANGE');
   assert.ok(at > 0 && at < det.indexOf('mini.setDataset({'), '须在 setDataset 前绑定，初始即显示收盘数据');
-  assert.ok(det.includes('style="width:${w}ch"') && det.includes("item('均价', metric('均'), 7, 'avg')"));
+  assert.ok(det.includes('style="--hq-w:${w}ch"') && det.includes("item('均价', metric('均'), 8, 'avg')"));
   const css = src('src/workspace/template.ts');
-  assert.ok(/\.detail-cover \.hist-quote \{[^}]*height: 20px;[^}]*overflow: hidden;[^}]*flex-wrap: wrap;/.test(css),
-    '窄屏时整项换到被裁掉的第二行，不出现半截文字');
+  const hs = src('src/workspace/historical-summary.ts');
+  assert.ok(/\.detail-cover \.hist-quote \{[^}]*overflow: hidden;[^}]*container-type: inline-size;/.test(css)
+    && css.includes('.detail-cover .hq-grid {')
+    && css.includes('grid-template-columns: repeat(6, max-content)')
+    && css.includes('grid-template-columns: repeat(3, max-content)')
+    && css.includes('@container (max-width: 620px)')
+    && hs.includes("'<div class=\"hq-grid\">'"),
+    '行情条以自身可用宽度为准，只允许 1 行 6 项 / 2 行各 3 项两种排列');
   assert.ok(css.includes('.detail-cover .hist-quote b.avg { color: var(--sw-avg'));
 });
 
@@ -170,9 +176,19 @@ test('历史分时：页头切换为所选交易日开 / 高 / 低 / 收，离�
   const head = src('src/workspace/head.ts');
   assert.ok(head.includes('export function setHeadOverride') && head.includes('renderHead(ctx, topOverride(ctx) ?? d)'),
     '覆盖期间主图 head-change 只缓存不渲染');
-  for (const k of ["label: '开'", "label: '高'", "label: '低'", "label: '收'", "label: '量'", "label: '额'", "label: '换'"]) {
+  for (const k of ["label: '开'", "label: '高'", "label: '低'", "label: '均'", "label: '收'", "label: '量'", "label: '额'", "label: '换'"]) {
     assert.ok(det.includes(k), `历史页头缺少 ${k}`);
   }
+  assert.ok(det.includes("{ label: '低', value: low.toFixed(2), tone: toneUpDown(low - pre) },\n      { label: '均',")
+    && det.includes('vwapOf(amount, volume, bar)'),
+    '均价紧跟「低」，取末点均价或成交额/成交量兜底，并与分时同款涨红跌绿');
+  const order = ["label: '高'", "label: '低'", "label: '均'", "label: '开'", "label: '量'", "label: '额'", "label: '换'", "label: '收'"];
+  const hist = src('src/workspace/historical-summary.ts');
+  const pp2 = src('src/elements/price-pane.ts');
+  assert.ok(order.every((k, i) => i === 0 || hist.indexOf(order[i - 1]) < hist.indexOf(k)),
+    '历史分时页头顺序与分时统一');
+  assert.ok(pp2.includes("label: '收', value: closed ? closePrice.toFixed(2) : '-'"),
+    '分时未收盘时「收」显示 -');
   assert.ok(det.includes("modeLabel: '历史分时'"));
   assert.ok(det.includes("set === 'intraday' ? (date ? historicalDayHead(ctx, date) : null)"), '历史分时页头取所选交易日');
   assert.ok(det.includes('if (!s.detailCover) { setHeadOverride(ctx, null); return; }'), '关闭覆盖视图恢复');
@@ -359,6 +375,9 @@ test('覆盖视图切换视角：共用信息条随视角更新，离开大单�
     '释放大单透视 RO / 监听须在分支外，切到历史分时时同样执行');
   assert.ok(d.includes("count.textContent = `历史分时 · ${date ?? '未选择交易日'}"),
     '历史分时必须改写各视角共用的 cover-count，否则停留在上一个工具的内容');
+  assert.ok(d.includes("const t = (d.datetime || '').split(' ')[1] || (series ? '15:00' : '')")
+    && d.includes("${t ? ` ${t}` : ''}"),
+    '历史分时标题日期带时刻：hover / 定位取该分钟，收盘回落 15:00');
   assert.ok(d.includes('全景盘口 · ${p.time}') && d.includes('${detailLabel(ctx)} · 共 ${total} 条')
     && src('src/workspace/big-order.ts').includes('大单透视 · ${day.date}'),
     '逐笔 / 全景 / 大单三个视角各有自己的信息条内容');
@@ -381,6 +400,9 @@ test('K 线单击定住：hover 优先、划出回落、双击让位历史分时
   assert.ok(src('src/events.ts').includes("PINNED_CANDLE_CHANGE: 'pinned-candle-change'")
     && src('src/types.ts').includes("'pinned-candle-change': CustomEvent"));
   assert.ok(src('README.md').includes('单击定住'));
+  assert.ok(chart.includes("if (!this.ctx || e.detail > 1) return;")
+    && price.includes('已定住 · 单击其他位置切换'),
+    '单击定住扩展到分时与历史分时，分时明细给出定住提示');
 });
 
 test('历史分时改为功能按钮：无日期下拉，按定位 K 线日期打开、无数据提示', () => {
@@ -408,7 +430,7 @@ test('hover 虚线 / 定住实线常驻；区间统计默认 5 周期且从定�
   assert.ok(geo.includes('export function dashedV'), '竖向虚线工具与 dashedH 对称');
   assert.ok(helper.includes('dashedV(out, r.y, r.y + r.h, x')
     && helper.includes('line(out, x, r.y, x, r.y + r.h')
-    && helper.includes("if (ctx.mode === 'candle' && ctx.pinnedCandle != null)"),
+    && helper.includes('if (ctx.pinnedCandle != null)'),
     '单一真源：hover 虚线与定住实线各自独立绘制，定住线常驻');
   assert.ok(price.includes('drawPaneCrosshair(out, ctx, r)')
     && indicator.includes('drawPaneCrosshair(out, ctx, r)')
@@ -472,7 +494,8 @@ test('历史分时工具栏按钮命名为「历史明细」，展开态以按�
 test('历史分时与大单透视的日期选择器同款：大单侧栏不再覆盖共享日期控件尺寸', () => {
   const tpl = readFileSync(join(root, 'src/workspace/template.ts'), 'utf8');
   assert.ok(!/\.bo-side-head \.hist-date-(trigger|group)/.test(tpl), '大单侧栏不得单独改写日期触发器宽度 / 间距');
-  assert.ok(tpl.includes('.detail-cover .hist-date-trigger { min-width: 124px; }'), '共享样式为唯一真源');
+  assert.ok(tpl.includes('.detail-cover .hist-date-trigger { min-width: 104px; }'), '共享样式为唯一真源');
+  assert.ok(tpl.includes('clamp(288px, 26%, 330px)'), '侧栏下限取头部控件最小需求，到达后不再压缩');
 });
 
 test('所有下拉组件：统一自绘箭头留白 10px，激活样式仅操作时出现', () => {
@@ -493,4 +516,6 @@ test('所有下拉组件：统一自绘箭头留白 10px，激活样式仅操作
     && !tpl.includes('url("data:image/svg+xml'),
     '大单透视两处下拉不再单独定义箭头或激活样式');
   assert.ok(src('README.md').includes('### 下拉样式统一'));
+  assert.ok(tpl.includes('@container (max-width: 320px)') && tpl.includes('--hq-w: 6.5ch !important'),
+    '极窄时只压缩尺寸不改变排列，避免信息被遮挡');
 });

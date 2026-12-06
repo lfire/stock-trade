@@ -64,7 +64,8 @@ const DETAIL_SKELETON = `
 const EMPTY_HINTS: LayoutHints = { auctionWidth: 0, chipWidth: 0, sideWidth: 0 };
 const EMPTY_STATE: DetailLayoutInput['state'] = {
   mode: 'intraday', auctionEnabled: false, chipsEnabled: false,
-  isMultiDay: false, openAuctionCount: 0, closeAuctionCount: 0, panes: [],
+  isMultiDay: false, openAuctionCount: 0, closeAuctionCount: 0,
+  visibleCount: 1, seriesCount: 1, panes: [],
 };
 
 /** module-mounted 事件的 detail（mount / unmount 共用一个事件名） */

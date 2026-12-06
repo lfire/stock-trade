@@ -22,7 +22,7 @@ test('所有标题栏 / 信息栏数值：着色、字重、标签与定宽统�
     && tpl.includes('.detail-cover .bo-cost b {') && tpl.includes('.detail-cover .bo-kv dd {'),
     '大单透视统计条数值 500');
   // 2) 平盘 / 无方向：所有容器统一 --sw-muted，且大单透视 tone 返回 flat 而非空类
-  assert.ok(tpl.includes('.metrics .metric b.flat { color: var(--sw-muted')
+  assert.ok(tpl.includes('.metrics .metric b.flat, .limit-values .metric b.flat { color: var(--sw-muted')
     && tpl.includes('.detail-cover .hist-quote b.flat { color: var(--sw-muted')
     && tpl.includes('.detail-cover .sc-irange-stats .flat') === false, '页头 / 历史行情条平盘中性灰');
   assert.ok(tpl.includes('.detail-cover .bo-root .flat,') && tpl.includes('.detail-cover .bo-net b.flat,')
@@ -41,7 +41,7 @@ test('所有标题栏 / 信息栏数值：着色、字重、标签与定宽统�
   assert.ok(tpl.includes('min-width: 6.5ch; text-align: right'), '大单透视副图读数定宽右对齐');
   // 5) 页头着色单一真源仍是主题变量
   assert.ok(pane.includes('toneUpDown(b.open - base)')
-    && tpl.includes('.metrics .metric b.up { color: var(--sw-up'));
+    && tpl.includes('.metrics .metric b.up, .limit-values .metric b.up { color: var(--sw-up'));
   assert.ok(src('README.md').includes('### 信息栏数值样式对齐'));
 });
 
@@ -59,16 +59,36 @@ test('标题栏数据项防跳动：所有定宽槽位同源，内容变化不�
   assert.ok(book.includes('.seg button.lvl{min-width:42px'),
     '盘口 5 档 / 10 档按钮定宽 42px，标题栏与右侧入口不跳动');
   // 既有槽位仍是单一真源（回归保护）
-  assert.ok(tpl.includes('.metrics .metric b {') && tpl.includes('font-variant-numeric: tabular-nums')
+  assert.ok(tpl.includes('.metrics .metric b, .limit-values .metric b {') && tpl.includes('font-variant-numeric: tabular-nums')
     && tpl.includes('.quote b {') && tpl.includes('.ma-item b {') && tpl.includes('width: 52px')
-    && tpl.includes('flex: 0 0 104px') && tpl.includes('min-width: 7ch')
+    && tpl.includes('flex: 0 0 76px') && tpl.includes('min-width: 7ch')
     && tpl.includes('min-width: 6.5ch; text-align: right')
     && tpl.includes('.hp-now { font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }'),
     '页头报价 / MA / 日期 / 至今 / 指标 / 播放时钟 / 副图读数槽位齐全');
-  assert.ok(hist.includes('style="width:${w}ch"') && hist.includes("item(d.active ? '时间' : '收盘', time, 8)"),
-    '历史行情条每项按 ch 定宽、时间槽固定 8ch');
+  assert.ok(hist.includes('style="--hq-w:${w}ch"') && hist.includes("item('价格', q.price, 8, tone)"),
+    '历史行情条每项按 ch 定宽，从价格起头');
   assert.ok(chart.includes('style="width:${width}ch"') && chart.includes('.iv b{display:inline-block;color:var(--iv-c)'),
     '副图信息栏每个数值按 ch 定宽');
   assert.ok(pane.includes('toneUpDown(b.open - base)'), '页头数值着色不受定宽影响');
   assert.ok(src('README.md').includes('### 信息栏防跳动'));
+  assert.ok(src('src/elements/price-pane.ts').includes('m.x - 14')
+    && src('src/elements/price-pane.ts').includes('NOON_SLASH_OFFSET')
+    && src('src/elements/price-pane.ts').includes('xForIndex(last, r) - 14')
+    && src('src/core/chart-context.ts').includes('r.w / (2 * this.openAuction.length) - 14'),
+    '时间轴刻度标签一律居中：边界刻度不以贴边特例处理，午休合并标签居中于两刻度中点');
+  assert.ok(src('src/elements/price-pane.ts').includes('const half = minuteAxis ? 30 : 15.5;')
+    && src('src/elements/price-pane.ts').includes('skipRightLast: true')
+    && src('src/elements/pane-base.ts').includes('skipRightLast?: boolean'),
+    'K 线日期标签按实际半宽严格居中于刻度，两端价格数字让位不粘连');
+  assert.ok(src('src/elements/price-pane.ts').includes('tickBars')
+    && src('src/elements/price-pane.ts').includes('r.y + r.h - 22')
+    && src('src/elements/price-pane.ts').includes('xForIndex(bi, r)'),
+    'K 线日期刻度带与标签同源的短竖线位置标志');
+  assert.ok(src('src/elements/pane-base.ts').includes('valueAt?: (y: number) => number')
+    && src('src/elements/pane-base.ts').includes('gridY - (opts.halfText ?? 7.7)')
+    && src('src/elements/price-pane.ts').includes('valueAt, lastY: axisBottom - 7.7')
+    && src('src/elements/price-pane.ts').includes("text: '0.00%'"),
+    '分时价格 / 百分比刻度按水平线反算数值并垂直居中，最下百分比移入绘图区内侧底部');
 });
+  assert.ok(src('src/workspace/head.ts').includes("(d.datetime || '').length > 10"),
+    '带时刻的日期自动放宽槽位，避免分时时间被省略');

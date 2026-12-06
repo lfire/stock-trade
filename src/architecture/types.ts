@@ -59,6 +59,9 @@ export interface LayoutInput {
     isMultiDay: boolean;
     openAuctionCount: number;
     closeAuctionCount: number;
+    /** 当前视口点数与序列总点数：竞价列按时间尺比例一起缩放（缺省视为全量） */
+    visibleCount?: number;
+    seriesCount?: number;
     /** 参与布局的 pane 槽位（纯数据，顺序与 Container 的 panes 数组一致） */
     panes: ReadonlyArray<PaneSlot>;
   };

@@ -114,7 +114,7 @@ export class ChartContext {
   declare viewport: { start: number; end: number };
   declare priceScale: { min: number; max: number; pre?: number; dev?: number; symmetrical?: boolean };
   declare crosshair: number | null;
-  /** K 线单击定住的数据点索引；hover 优先，划出后回落到它，null 表示显示最新一根 */
+  /** 单击定住的数据点索引（K 线 / 分时 / 历史分时通用）；hover 优先，划出后回落到它 */
   declare pinnedCandle: number | null;
   declare auctionHover: number | null;
   declare closingHover: number | null;
@@ -257,12 +257,14 @@ export class ChartContext {
   /** 视口：钳制到当前序列范围，避免负数 / start>end / 越界导致 xForIndex 产生 NaN */
   setViewport({ start = 0, end }: { start?: number; end?: number } = {}) {
     const n = this.getSeries().length;
+    const beforeCount = Math.max(1, this.viewport.end - this.viewport.start);
     const clamp = (v: number | undefined, fallback: number) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(n, Number(v))) : fallback);
     const s = clamp(start, 0), e = Math.max(s, clamp(end, n));
     this.viewport = { start: s, end: e };
     // 横向平移后旧 hover 索引已失效：清掉光标，页头 / 筹码峰回落到可见区最右侧一根
     if (this.crosshair != null) this.setCrosshair(null);
     this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { start: s, end: e, mode: this.mode });
+    if (e - s !== beforeCount) this.applyLayout?.();   // 视口长度变化 → 竞价列按时间尺重算
     this.requestRender();
     return { ...this.viewport };
   }
@@ -679,7 +681,7 @@ export class ChartContext {
     this.requestRender();
   }
 
-  /** 单击 K 线定住某根：hover 时仍显示光标处，划出图表后页头 / 副图数值回落到这根 */
+  /** 单击定住某个数据点：hover 时仍显示光标处，划出图表后页头 / 副图数值回落到它 */
   setPinnedCandle(index: number | null): void {
     const s = this.getSeries();
     if (index != null && (index < 0 || index >= s.length)) index = null;
@@ -727,6 +729,7 @@ export class ChartContext {
     this.viewport = { start, end: start + count };
     if (this.crosshair != null) this.setCrosshair(null);
     this.emit(CHART_EVENTS.VIEWPORT_CHANGE, { ...this.viewport });
+    this.applyLayout?.();   // 竞价区间随时间尺比例一起缩放
     this.requestRender();
   }
 
@@ -792,6 +795,8 @@ export class ChartContext {
         isMultiDay: this.isMultiDay,
         openAuctionCount: this.openAuction.length,
         closeAuctionCount: this.closeAuction.length,
+        visibleCount: this.visibleCount(),
+        seriesCount: this.getSeries().length,
         panes: slots,
       },
     };
@@ -894,7 +899,9 @@ export class ChartContext {
         r, v, pts: this.openAuction, title: '',   // 竞价段顶部不再显示「集合竞价」标题
         // 9:25 去掉：与主图 9:30 起点标签相邻会重叠，时间轴在 9:30 处接续
         ticks: [
-          { x: r.x + 4, text: '9:15' }, { x: r.x + r.w * 0.5 - 14, text: '9:20' },
+          // 9:15 与 9:20 一样居中于各自刻度（首节点中心 / 竞价列中点），不再左贴边
+          { x: r.x + r.w / (2 * this.openAuction.length) - 14, text: '9:15' },
+          { x: r.x + r.w * 0.5 - 14, text: '9:20' },
         ],
         hover: this.auctionHover, hoverTitle: '竞价', floatLeft: false,
         basePrice: this.dataset!.manifest.preClose, pctLabel: '较昨收',
