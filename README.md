@@ -952,6 +952,8 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 ## 通过 GitHub Actions 发布
 
+发布白名单为 `dist` / `README.md` / `LICENSE`，**示例数据（`src/data/`）、示例页与本地脚本均不进包**；组件模板与算法层也不内置示例标的，标的标识由数据注入。
+
 仓库内置 [`.github/workflows/publish.yml`](https://github.com/lfire/stock-trade/blob/main/.github/workflows/publish.yml)，发布到官方 `https://registry.npmjs.org/`。
 
 | 触发方式 | 行为 |

@@ -2315,8 +2315,8 @@ const TEMPLATE_SLICES: readonly TemplateSlice[] = [
           <div class="hdr-row">
             <div class="hdr-left">
               <div class="brand">
-                <b id="head-name">贵州茅台</b
-                ><span id="head-symbol">600519.SH</span>
+                <b id="head-name">—</b
+                ><span id="head-symbol"></span>
               </div>
               <div class="quote up" id="head-quote">
                 <b id="q-price">—</b>

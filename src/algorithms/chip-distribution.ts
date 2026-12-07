@@ -7,9 +7,6 @@ import type { Bar, ChipStat, ChipHistogram, ChipDataset } from '../types';
 import { r2, r6 } from './rounding';
 import { vwapOf } from './vwap';
 
-/** 示例标的（脚本模块级常量 SYMBOL，运行时纯函数内联保留）。 */
-const SYMBOL = '600519.SH';
-
 /** 筹码峰单日 9 项统计（不含 date）；与 summarize(:222-242) 逐字一致。 */
 export function summarizeChipStats(
   grid: number[], ratios: number[], close: number,
@@ -41,6 +38,8 @@ export interface ChipDistributionOptions {
   lookback?: number;
   decay?: number;
   shape?: 'triangular' | 'uniform';
+  /** 标的标识由调用方注入（不再把示例标的内置进发布包） */
+  symbol?: string;
 }
 
 /** 基于真实日 K + 换手率的成本分布模型；逐字搬 buildChips(:244-296)。 */
@@ -90,7 +89,7 @@ export function buildChipDistribution(
     histograms.push({ date: b.tradeDate, ratios });
   });
   return {
-    symbol: SYMBOL, adjust: 'qfq', algorithm: `${SHAPE}-cost-distribution`,
+    symbol: opts.symbol ?? '', adjust: 'qfq', algorithm: `${SHAPE}-cost-distribution`,
     // 交易所不发布持仓成本；筹码分布是软件按历史成交/换手率反推的估算模型
     source: 'estimated-model', estimated: true,
     bins: BINS, lookback: LOOKBACK, priceGrid,

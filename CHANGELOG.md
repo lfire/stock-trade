@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- 清理组件发包中的示例数据：模板页头初始「贵州茅台 / 600519.SH」改为中性占位，筹码分布算法不再硬编码示例标的（改为 `opts.symbol` 由 `deriveDataset` 注入 `manifest.symbol`），输入契约提示文案去掉具体代码；新增发布门禁契约，`npm pack` 复查包内无示例标的与 `src/data`。
+
 - Tushare demo 权限分类补充开盘集合竞价 `stk_auction_o` 与收盘集合竞价 `stk_auction_c`：二者属非积分特权接口，登记到 `INDEPENDENT_APIS`，一律走正常 token（兜底）。
 
 - 修复 `price-pane.overlayText()` 在序列为空 / 视口未对齐的空帧读取 `undefined.preClose` 抛 `TypeError`；空序列改为不渲染页头明细。

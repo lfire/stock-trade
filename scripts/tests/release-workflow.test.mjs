@@ -56,3 +56,13 @@ test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；�
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
   assert.equal(pkg.version, lock.version, 'package.json 与 package-lock.json 版本须一致');
 });
+
+test('发布包不含示例数据：白名单只含 dist / README / LICENSE，示例标的与数据目录不进包', () => {
+  assert.deepEqual(pkg.files, ['dist', 'README.md', 'LICENSE'], '发布白名单不得含 src/data 或示例页');
+  assert.ok(!readFileSync(join(root, 'src/workspace/template.ts'), 'utf8').includes('贵州茅台')
+    && !readFileSync(join(root, 'src/algorithms/chip-distribution.ts'), 'utf8').includes('600519.SH')
+    && !readFileSync(join(root, 'dist/workspace/template.js'), 'utf8').includes('贵州茅台'),
+    '组件模板 / 算法层不得内置示例标的名称或代码');
+  assert.ok(readFileSync(join(root, 'src/core/derive-dataset.ts'), 'utf8').includes('{ symbol: manifest.symbol }'),
+    '筹码分布的标的标识由调用方注入');
+});

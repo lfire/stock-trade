@@ -51,7 +51,7 @@ export const INPUT_CONTRACT: Readonly<Record<InputKey | 'manifest', InputSpec>> 
     key: 'manifest', label: '标的与交易日元信息', shape: '对象', availability: 'required-meta',
     sources: '交易所 / 行情接口的证券基本资料与当日行情头（代码、名称、昨收、开收盘）；流通股本取自上市公司定期报告或行情软件 F10',
     conventions: [
-      'symbol 采用「代码.交易所」形式（如 600519.SH / 000001.SZ / 688xxx.SH / 8xxxxx.BJ）',
+      'symbol 采用「6 位代码.交易所」形式（后缀 .SH / .SZ / .BJ）',
       'limitRate 按板块：主板 0.1、创业板 / 科创板 0.2、主板 ST 0.05、北交所 0.3',
       'preClose / open / close 必须与当日日 K 一致；换手率 = 成交量 ÷ 流通股本',
       'session 为连续竞价时段，A 股为 09:30–11:30、13:00–15:00',

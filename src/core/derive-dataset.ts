@@ -523,7 +523,7 @@ export function deriveDataset(base: ChartDataset, options?: DeriveOptions): Char
     : undefined;
 
   // 6) L1 派生数据集
-  const chips = has('chips') ? buildChipDistribution(bars) : undefined;
+  const chips = has('chips') ? buildChipDistribution(bars, { symbol: manifest.symbol }) : undefined;
   const intradayMulti = has('intradayMulti')
     ? anchorIntradayMulti(
       buildIntradayMulti(bars, intraday, 5), bars, manifest.tradeDate,
