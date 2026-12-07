@@ -551,7 +551,8 @@ const CSS_SOURCE: string = `
       .metrics [data-role="metrics-overflow-menu"] .metric { justify-content: space-between; gap: 12px; }
       .metrics .metric b, .limit-values .metric b {
         font-weight: 500;
-        width: 58px;
+        /* 成交量「7251.1万股」等长数值也能完整显示；固定槽宽保证两行数字严格右对齐、划过不跳动 */
+        width: 76px;
         text-align: right;
         font-variant-numeric: tabular-nums;
         color: var(--sw-text, #1F2329);

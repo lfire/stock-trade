@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- 信息栏数值槽由 58px 放宽到 76px：成交量「7251.1万股」等长数值完整显示，数字仍严格右对齐且两行不跳动。
+
 - 信息栏数值槽统一 58px 右对齐（K 线明细移除逐项 `width`），4+4 网格上下严格对齐；换手率与量比缺失时经 `fmtTurnover()` 统一显示 `-`，不再出现 `Infinity%` / 截断，也不报错。
 
 - 新增 Tushare 实时数据示例入口 `tushare.html`：页面壳提供 Token 配置（localStorage 缓存）与股票切换，按 doc_id=130 协议经同源 `/api/tushare` 无状态代理取 `daily` 日 K 与 `stk_mins` 最新分时，复用 `dist/pure.js` 的 `buildDatasetFromTushare` 注入组件；组件本体保持纯输入。新增接入契约测试。 代理缺失时页面给出重启 `npm run serve` 的明确诊断，启动日志打印代理端点。
