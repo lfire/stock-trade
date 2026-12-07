@@ -157,7 +157,7 @@ ws.data = deriveDataset(raw, options);
 
 **统一口径**：价格 = 元；成交量 = **股**（公开接口常返回「手」，需 × 100）；成交额 = 元；百分比 = 数值（如 `1.77` 表示 1.77%）；时间 = 市场本地字符串；`timestamp` = UTC 毫秒。集合竞价的 `matchedQty` / `unmatchedQty` 以「手」为单位。日 K 与分时须自洽：`low ≤ min(open, close) ≤ max(open, close) ≤ high`、`preClose` 与上一根 `close` 衔接、连续竞价段分时量合计等于当日日 K 量。
 
-完整字段说明（含单位、来源可得性与市面口径约束）在代码契约 `INPUT_CONTRACT` 中，也可查看仓库的 [`docs/05-数据输入契约与模块出入参.md`](https://github.com/lfire/stock-trade/blob/main/docs/05-数据输入契约与模块出入参.md)。
+完整字段说明（含单位、来源可得性与市面口径约束）在代码契约 `INPUT_CONTRACT` 中，也可查看仓库的 [`docs/05-数据输入契约与模块出入参.md`](https://github.com/lfire/stock-trade/blob/main/docs/05-数据输入契约与模块出入参.md)。 若准备通过外部接口自行采集数据，见 [`docs/09-外部数据采集清单与结构定义.md`](https://github.com/lfire/stock-trade/blob/main/docs/09-外部数据采集清单与结构定义.md)（6 份外部输入、TS 结构定义、Tushare 采集映射与单位换算）。
 
 **外部数据源（Tushare Pro）接入**：`daily` 的成交量是「手」、成交额是「千元」，`daily_basic.float_share` 是「万股」，`stk_limit` 提供官方涨跌停价，且日线本身未复权——与上述口径存在系统性差异。纯函数适配层 `buildDatasetFromTushare()`（从 `pure` 子入口导出，SSR 安全）把 Tushare HTTP 的 `fields/items` 一次映射为标准 `ChartDataset`，统一代码 / 日期 / 时间 / 单位 / 复权 / 官方涨跌停价 / 筹码口径；`manifest.limitPricesByDate` 存在时涨跌停价优先用官方值。集合竞价逐 9 秒过程、Level-2 逐笔委托与十档全景盘口在 Tushare 公开 HTTP 接口无等价数据，适配层保持留空，由缺数据降级体系隐藏入口。完整差异矩阵与用法见 [`docs/08-Tushare接口对齐分析.md`](https://github.com/lfire/stock-trade/blob/main/docs/08-Tushare接口对齐分析.md)。
 
@@ -948,7 +948,6 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 运行：`npm run serve` 后访问 `http://127.0.0.1:8080/tushare.html`（端口占用会自动顺延），配置 Token 即可加载。**必须用 `npm run serve` 启动**（其它静态服务器没有 `/api/tushare` 路由）；若服务在代理加入前已启动，需**重启**——Node 进程不会热更新 `scripts/serve.mjs`。代理可用时启动日志会打印 `Tushare 代理：POST /api/tushare`，页面拿到 404 也会给出同样的重启提示。
 
-- **竞价汇总**：`stk_auction_o`（开盘，doc_id=353）/ `stk_auction_c`（收盘，doc_id=354）属非积分特权接口，走正常 token；官方只给**每股票每日一条 OHLC 汇总**（`open/high/low/close/vol/amount/vwap`），无 9 秒虚拟撮合过程数据，因此 demo 只在页面诊断区展示汇总，并纳入失败重试与补全按钮体系；组件竞价列按 `docs/08` 的既定结论由缺数据降级体系隐藏，**不伪造 `AuctionPoint[]`**。
 - **竞价汇总**：`stk_auction_o`（开盘，doc_id=353）/ `stk_auction_c`（收盘，doc_id=354）属非积分特权接口，走正常 token；官方只给**每股票每日一条 OHLC 汇总**（`open/high/low/close/vol/amount/vwap`），无 9 秒虚拟撮合过程数据，因此 demo 只在页面诊断区展示汇总，并纳入失败重试与补全按钮体系；组件竞价列按 `docs/08` 的既定结论由缺数据降级体系隐藏，**不伪造 `AuctionPoint[]`**。
 - **失败重试与数据补全**：任一接口失败后按 **3 / 6 / 10 秒**自动重试 3 次（切换股票会中止过期重试链）；仍失败的接口记入账本，顶部「**数据补全刷新**」按钮只重发这些接口并把成功结果重新组装进组件，全部成功时按钮置灰。重试期间状态栏显示当前接口与等待秒数。
 

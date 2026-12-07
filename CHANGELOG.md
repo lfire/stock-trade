@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- 新增 `docs/09-外部数据采集清单与结构定义.md`：完整形态所需 6 份外部输入（manifest + bars/intraday/auction/depth/orders）、可直接用于采集脚本的 TS 结构定义、Tushare 接口映射与单位换算、采集顺序/校验、当前 demo 覆盖缺口；README 加索引并清理重复段。
+
 - Tushare demo 接入 `stk_auction_o` / `stk_auction_c` 竞价汇总（正常 token、失败重试与补全体系），页面诊断区展示每交易日一条 OHLC 汇总；公开接口无 9 秒过程数据，不伪造组件竞价序列。
 
 - 清理组件发包中的示例数据：模板页头初始「贵州茅台 / 600519.SH」改为中性占位，筹码分布算法不再硬编码示例标的（改为 `opts.symbol` 由 `deriveDataset` 注入 `manifest.symbol`），输入契约提示文案去掉具体代码；新增发布门禁契约，`npm pack` 复查包内无示例标的与 `src/data`。
