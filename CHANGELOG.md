@@ -2,9 +2,7 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
-- 新增 Tushare 实时数据示例入口 `tushare.html`：页面壳提供 Token 配置（localStorage 缓存）与股票切换，按 doc_id=130 协议经同源 `/api/tushare` 无状态代理取 `daily` 日 K 与 `stk_mins` 最新分时，复用 `dist/pure.js` 的 `buildDatasetFromTushare` 注入组件；组件本体保持纯输入。新增接入契约测试。
-
-- 新增 Tushare 实时数据示例入口 `tushare.html`：页面壳提供 Token 配置（localStorage 缓存）与股票切换，按 doc_id=130 协议经同源 `/api/tushare` 无状态代理取 `daily` 日 K 与 `stk_mins` 最新分时，复用 `dist/pure.js` 的 `buildDatasetFromTushare` 注入组件；组件本体保持纯输入。新增接入契约测试。
+- 新增 Tushare 实时数据示例入口 `tushare.html`：页面壳提供 Token 配置（localStorage 缓存）与股票切换，按 doc_id=130 协议经同源 `/api/tushare` 无状态代理取 `daily` 日 K 与 `stk_mins` 最新分时，复用 `dist/pure.js` 的 `buildDatasetFromTushare` 注入组件；组件本体保持纯输入。新增接入契约测试。 代理缺失时页面给出重启 `npm run serve` 的明确诊断，启动日志打印代理端点。
 
 - 发布通道统一为 GitHub Actions（推送 `v*` tag 触发 `publish.yml`），本地不再执行 `npm publish`；`prepublishOnly` 前置 `scripts/assert-ci-publish.mjs` 防呆，非 CI 环境直接终止，应急可用 `CI_PUBLISH_ALLOW_LOCAL=1` 放行。README「本机发布」段改为「发布通道：统一走 CI」，并清理重复句。
 

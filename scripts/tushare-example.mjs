@@ -50,6 +50,9 @@ async function query(apiName, params, fields = '') {
     body: JSON.stringify({ api_name: apiName, token, params, fields }),
   });
   const j = await r.json().catch(() => ({ code: -1, msg: `HTTP ${r.status} 非 JSON 响应` }));
+  if (r.status === 404 || j.code === -1) {
+    throw new Error(`同源代理 ${API} 不可用（HTTP ${r.status}）：请用 npm run serve 启动服务，若服务在改动前已启动需重启（Node 进程不会热更新）`);
+  }
   if (j.code !== 0) {
     const hint = j.code === 2002 ? '（积分 / 权限不足）' : '';
     throw new Error(`${apiName}：${j.msg || `code ${j.code}`}${hint}`);

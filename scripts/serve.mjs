@@ -90,6 +90,7 @@ function listen(port, attempt = 0) {
     console.log(`Stock Chart 静态服务已启动 → http://127.0.0.1:${port}/index.html`);
     console.log(`目录 ${root}`);
     console.log('Cache-Control: no-store（开发期不会缓存旧模块）');
+    console.log('Tushare 代理：POST /api/tushare → https://api.tushare.pro（无状态转发）');
   });
 }
 
