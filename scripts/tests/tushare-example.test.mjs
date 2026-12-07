@@ -14,6 +14,10 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
   const serve = src('scripts/serve.mjs');
   assert.ok(page.includes('<stock-workspace id="workspace">') && page.includes('scripts/tushare-example.mjs'),
     '新示例入口复用同一个 workspace 组件');
+  assert.ok(page.includes('id="ts-refresh"') && page.includes('数据补全刷新')
+    && shell.includes('RETRY_DELAYS = [3000, 6000, 10000]') && shell.includes('queryWithRetry')
+    && shell.includes('async function refreshFailed()') && shell.includes('syncRefresh'),
+    '失败后 3/6/10 秒自动重试 3 次；全局补全按钮只重发失败接口，全成功时置灰');
   assert.ok(page.includes('id="ts-backup-token"') && page.includes('id="ts-fast-api"')
     && page.includes('backup_token') && page.includes('积分高速服务器'),
     '双 Token 与积分高速服务器配置入口齐备');
@@ -41,11 +45,8 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
   assert.ok(serve.includes("url.pathname === '/api/tushare'") && serve.includes('http://tus.sxdata.top/tu_share/')
     && !serve.includes('writeFile') && !serve.includes('localStorage'),
     '同源无状态代理转发，服务端不缓存 / 不落盘 Token');
-  assert.ok(shell.includes('let mins = empty, minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
-    && shell.includes('19:00:00') && !/optional\(query\('stk_mins'/.test(shell),
-    'stk_mins 单独处理并保留失败原因，查询覆盖近 30 天与官方 19:00 结束时间');
-  assert.ok(shell.includes('let mins = empty, minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
-    && shell.includes('19:00:00') && !/optional\(query\('stk_mins'/.test(shell),
+  assert.ok(shell.includes('let minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
+    && shell.includes('19:00:00') && shell.includes("queryWithRetry('stk_mins'"),
     'stk_mins 单独处理并保留失败原因，查询覆盖近 30 天与官方 19:00 结束时间');
   assert.ok(shell.includes('同源代理 ${API} 不可用') && serve.includes('Tushare 代理：POST /api/tushare'),
     '代理缺失时给出重启服务的明确诊断，启动日志打印代理端点');

@@ -948,6 +948,8 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 运行：`npm run serve` 后访问 `http://127.0.0.1:8080/tushare.html`（端口占用会自动顺延），配置 Token 即可加载。**必须用 `npm run serve` 启动**（其它静态服务器没有 `/api/tushare` 路由）；若服务在代理加入前已启动，需**重启**——Node 进程不会热更新 `scripts/serve.mjs`。代理可用时启动日志会打印 `Tushare 代理：POST /api/tushare`，页面拿到 404 也会给出同样的重启提示。
 
+- **失败重试与数据补全**：任一接口失败后按 **3 / 6 / 10 秒**自动重试 3 次（切换股票会中止过期重试链）；仍失败的接口记入账本，顶部「**数据补全刷新**」按钮只重发这些接口并把成功结果重新组装进组件，全部成功时按钮置灰。重试期间状态栏显示当前接口与等待秒数。
+
 ## 通过 GitHub Actions 发布
 
 仓库内置 [`.github/workflows/publish.yml`](https://github.com/lfire/stock-trade/blob/main/.github/workflows/publish.yml)，发布到官方 `https://registry.npmjs.org/`。

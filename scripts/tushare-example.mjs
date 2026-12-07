@@ -2,8 +2,8 @@
  * Tushare 实时数据示例的页面壳逻辑（不属于组件本身，也不进入发包代码）。
  *
  * 职责边界：组件 <stock-workspace> 不 fetch、不读 localStorage、不解析 URL；
- * 这里负责双 Token 配置 / 缓存、按官方权限分流的 HTTP 取数、把 Tushare 表转换成
- * ChartDataset 并注入 ws.data。数据读取分流逻辑只在本 demo 页与本地代理脚本里。
+ * 这里负责双 Token 配置 / 缓存、按官方权限分流的 HTTP 取数、失败重试与数据补全、
+ * 把 Tushare 表转换成 ChartDataset 并注入 ws.data。取数分流只在本 demo 页与本地代理脚本里。
  *
  * 权限分类依据 Tushare 官方 doc_id=290：
  *   表一「积分接口」（达到积分门槛即可，如日线 / 基础数据）→ 正常 token；
@@ -19,6 +19,8 @@ const FAST_API_KEY = 'stock-trade:tushare-fast-api';
 const API = '/api/tushare';
 /** 官方 doc_id=290 表二：独立权限接口（本 demo 目前只用到 stk_mins；后续扩展在此登记） */
 const PRIVILEGED_APIS = new Set(['stk_mins', 'stk_auction', 'stk_auction_c', 'realtime_quote']);
+/** 接口失败后自动重试 3 次，间隔 3 / 6 / 10 秒（demo 自检可缩短） */
+const RETRY_DELAYS = [3000, 6000, 10000];
 const SYMBOLS = [
   ['000001.SZ', '平安银行'],
   ['600519.SH', '贵州茅台'],
@@ -38,6 +40,7 @@ const fastApiInput = el('ts-fast-api');
 const symbolSelect = el('ts-symbol');
 const codeInput = el('ts-code');
 const statusEl = el('ts-status');
+const refreshBtn = el('ts-refresh');
 const setStatus = (text, bad = false) => {
   statusEl.textContent = text;
   statusEl.classList.toggle('bad', bad);
@@ -91,7 +94,49 @@ async function query(apiName, params, fields = '') {
   }
   return { fields: j.data?.fields || [], items: j.data?.items || [] };
 }
+
 const empty = { fields: [], items: [] };
+/** 成功响应缓存（供补全后重新组装 dataset）与失败接口账本（供「数据补全刷新」重发） */
+const responses = new Map();
+const failed = new Map();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const syncRefresh = () => { if (refreshBtn) refreshBtn.disabled = failed.size === 0; };
+function markFailed(api, params, fields) { failed.set(api, { params, fields }); syncRefresh(); }
+function markOk(api, result) { failed.delete(api); responses.set(api, result); syncRefresh(); }
+
+/** 单次取数（手动补全用，不再触发自动重试） */
+async function queryOnce(apiName, params, fields = '') {
+  try {
+    const r = await query(apiName, params, fields);
+    markOk(apiName, r);
+    return r;
+  } catch (e) {
+    markFailed(apiName, params, fields);
+    throw e;
+  }
+}
+
+/** 接口失败后按 3 / 6 / 10 秒自动重试 3 次；切换股票时中止过期的重试链 */
+async function queryWithRetry(apiName, params, fields = '', seq = loading) {
+  let lastErr;
+  for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt += 1) {
+    try {
+      const r = await query(apiName, params, fields);
+      markOk(apiName, r);
+      return r;
+    } catch (e) {
+      lastErr = e;
+      markFailed(apiName, params, fields);
+      if (attempt < RETRY_DELAYS.length) {
+        const wait = RETRY_DELAYS[attempt];
+        setStatus(`${apiName} 失败，${wait / 1000}s 后自动重试（${attempt + 1}/${RETRY_DELAYS.length}）：${e.message}`, true);
+        await sleep(wait);
+        if (seq !== loading) throw e;   // 已被新的加载任务取代
+      }
+    }
+  }
+  throw lastErr;
+}
 const optional = (p) => p.catch((e) => { console.warn(`[tushare] 可选接口降级：${e.message}`); return empty; });
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const iso = (s) => /^\d{8}$/.test(String(s)) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : String(s);
@@ -106,6 +151,31 @@ function normalizeCode(v) {
   return `${s}.BJ`;
 }
 
+/** 用已缓存的响应组装 ChartDataset 并注入组件；返回状态栏后缀信息 */
+function compose() {
+  const daily = responses.get('daily') || empty;
+  const rows = daily.items || [];
+  if (!rows.length) return null;
+  const di = daily.fields.indexOf('trade_date');
+  const tradeDate = iso(rows[rows.length - 1][di < 0 ? 2 : di]);
+  const mins = responses.get('stk_mins') || empty;
+  const ti = mins.fields.indexOf('trade_time');
+  const minuteDates = (mins.items || []).map((r) => String(r[ti < 0 ? 1 : ti] || '').slice(0, 10)).filter(Boolean);
+  const minuteDate = minuteDates.length ? minuteDates.sort()[minuteDates.length - 1] : '';
+  const shownDate = minuteDate && rows.some((r) => iso(r[di < 0 ? 2 : di]) === minuteDate) ? minuteDate : tradeDate;
+  const dataset = buildDatasetFromTushare({
+    stock_basic: responses.get('stock_basic') || empty,
+    daily,
+    daily_basic: responses.get('daily_basic') || empty,
+    stk_limit: responses.get('stk_limit') || empty,
+    stk_mins: mins,
+  }, { tradeDate: shownDate });
+  ws.data = dataset;
+  const pts = (mins.items || []).filter((r) => String(r[ti < 0 ? 1 : ti] || '').startsWith(shownDate)).length;
+  const via = route('stk_mins');
+  return { dataset, shownDate, tradeDate, pts, via };
+}
+
 let loading = 0;
 /** 取最新日 K 与最新分时，转换后注入组件 */
 async function loadSymbol(raw) {
@@ -113,56 +183,60 @@ async function loadSymbol(raw) {
   if (!tsCode) { setStatus('股票代码格式不正确（6 位代码或 ts_code）', true); return; }
   if (!token) { setStatus('请先配置 Tushare Token（正常 token 兜底所有接口）', true); return; }
   const seq = ++loading;
+  failed.clear(); responses.clear(); syncRefresh();
   setStatus(`正在拉取 ${tsCode} 的 K 线与分时…`);
   const today = new Date();
   const start = new Date(today.getTime() - 200 * 86400000);
   const params = { ts_code: tsCode, start_date: ymd(start), end_date: ymd(today) };
   try {
-    const daily = await query('daily', params,
-      'ts_code,trade_date,open,high,low,close,pre_close,change,pct_chg,vol,amount');
-    const rows = daily.items || [];
-    if (!rows.length) throw new Error('daily 未返回数据（可能非交易日或代码无行情）');
+    const daily = await queryWithRetry('daily', params,
+      'ts_code,trade_date,open,high,low,close,pre_close,change,pct_chg,vol,amount', seq);
+    if (seq !== loading) return;
+    if (!(daily.items || []).length) throw new Error('daily 未返回数据（可能非交易日或代码无行情）');
     const di = daily.fields.indexOf('trade_date');
-    const tradeDate = iso(rows[rows.length - 1][di < 0 ? 2 : di]);
+    const tradeDate = iso(daily.items[daily.items.length - 1][di < 0 ? 2 : di]);
     const dayCompact = tradeDate.replace(/-/g, '');
-    // 最新分时：stk_mins(1min) 属官方表二独立权限接口，走 backup_token / 积分高速服务器（未配置则由正常 token 兜底）。
-    // 查询范围放宽到近 30 天、结束时间按官方示例给 19:00:00，覆盖分钟数据入库延迟。
+    // 最新分时：stk_mins 属官方表二独立权限接口，走 backup_token / 积分高速服务器（未配置则由正常 token 兜底）
     const minStart = new Date(new Date(tradeDate).getTime() - 30 * 86400000);
-    const via = route('stk_mins');
-    let mins = empty, minuteErr = '';
+    let minuteErr = '';
     try {
-      mins = await query('stk_mins', {
+      await queryWithRetry('stk_mins', {
         ts_code: tsCode, freq: '1min',
         start_date: `${minStart.toISOString().slice(0, 10)} 09:00:00`,
         end_date: `${tradeDate} 19:00:00`,
-      }, 'ts_code,trade_time,open,high,low,close,vol,amount');
+      }, 'ts_code,trade_time,open,high,low,close,vol,amount', seq);
     } catch (e) { minuteErr = e.message; }
-    const [basic, dailyBasic, limits] = await Promise.all([
-      optional(query('stock_basic', { ts_code: tsCode }, 'ts_code,symbol,name,exchange,list_date')),
-      optional(query('daily_basic', params, 'ts_code,trade_date,turnover_rate,volume_ratio,float_share')),
-      optional(query('stk_limit', { ts_code: tsCode, start_date: dayCompact, end_date: dayCompact },
-        'ts_code,trade_date,up_limit,down_limit')),
+    await Promise.all([
+      optional(queryWithRetry('stock_basic', { ts_code: tsCode }, 'ts_code,symbol,name,exchange,list_date', seq)),
+      optional(queryWithRetry('daily_basic', params, 'ts_code,trade_date,turnover_rate,volume_ratio,float_share', seq)),
+      optional(queryWithRetry('stk_limit', { ts_code: tsCode, start_date: dayCompact, end_date: dayCompact },
+        'ts_code,trade_date,up_limit,down_limit', seq)),
     ]);
     if (seq !== loading) return;   // 快速切换股票时丢弃过期响应
-    // 分钟数据里最新的交易日：若与日 K 最新日不同（分钟入库延迟），以有分时的那天展示
-    const ti = mins.fields.indexOf('trade_time');
-    const minuteDates = (mins.items || []).map((r) => String(r[ti < 0 ? 1 : ti] || '').slice(0, 10)).filter(Boolean);
-    const minuteDate = minuteDates.length ? minuteDates.sort()[minuteDates.length - 1] : '';
-    const shownDate = minuteDate && rows.some((r) => iso(r[di < 0 ? 2 : di]) === minuteDate) ? minuteDate : tradeDate;
-    const source = {
-      stock_basic: basic, daily, daily_basic: dailyBasic, stk_limit: limits, stk_mins: mins,
-    };
-    const dataset = buildDatasetFromTushare(source, { tradeDate: shownDate });
-    ws.data = dataset;
-    const pts = (mins.items || []).filter((r) => String(r[ti < 0 ? 1 : ti] || '').startsWith(shownDate)).length;
-    const tail = pts
-      ? ` · 分时 ${pts} 点（${shownDate}${shownDate !== tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${via.via}${via.upstream ? ' · 积分高速服务器' : ''}）`
-      : ` · 分时不可用：${minuteErr || `接口未返回分钟数据（需开通 A股历史分钟 权限，${via.via}）`}`;
-    setStatus(`${tsCode} 就绪 · ${dataset.bars?.length ?? 0} 根日 K · 交易日 ${shownDate}${tail}`, !pts);
+    const c = compose();
+    if (!c) throw new Error('daily 未返回数据（可能非交易日或代码无行情）');
+    const tail = c.pts
+      ? ` · 分时 ${c.pts} 点（${c.shownDate}${c.shownDate !== c.tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${c.via.via}${c.via.upstream ? ' · 积分高速服务器' : ''}）`
+      : ` · 分时不可用：${minuteErr || `接口未返回分钟数据（需开通 A股历史分钟 权限，${c.via.via}）`}`;
+    setStatus(`${tsCode} 就绪 · ${c.dataset.bars?.length ?? 0} 根日 K · 交易日 ${c.shownDate}${tail}`, !c.pts);
   } catch (e) {
     if (seq !== loading) return;
     setStatus(`加载失败：${e.message}`, true);
   }
+}
+
+/** 数据补全刷新：只重发仍失败的接口，成功后重新组装数据；全部成功时按钮置灰 */
+async function refreshFailed() {
+  const items = [...failed.entries()];
+  if (!items.length) { syncRefresh(); return; }
+  setStatus(`正在补全 ${items.length} 个失败接口…`);
+  await Promise.all(items.map(([api, cfg]) =>
+    queryOnce(api, cfg.params, cfg.fields).catch((e) => { console.warn(`[tushare] 补全失败：${e.message}`); })));
+  const c = compose();
+  syncRefresh();
+  setStatus(failed.size
+    ? `补全完成，仍有 ${failed.size} 个接口失败（${[...failed.keys()].join('、')}），可再次点击补全`
+    : `数据补全完成${c ? ` · ${c.pts} 个分时点` : ''}`, failed.size > 0);
 }
 
 el('ts-save').addEventListener('click', () => {
@@ -183,6 +257,7 @@ el('ts-clear').addEventListener('click', () => {
   writeStore(TOKEN_KEY, ''); writeStore(BACKUP_TOKEN_KEY, ''); writeStore(FAST_API_KEY, '');
   setStatus('Token 与积分高速服务器配置已清除');
 });
+refreshBtn.addEventListener('click', refreshFailed);
 symbolSelect.addEventListener('change', () => {
   codeInput.value = symbolSelect.value;
   loadSymbol(symbolSelect.value);
@@ -197,8 +272,10 @@ ws.addEventListener(WORKSPACE_EVENTS.CONFIG_CHANGE, (e) => {
 ws.addEventListener('chart-error', (e) => setStatus(`组件错误：${e.detail?.message || e.message}`, true));
 
 codeInput.value = symbolSelect.value;
+syncRefresh();
 if (token) loadSymbol(codeInput.value);
 else setStatus('请配置 Tushare Token 后加载数据');
 
 // 供示例自检 / 契约测试读取，不暴露给组件
-window.__tushareExample = { query, loadSymbol, normalizeCode, route, TOKEN_KEY, BACKUP_TOKEN_KEY, FAST_API_KEY };
+window.__tushareExample = { query, loadSymbol, normalizeCode, route, refreshFailed,
+  TOKEN_KEY, BACKUP_TOKEN_KEY, FAST_API_KEY, RETRY_DELAYS, failed, responses };
