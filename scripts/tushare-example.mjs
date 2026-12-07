@@ -175,6 +175,18 @@ function compose() {
     stk_limit: responses.get('stk_limit') || empty,
     stk_mins: mins,
   }, { tradeDate: shownDate });
+  // demo 诊断区：展示竞价汇总（不属于组件发包代码）
+  const auctionBox = el('ts-auction');
+  if (auctionBox) {
+    const brief = (api) => {
+      const t = responses.get(api) || empty;
+      const row = (t.items || []).find((r) => String(r[0]) === dataset.manifest.tsCode) || (t.items || [])[0];
+      if (!row) return `${api.startsWith('stk_auction_o') ? '开盘' : '收盘'} —`;
+      const obj = Object.fromEntries(t.fields.map((f, i) => [f, row[i]]));
+      return `${api.startsWith('stk_auction_o') ? '开盘' : '收盘'} ${Number(obj.close ?? 0).toFixed(2)} / 量 ${Number(obj.vol ?? 0)} 股`;
+    };
+    auctionBox.textContent = `竞价汇总（每交易日一条）：${brief('stk_auction_o')} · ${brief('stk_auction_c')}；组件竞价列需 9 秒过程数据，公开接口无此能力，按缺数据降级隐藏`;
+  }
   ws.data = dataset;
   const pts = (mins.items || []).filter((r) => String(r[ti < 0 ? 1 : ti] || '').startsWith(shownDate)).length;
   const via = route('stk_mins');
@@ -216,6 +228,12 @@ async function loadSymbol(raw) {
       optional(queryWithRetry('daily_basic', params, 'ts_code,trade_date,turnover_rate,volume_ratio,float_share', seq)),
       optional(queryWithRetry('stk_limit', { ts_code: tsCode, start_date: dayCompact, end_date: dayCompact },
         'ts_code,trade_date,up_limit,down_limit', seq)),
+      // 开盘 / 收盘集合竞价汇总（doc_id=353/354，非积分特权接口 → 正常 token）；
+      // 官方只给每股票每日一条 OHLC 汇总，无 9 秒过程数据，故仅作 demo 诊断展示，不伪造组件 auction 序列。
+      optional(queryWithRetry('stk_auction_o', { ts_code: tsCode, trade_date: dayCompact },
+        'ts_code,trade_date,open,high,low,close,vol,amount,vwap', seq)),
+      optional(queryWithRetry('stk_auction_c', { ts_code: tsCode, trade_date: dayCompact },
+        'ts_code,trade_date,open,high,low,close,vol,amount,vwap', seq)),
     ]);
     if (seq !== loading) return;   // 快速切换股票时丢弃过期响应
     const c = compose();
@@ -224,7 +242,8 @@ async function loadSymbol(raw) {
     const tail = c.pts
       ? ` · 分时 ${c.pts} 点（${c.shownDate}${c.shownDate !== c.tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${c.via.via}）`
       : ` · 分时不可用：${minuteErr || `接口未返回分钟数据（需开通 A股历史分钟 权限，${c.via.via}）`}`;
-    setStatus(`${tsCode} 就绪 · ${c.dataset.bars?.length ?? 0} 根日 K · 交易日 ${c.shownDate}${tail} · 积分接口 ${pointsVia.via}`, !c.pts);
+    const aucOk = ['stk_auction_o', 'stk_auction_c'].filter((a) => (responses.get(a)?.items || []).length && !failed.has(a)).length;
+    setStatus(`${tsCode} 就绪 · ${c.dataset.bars?.length ?? 0} 根日 K · 交易日 ${c.shownDate}${tail} · 积分接口 ${pointsVia.via} · 竞价汇总 ${aucOk}/2`, !c.pts);
   } catch (e) {
     if (seq !== loading) return;
     setStatus(`加载失败：${e.message}`, true);

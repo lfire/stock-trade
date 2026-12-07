@@ -18,6 +18,18 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
     && shell.includes('RETRY_DELAYS = [3000, 6000, 10000]') && shell.includes('queryWithRetry')
     && shell.includes('async function refreshFailed()') && shell.includes('syncRefresh'),
     '失败后 3/6/10 秒自动重试 3 次；全局补全按钮只重发失败接口，全成功时置灰');
+  assert.ok(shell.includes("queryWithRetry('stk_auction_o'") && shell.includes("queryWithRetry('stk_auction_c'")
+    && shell.includes('ts_code,trade_date,open,high,low,close,vol,amount,vwap')
+    && page.includes('id="ts-auction"') && shell.includes('竞价汇总（每交易日一条）'),
+    '开盘/收盘竞价汇总接口已接入，仅作 demo 诊断展示，不伪造组件 auction 序列');
+  assert.ok(!shell.includes('dataset.auction =') && !shell.includes("phase: 'open'"),
+    '竞价过程序列不在 demo 侧伪造');
+  assert.ok(shell.includes("queryWithRetry('stk_auction_o'") && shell.includes("queryWithRetry('stk_auction_c'")
+    && shell.includes('ts_code,trade_date,open,high,low,close,vol,amount,vwap')
+    && page.includes('id="ts-auction"') && shell.includes('竞价汇总（每交易日一条）'),
+    '开盘/收盘竞价汇总接口已接入，仅作 demo 诊断展示，不伪造组件 auction 序列');
+  assert.ok(!shell.includes('dataset.auction =') && !shell.includes("phase: 'open'"),
+    '竞价过程序列不在 demo 侧伪造');
   assert.ok(page.includes('id="ts-backup-token"') && page.includes('id="ts-fast-api"')
     && page.includes('backup_token') && page.includes('积分高速服务器'),
     '双 Token 与积分高速服务器配置入口齐备');
