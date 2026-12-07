@@ -309,7 +309,7 @@ test('集合竞价 hover 弹层位于最顶层：独立容器 z-index 12，不�
   assert.ok(sc.includes('declare hoverTop: HTMLDivElement | null;'));
   assert.ok(sc.includes('z-index:12') && sc.includes('this.appendChild(hoverTop)'), '顶层容器须高于画线层 6 与画线面板 8');
   assert.ok(sc.includes('this.hoverTop]) el?.remove()') && sc.includes('this.hoverTop = null;'), '断开连接时清理');
-  assert.ok(ctx.includes('function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string'));
+  assert.ok(ctx.includes('function segmentOverlay(parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string'));
   assert.ok(ctx.includes("return popup.join('')") && ctx.includes("return '';"), '弹层 HTML 由 segmentOverlay 返回');
   assert.equal((ctx.match(/popups\.push\(segmentOverlay\(/g) || []).length, 2, '开盘 + 尾盘竞价两段都要分流');
   assert.ok(ctx.includes('const top = this.host.hoverTop;') && ctx.includes('top.innerHTML = popup')

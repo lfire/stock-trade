@@ -327,8 +327,8 @@ export interface DrawingState {
 
 export interface HeadMetric {
   label: string; value: string;
-  /** 数值着色：up 涨（红）/ down 跌（绿）/ flat 平；缺省为常规文字色 */
-  tone?: 'up' | 'down' | 'flat';
+  /** 数值着色：up 涨（红）/ down 跌（绿）/ flat 平 / avg 均价线色；缺省为常规文字色 */
+  tone?: 'up' | 'down' | 'flat' | 'avg';
   /** 数值槽宽（ch，按该字段可能出现的最长内容定，划过时不变）；缺省用样式表默认宽度 */
   width?: number;
 }

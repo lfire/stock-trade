@@ -65,8 +65,7 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
     metrics: [
       { label: '高', value: high.toFixed(2), tone: toneUpDown(high - pre) },
       { label: '低', value: low.toFixed(2), tone: toneUpDown(low - pre) },
-      { label: '均', value: (pts[pts.length - 1].avgPrice ?? vwapOf(amount, volume, bar)).toFixed(2),
-        tone: toneUpDown((pts[pts.length - 1].avgPrice ?? vwapOf(amount, volume, bar)) - pre) },
+      { label: '均', value: (pts[pts.length - 1].avgPrice ?? vwapOf(amount, volume, bar)).toFixed(2), tone: 'avg' },
       { label: '开', value: open.toFixed(2), tone: toneUpDown(open - pre) },
       { label: '量', value: fmtHeadQty(volume), tone: toneUpDown(chg) },
       { label: '额', value: fmtHeadMoney(amount), tone: toneUpDown(chg) },
@@ -104,7 +103,7 @@ export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadCha
     metrics: [
       { label: '高', value: (bar?.high ?? Math.max(...pts.map((p) => p.price))).toFixed(2) },
       { label: '低', value: (bar?.low ?? Math.min(...pts.map((p) => p.price))).toFixed(2) },
-      { label: '均', value: (last.avgPrice ?? close).toFixed(2) },
+      { label: '均', value: (last.avgPrice ?? close).toFixed(2), tone: 'avg' },
       { label: '量', value: fmtHeadQty(last.volume ?? 0) },
       { label: '额', value: fmtHeadMoney(last.amount ?? 0) },
       { label: '换', value: `${turnoverRateOf(last.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },

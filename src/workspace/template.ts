@@ -520,6 +520,8 @@ const CSS_SOURCE: string = `
       .metrics .metric b.up, .limit-values .metric b.up { color: var(--sw-up, #E24B4A); }
       .metrics .metric b.down, .limit-values .metric b.down { color: var(--sw-down, #1D9E75); }
       .metrics .metric b.flat, .limit-values .metric b.flat { color: var(--sw-muted, #6B7280); }
+      /* 均价恒与图中均线同色（--sw-avg），与历史行情条的 b.avg 同一色板变量 */
+      .metrics .metric b.avg, .limit-values .metric b.avg { color: var(--sw-avg, #F0A020); }
       /* 溢出收纳：指标不收缩、放不下的尾部指标进「+N」浮层，保持第二行单行 */
       .metrics .metric, .limit-values .metric { flex-shrink: 0; }
       #btn-metrics-more {
@@ -556,9 +558,9 @@ const CSS_SOURCE: string = `
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      /* 未 hover 时仅弱化中性数值；已着色的涨 / 跌项保持红绿，避免默认状态整行灰掉 */
-      .head-line2.muted .metric b:not(.up):not(.down),
-      .limit-values.muted .metric b:not(.up):not(.down) {
+      /* 未 hover 时仅弱化中性数值；涨 / 跌 / 均价线色项保持不变，避免默认状态整行灰掉 */
+      .head-line2.muted .metric b:not(.up):not(.down):not(.avg),
+      .limit-values.muted .metric b:not(.up):not(.down):not(.avg) {
         color: var(--sw-muted, #6B7280);
       }
 /* @module:base */

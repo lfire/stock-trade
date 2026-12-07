@@ -259,3 +259,17 @@ test('大单透视统计：按主动方向净额、消除 -0、成本空值兜�
     '区间内无大单时成本回落当日均价，避免空值');
   assert.ok(src('README.md').includes('主动方向'));
 });
+
+test('大单透视午休合并标签：/ 中心按 SVG 字形边界严格对齐中间刻度', () => {
+  const bo = src('src/workspace/big-order.ts');
+  assert.ok(bo.includes('bo-noon-label') && bo.includes('getExtentOfChar(5)')
+    && bo.includes('noonX = xx') && bo.includes('noon.setAttribute(\'x\''),
+    '不用整串半宽或字体度量估算，按实际字形边界校准到 11:30 刻度');
+});
+
+test('大单透视午休合并标签：/ 中心按 SVG 字形边界严格对齐中间刻度', () => {
+  const bo = src('src/workspace/big-order.ts');
+  assert.ok(bo.includes('bo-noon-label') && bo.includes('getExtentOfChar(5)')
+    && bo.includes('noonX = xx') && bo.includes('noon.setAttribute(\'x\''),
+    '不用整串半宽或字体度量估算，按实际字形边界校准到 11:30 刻度');
+});

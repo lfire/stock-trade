@@ -835,6 +835,7 @@ function drawChart(ctx: WorkspaceContext): void {
     parts.push(`<text class="bo-ax ${cls}" x="${PAD_L + plotW + 4}" y="${yy}">${k > 0 ? '+' : ''}${((v / pre - 1) * 100).toFixed(2)}%</text>`);
   }
   const marks = ['09:30', '10:00', '10:30', '11:00', '11:30', '13:30', '14:00', '14:30', '15:00'];
+  let noonX = '';   // 11:30 刻度：午休合并标签的 '/' 中心须严格落在此处
   for (const t of marks) {
     const i = day.index.get(t);
     if (i == null) continue;
@@ -843,7 +844,8 @@ function drawChart(ctx: WorkspaceContext): void {
       parts.push(`<line class="bo-grid" x1="${xx}" x2="${xx}" y1="${top}" y2="${volTop + volH}"/>`);
     }
     const anchor = t === '09:30' ? 'start' : t === '15:00' ? 'end' : 'middle';
-    parts.push(`<text class="bo-ax" x="${xx}" y="${H - 5}" text-anchor="${anchor}">${t === '11:30' ? '11:30/13:00' : t}</text>`);
+    if (t === '11:30') noonX = xx;
+    parts.push(`<text class="bo-ax${t === '11:30' ? ' bo-noon-label' : ''}" x="${xx}" y="${H - 5}" text-anchor="${anchor}">${t === '11:30' ? '11:30/13:00' : t}</text>`);
   }
   parts.push(`<line class="bo-grid" x1="${PAD_L}" x2="${PAD_L + plotW}" y1="${f2(volTop + volH)}" y2="${f2(volTop + volH)}"/>`);
 
@@ -911,6 +913,15 @@ function drawChart(ctx: WorkspaceContext): void {
   svg.setAttribute('width', String(W));
   svg.setAttribute('height', String(H));
   svg.innerHTML = parts.join('');
+  // '11:30/13:00' 以 '/' 中心严格对齐中间刻度：按 SVG 实际字形边界校准，不依赖字体度量估算
+  const noon = svg.querySelector<SVGTextElement>('.bo-noon-label');
+  if (noon && noonX && typeof noon.getExtentOfChar === 'function') {
+    try {
+      const slash = noon.getExtentOfChar(5);   // 第 6 个字符为 '/'
+      const cur = Number(noon.getAttribute('x'));
+      noon.setAttribute('x', String(cur + Number(noonX) - (slash.x + slash.width / 2)));
+    } catch { /* 字形测量不可用时退回整串居中 */ }
+  }
   s.geo = {
     W, H, plotW, top, priceH, volTop, volH, n, pre, dev, avg, radius,
   };

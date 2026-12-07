@@ -59,7 +59,7 @@ const defaultMA = (palette = PALETTE) => [
 ];
 
 /** 竞价段 overlay：标题 / 时间轴 / 成交量纵轴刻度 / hover 浮层与时间高亮 */
-function segmentOverlay(ctx: ChartContext, parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string {
+function segmentOverlay(parts: string[], span: SpanFn, cfg: SegmentOverlayConfig): string {
   const { r, pts, title, ticks, hover, hoverTitle, basePrice, pctLabel, phaseOf, floatLeft,
     compact } = cfg;
   // 竞价段不再显示「集合竞价」标题条；窄段（尾盘竞价）同样不显示，避免与右坐标栏挤压
@@ -895,7 +895,7 @@ export class ChartContext {
 
     if (this.auctionPriceRect && this.auctionVolumeRect && this.openAuction.length) {
       const r = this.auctionPriceRect, v = this.auctionVolumeRect;
-      popups.push(segmentOverlay(this, parts, span, {
+      popups.push(segmentOverlay(parts, span, {
         r, v, pts: this.openAuction, title: '',   // 竞价段顶部不再显示「集合竞价」标题
         // 9:25 去掉：与主图 9:30 起点标签相邻会重叠，时间轴在 9:30 处接续
         ticks: [
@@ -910,7 +910,7 @@ export class ChartContext {
     }
     if (this.closingPriceRect && this.closingVolumeRect && this.closeAuction.length) {
       const r = this.closingPriceRect, v = this.closingVolumeRect;
-      popups.push(segmentOverlay(this, parts, span, {
+      popups.push(segmentOverlay(parts, span, {
         r, v, pts: this.closeAuction, title: '尾盘竞价',
         compact: true,   // 窄段不显示标题 / 数字刻度，避免与坐标栏挤压
         ticks: [],   // 收盘 15:00 由主图时间轴右端统一标注，避免与右侧百分比刻度挤压
