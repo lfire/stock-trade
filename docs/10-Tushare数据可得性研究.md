@@ -53,6 +53,8 @@ HTTP 协议：`POST` JSON `{api_name, token, params, fields}` → `{code, msg, d
 | [`realtime_quote`](https://tushare.pro/document/2?doc_id=315) | 实时盘口 TICK 快照（爬虫版） | **0 积分**（爬虫数据） | `depth` 五档（量：手→股） |
 | [`pro_bar`](https://tushare.pro/document/1?doc_id=109) | 通用行情（复权 / 频度） | SDK 接口，非 HTTP 直取 | 相关但未接入，仅供参考 |
 
+按 6 份 L0 输入分组的接口清单（含官方地址）见 [`docs/09` §3.1](./09-外部数据采集清单与结构定义.md)。
+
 通用页面：[HTTP 协议 doc_id=130](https://tushare.pro/document/1?doc_id=130)、[积分与权限对应表 doc_id=290](https://tushare.pro/document/1?doc_id=290)、[权限中心](https://tushare.pro/weborder/#/permission)、[积分明细表](https://docs.qq.com/sheet/DT0FIYUxYakJ5c1FF?tab=BB08J2)。
 
 ## 3. 必需 L0 输入逐项判定
