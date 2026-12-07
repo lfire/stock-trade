@@ -943,8 +943,8 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 - **Token 配置**：页面顶部输入 Tushare Token，保存后缓存到 `localStorage['stock-trade:tushare-token']`，可一键清除；同源 `/api/tushare` 由 `scripts/serve.mjs` 无状态转发到 `https://api.tushare.pro`（浏览器直连会被 CORS 拦），服务端不缓存、不落盘 Token。
 - **接口协议**：按 [doc_id=130](https://tushare.pro/document/1?doc_id=130) 的 POST JSON `{api_name, token, params, fields}` → `{code, msg, data:{fields, items}}`；`code != 0` 明确报错（含 2002 权限提示）。
-- **基础数据能力**：`daily` 取近 200 天日 K，以最后一个交易日为「最新交易日」；`stk_mins(freq=1min)` 取该日分时；`stock_basic` / `daily_basic` / `stk_limit` 补充标的资料、换手率与涨跌停价（积分不足时降级为空，由缺数据体系留白）。表数据经 `dist/pure.js` 的 `buildDatasetFromTushare` 转换为 `ChartDataset` 注入 `ws.data`，单位 / 代码 / 日期 / 复权口径在适配层一处收口，见 `docs/08`。
-- **切换股票**：预置几只标的 + 自定义代码输入（6 位代码自动补 `.SH` / `.SZ` / `.BJ`），切换时重新取数，快速切换只采用最后一次响应。
+- **基础数据能力**：`daily` 取近 200 天日 K，以最后一个交易日为「最新交易日」；`stk_mins(freq=1min)` 取近 30 天分钟行情（**该接口需单独开通「A股历史分钟」权限**，见 doc_id=370；查询结束时间按官方 19:00:00，覆盖分钟数据入库延迟）；`stock_basic` / `daily_basic` / `stk_limit` 补充标的资料、换手率与涨跌停价（积分不足时降级为空，由缺数据体系留白）。表数据经 `dist/pure.js` 的 `buildDatasetFromTushare` 转换为 `ChartDataset` 注入 `ws.data`，单位 / 代码 / 日期 / 复权口径在适配层一处收口，见 `docs/08`。
+- **切换股票**：预置几只标的 + 自定义代码输入（6 位代码自动补 `.SH` / `.SZ` / `.BJ`），切换时重新取数，快速切换只采用最后一次响应。 分时接口失败时状态栏显示**具体错误**（不再静默降级）；若最新日线日没有分钟数据，自动回退到分钟数据里最近的一个交易日并标注日期。
 
 运行：`npm run serve` 后访问 `http://127.0.0.1:8080/tushare.html`（端口占用会自动顺延），配置 Token 即可加载。**必须用 `npm run serve` 启动**（其它静态服务器没有 `/api/tushare` 路由）；若服务在代理加入前已启动，需**重启**——Node 进程不会热更新 `scripts/serve.mjs`。代理可用时启动日志会打印 `Tushare 代理：POST /api/tushare`，页面拿到 404 也会给出同样的重启提示。
 

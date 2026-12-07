@@ -93,25 +93,40 @@ async function loadSymbol(raw) {
     const di = daily.fields.indexOf('trade_date');
     const tradeDate = iso(rows[rows.length - 1][di < 0 ? 2 : di]);
     const dayCompact = tradeDate.replace(/-/g, '');
-    // 最新分时：1min 分钟线；权限 / 积分不足时降级为空，组件按缺数据体系留白
-    const [basic, mins, dailyBasic, limits] = await Promise.all([
-      optional(query('stock_basic', { ts_code: tsCode }, 'ts_code,symbol,name,exchange,list_date')),
-      optional(query('stk_mins', {
+    // 最新分时：stk_mins(1min) 需单独开通「A股历史分钟」权限（doc_id=370）。
+    // 查询范围放宽到近 30 天、结束时间按官方示例给 19:00:00，覆盖分钟数据入库延迟；
+    // 只拉一次，失败原因明确保留到状态栏，不再静默降级成「看起来有 1 个占位点」。
+    const minStart = new Date(new Date(tradeDate).getTime() - 30 * 86400000);
+    let mins = empty, minuteErr = '';
+    try {
+      mins = await query('stk_mins', {
         ts_code: tsCode, freq: '1min',
-        start_date: `${tradeDate} 09:00:00`, end_date: `${tradeDate} 15:00:00`,
-      }, 'ts_code,trade_time,open,high,low,close,vol,amount')),
+        start_date: `${minStart.toISOString().slice(0, 10)} 09:00:00`,
+        end_date: `${tradeDate} 19:00:00`,
+      }, 'ts_code,trade_time,open,high,low,close,vol,amount');
+    } catch (e) { minuteErr = e.message; }
+    const [basic, dailyBasic, limits] = await Promise.all([
+      optional(query('stock_basic', { ts_code: tsCode }, 'ts_code,symbol,name,exchange,list_date')),
       optional(query('daily_basic', params, 'ts_code,trade_date,turnover_rate,volume_ratio,float_share')),
       optional(query('stk_limit', { ts_code: tsCode, start_date: dayCompact, end_date: dayCompact },
         'ts_code,trade_date,up_limit,down_limit')),
     ]);
     if (seq !== loading) return;   // 快速切换股票时丢弃过期响应
+    // 分钟数据里最新的交易日：若与日 K 最新日不同（分钟入库延迟），以有分时的那天展示
+    const ti = mins.fields.indexOf('trade_time');
+    const minuteDates = (mins.items || []).map((r) => String(r[ti < 0 ? 1 : ti] || '').slice(0, 10)).filter(Boolean);
+    const minuteDate = minuteDates.length ? minuteDates.sort()[minuteDates.length - 1] : '';
+    const shownDate = minuteDate && rows.some((r) => iso(r[di < 0 ? 2 : di]) === minuteDate) ? minuteDate : tradeDate;
     const source = {
       stock_basic: basic, daily, daily_basic: dailyBasic, stk_limit: limits, stk_mins: mins,
     };
-    const dataset = buildDatasetFromTushare(source, { tradeDate });
+    const dataset = buildDatasetFromTushare(source, { tradeDate: shownDate });
     ws.data = dataset;
-    const pts = dataset.intraday?.length ?? 0;
-    setStatus(`${tsCode} 就绪 · ${dataset.bars?.length ?? 0} 根日 K · 最新交易日 ${tradeDate}${pts ? ` · ${pts} 个分时点` : ' · 分时数据不可用（权限 / 积分）'}`);
+    const pts = (mins.items || []).filter((r) => String(r[ti < 0 ? 1 : ti] || '').startsWith(shownDate)).length;
+    const tail = pts
+      ? ` · 分时 ${pts} 点（${shownDate}${shownDate !== tradeDate ? '，日 K 最新日无分钟数据' : ''}）`
+      : ` · 分时不可用：${minuteErr || '接口未返回分钟数据（需开通 A股历史分钟 权限）'}`;
+    setStatus(`${tsCode} 就绪 · ${dataset.bars?.length ?? 0} 根日 K · 交易日 ${shownDate}${tail}`, !pts);
   } catch (e) {
     if (seq !== loading) return;
     setStatus(`加载失败：${e.message}`, true);

@@ -30,6 +30,12 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
   assert.ok(serve.includes("url.pathname === '/api/tushare'") && serve.includes('https://api.tushare.pro')
     && !serve.includes('writeFile') && !serve.includes('localStorage'),
     '同源无状态代理转发，服务端不缓存 / 不落盘 Token');
+  assert.ok(shell.includes('let mins = empty, minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
+    && shell.includes('19:00:00') && !/optional\(query\('stk_mins'/.test(shell),
+    'stk_mins 单独处理并保留失败原因，查询覆盖近 30 天与官方 19:00 结束时间');
+  assert.ok(shell.includes('let mins = empty, minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
+    && shell.includes('19:00:00') && !/optional\(query\('stk_mins'/.test(shell),
+    'stk_mins 单独处理并保留失败原因，查询覆盖近 30 天与官方 19:00 结束时间');
   assert.ok(shell.includes('同源代理 ${API} 不可用') && serve.includes('Tushare 代理：POST /api/tushare'),
     '代理缺失时给出重启服务的明确诊断，启动日志打印代理端点');
   assert.ok(src('README.md').includes('Tushare 实时数据示例'));
