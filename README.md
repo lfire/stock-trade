@@ -159,7 +159,7 @@ ws.data = deriveDataset(raw, options);
 
 完整字段说明（含单位、来源可得性与市面口径约束）在代码契约 `INPUT_CONTRACT` 中，也可查看仓库的 [`docs/05-数据输入契约与模块出入参.md`](https://github.com/lfire/stock-trade/blob/main/docs/05-数据输入契约与模块出入参.md)。 若准备通过外部接口自行采集数据，见 [`docs/09-外部数据采集清单与结构定义.md`](https://github.com/lfire/stock-trade/blob/main/docs/09-外部数据采集清单与结构定义.md)（6 份外部输入、TS 结构定义、Tushare 采集映射与单位换算）。
 
-**外部数据源（Tushare Pro）接入**：`daily` 的成交量是「手」、成交额是「千元」，`daily_basic.float_share` 是「万股」，`stk_limit` 提供官方涨跌停价，且日线本身未复权——与上述口径存在系统性差异。纯函数适配层 `buildDatasetFromTushare()`（从 `pure` 子入口导出，SSR 安全）把 Tushare HTTP 的 `fields/items` 一次映射为标准 `ChartDataset`，统一代码 / 日期 / 时间 / 单位 / 复权 / 官方涨跌停价 / 筹码口径；`manifest.limitPricesByDate` 存在时涨跌停价优先用官方值。集合竞价逐 9 秒过程、Level-2 逐笔委托与十档全景盘口在 Tushare 公开 HTTP 接口无等价数据，适配层保持留空，由缺数据降级体系隐藏入口。完整差异矩阵与用法见 [`docs/08-Tushare接口对齐分析.md`](https://github.com/lfire/stock-trade/blob/main/docs/08-Tushare接口对齐分析.md)。
+**外部数据源（Tushare Pro）接入**：`daily` 的成交量是「手」、成交额是「千元」，`daily_basic.float_share` 是「万股」，`stk_limit` 提供官方涨跌停价，且日线本身未复权——与上述口径存在系统性差异。纯函数适配层 `buildDatasetFromTushare()`（从 `pure` 子入口导出，SSR 安全）把 Tushare HTTP 的 `fields/items` 一次映射为标准 `ChartDataset`，统一代码 / 日期 / 时间 / 单位 / 复权 / 官方涨跌停价 / 筹码口径；`manifest.limitPricesByDate` 存在时涨跌停价优先用官方值。集合竞价逐 9 秒过程、Level-2 逐笔委托与十档全景盘口在 Tushare 公开 HTTP 接口无等价数据，适配层保持留空，由缺数据降级体系隐藏入口。完整差异矩阵与用法见 [`docs/08-Tushare接口对齐分析.md`](https://github.com/lfire/stock-trade/blob/main/docs/08-Tushare接口对齐分析.md)。 按 Tushare 渠道逐项判定「能补全哪些数据、哪些无法获得」的研究见 [`docs/10-Tushare数据可得性研究.md`](https://github.com/lfire/stock-trade/blob/main/docs/10-Tushare数据可得性研究.md)。
 
 ```js
 import { INPUT_CONTRACT, inputsForModules, describeModule } from '@lfire/stock-chart';
