@@ -26,13 +26,13 @@ function listen(port, attempt = 0) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      // Tushare HTTP API 同源代理：浏览器直连 api.tushare.pro 会被 CORS 拦，
+      // Tushare HTTP API 同源代理：浏览器直连镜像站会被 CORS 拦，
       // 这里只做无状态转发，token 由页面每次请求携带，服务端不缓存 / 不落盘。
       if (url.pathname === '/api/tushare' && req.method === 'POST') {
         let body = '';
         for await (const chunk of req) body += chunk;
         try {
-          const upstream = await fetch('https://api.tushare.pro', {
+          const upstream = await fetch('http://tus.sxdata.top/tu_share/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body,
@@ -90,7 +90,7 @@ function listen(port, attempt = 0) {
     console.log(`Stock Chart 静态服务已启动 → http://127.0.0.1:${port}/index.html`);
     console.log(`目录 ${root}`);
     console.log('Cache-Control: no-store（开发期不会缓存旧模块）');
-    console.log('Tushare 代理：POST /api/tushare → https://api.tushare.pro（无状态转发）');
+    console.log('Tushare 代理：POST /api/tushare → http://tus.sxdata.top/tu_share/（无状态转发）');
   });
 }
 

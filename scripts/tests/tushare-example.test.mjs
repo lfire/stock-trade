@@ -27,7 +27,7 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
   }
   assert.ok(shell.includes('freq: \'1min\'') && shell.includes('normalizeCode'),
     '最新分时取 1min 分钟线；6 位代码可补交易所后缀');
-  assert.ok(serve.includes("url.pathname === '/api/tushare'") && serve.includes('https://api.tushare.pro')
+  assert.ok(serve.includes("url.pathname === '/api/tushare'") && serve.includes('http://tus.sxdata.top/tu_share/')
     && !serve.includes('writeFile') && !serve.includes('localStorage'),
     '同源无状态代理转发，服务端不缓存 / 不落盘 Token');
   assert.ok(shell.includes('let mins = empty, minuteErr') && shell.includes('minuteDates') && shell.includes('分时不可用：')
@@ -46,7 +46,7 @@ test('架构边界：组件本体不 fetch / 不读 localStorage / 不识别 Tus
     'src/workspace/template.ts', 'src/core/chart-context.ts'];
   for (const p of paths) {
     const t = src(p);
-    assert.ok(!t.includes('localStorage') && !t.includes('api.tushare.pro') && !t.includes('tushareToken'),
+    assert.ok(!t.includes('localStorage') && !t.includes('tus.sxdata.top') && !t.includes('tushareToken'),
       `${p} 不得承担 Token / HTTP 接入职责`);
   }
 });
