@@ -556,6 +556,8 @@ const CSS_SOURCE: string = `
         text-align: right;
         font-variant-numeric: tabular-nums;
         color: var(--sw-text, #1F2329);
+        /* 同列标签字数不同（如「开」/「量比」）时把数值推到列右端，两行数字严格右对齐 */
+        margin-left: auto;
         overflow: hidden;
         text-overflow: ellipsis;
       }
