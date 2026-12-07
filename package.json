@@ -138,7 +138,7 @@
     "test": "node --test scripts/tests/*.test.mjs",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "build": "node scripts/build.mjs",
-    "prepublishOnly": "npm run check && npm run typecheck && npm test && npm run build",
+    "prepublishOnly": "node scripts/assert-ci-publish.mjs && npm run check && npm run typecheck && npm test && npm run build",
     "preserve": "npm run build",
     "serve": "node scripts/serve.mjs",
     "predocs:io": "npm run build",

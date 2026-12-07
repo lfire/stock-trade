@@ -956,7 +956,7 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 2. GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**，名称 `NPM_TOKEN`，值粘贴上一步的 token。
 3. 推送 `v1.0.0` 标签，或手动触发工作流（`auth=auto` / `token`）。
 
-> **为什么首发不能用 OIDC**：Trusted Publisher 要在 npmjs.com 的**包设置页**配置，包尚未发布时没有这个页面。所以 `1.0.0` 首发必须用 `NPM_TOKEN`（或在本机发布），首发成功后即可切到方式 B。
+> **为什么首发不能用 OIDC**：Trusted Publisher 要在 npmjs.com 的**包设置页**配置，包尚未发布时没有这个页面。所以 `1.0.0` 首发必须用 `NPM_TOKEN`，首发成功后即可切到方式 B。
 
 ### 凭据方式 B：OIDC Trusted Publishing（推荐，首发之后）
 
@@ -970,15 +970,11 @@ npm run docs:io     # 由代码契约生成数据输入 / 模块出入参文档
 
 这种方式不需要任何长期 token，npm CLI 用 GitHub 的 OIDC 身份换取短期发布凭据，并自动生成 provenance。要求 Node ≥ 22.14、npm ≥ 11.5.1，工作流已固定 Node 24 并升级 npm。注意 `workflow_dispatch` / `workflow_call` 嵌套调用时，npm 校验的是**调用方**工作流文件名，父子工作流都要有 `id-token: write`。
 
-### 本机发布
+### 发布通道：统一走 CI
 
-```bash
-npm login --registry=https://registry.npmjs.org/     # 必须显式指定，默认 registry 可能是镜像
-npm whoami --registry=https://registry.npmjs.org/    # 验证账号
-npm publish --registry=https://registry.npmjs.org/ --access public
-```
+**本地不再执行 `npm publish`**。发布唯一通道是 GitHub Actions：升级版本时同步修改 `package.json` 与 `package-lock.json` 的 `version`，提交代码后推送同名 `v*` 标签，由工作流执行带 provenance 的发布。本地手动发布会与 CI 抢同一版本，在 npm 元数据 staged 窗口期触发 `E409 Cannot publish over previously staged version`。
 
-`package.json` 已配置 `publishConfig.registry` 指向官方 registry，因此即使本机默认 registry 是镜像，上面的 `--registry` 参数也只是显式保险，不会误发到镜像。`package.json` 已配置 `publishConfig.registry` 指向官方 registry，因此即使本机默认 registry 是镜像，上面的 `--registry` 参数也只是显式保险，不会误发到镜像。账号开启 2FA 且凭据不绕过 2FA 时，发布命令需追加 `--otp <6位动态码>`。升级版本时同步修改 `package.json` 与 `package-lock.json` 的 `version`，提交后推送同名 `v*` 标签即可触发 CI。
+`prepublishOnly` 前置 `scripts/assert-ci-publish.mjs` 做防呆：非 `GITHUB_ACTIONS` 环境直接终止并给出流程提示，只有应急时显式设置 `CI_PUBLISH_ALLOW_LOCAL=1` 才放行。`package.json` 的 `publishConfig.registry` 指向官方 `https://registry.npmjs.org/`，即使本机默认 registry 是镜像也不会误发。
 
 ---
 

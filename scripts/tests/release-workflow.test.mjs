@@ -43,7 +43,11 @@ test('凭据双通道：NPM_TOKEN 用于首发，OIDC 用于免长期 token；�
   }
   assert.ok(readme.includes('GitHub Actions') && readme.includes('NPM_TOKEN'), 'README 须说明 CI 发布配置');
   assert.equal(pkg.publishConfig?.registry, 'https://registry.npmjs.org/',
-    '本机 npm publish 也不得落到默认镜像');
+    '发布配置须指向官方 registry，不落到默认镜像');
+  assert.ok(pkg.scripts.prepublishOnly.includes('node scripts/assert-ci-publish.mjs')
+    && readFileSync(join(root, 'scripts/assert-ci-publish.mjs'), 'utf8').includes("process.env.GITHUB_ACTIONS === 'true'")
+    && readme.includes('本地不再执行 `npm publish`') && !readme.includes('### 本机发布'),
+    '发布统一走 CI：prepublishOnly 防呆 + 文档不再给出本地发布指令');
   assert.equal(pkg.name, '@lfire/stock-chart', '包名须避开与 stockchart 的相似度规则');
   assert.ok(!readFileSync(join(root, 'src/modules/index.ts'), 'utf8').includes("'stock-chart/modules/"),
     '模块子路径映射须跟随包名');

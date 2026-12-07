@@ -1,5 +1,9 @@
 # 变更记录
 
+## 未发布（2026-12-07，v1.16.0 之后）
+
+- 发布通道统一为 GitHub Actions（推送 `v*` tag 触发 `publish.yml`），本地不再执行 `npm publish`；`prepublishOnly` 前置 `scripts/assert-ci-publish.mjs` 防呆，非 CI 环境直接终止，应急可用 `CI_PUBLISH_ALLOW_LOCAL=1` 放行。README「本机发布」段改为「发布通道：统一走 CI」，并清理重复句。
+
 ## v1.16.0（2026-12-07）
 
 - 页头「均」恒与图中均价线同色：`HeadMetric.tone` 扩展 `'avg'`，复用 `--sw-avg` / `PALETTE.avg`；分时与历史分时一致，默认（muted）态不弱化为灰色。
