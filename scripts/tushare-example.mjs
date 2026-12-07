@@ -20,8 +20,9 @@ const FAST_API_KEY = 'stock-trade:tushare-fast-api';
 const API = '/api/tushare';
 /** 官方 doc_id=290 表一「积分接口」：配置 backup_token 后走积分高速服务器 */
 const POINTS_APIS = new Set(['daily', 'stock_basic', 'daily_basic', 'stk_limit', 'trade_cal', 'adj_factor', 'pro_bar']);
-/** 官方 doc_id=290 表二「独立权限接口」（需单独开通，与积分无关）：一律走正常 token（兜底） */
-const INDEPENDENT_APIS = new Set(['stk_mins', 'stk_auction', 'stk_auction_c', 'realtime_quote']);
+/** 官方 doc_id=290 表二「独立权限接口 / 非积分特权接口」（需单独开通，与积分无关）：一律走正常 token（兜底）
+ *  开盘集合竞价 stk_auction_o、收盘集合竞价 stk_auction_c、历史分钟 stk_mins 均属此类。 */
+const INDEPENDENT_APIS = new Set(['stk_mins', 'stk_auction_o', 'stk_auction_c', 'realtime_quote']);
 /** 接口失败后自动重试 3 次，间隔 3 / 6 / 10 秒（demo 自检可缩短） */
 const RETRY_DELAYS = [3000, 6000, 10000];
 const SYMBOLS = [

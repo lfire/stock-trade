@@ -28,6 +28,9 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
     && shell.includes('token: useBackup ? backupToken : token')
     && shell.includes("INDEPENDENT_APIS = new Set(['stk_mins'"),
     '积分接口配 backup_token 才走积分高速服务器；stk_mins 等独立权限接口一律走正常 token');
+  assert.ok(shell.includes("'stk_auction_o', 'stk_auction_c'")
+    && !(shell.split('\n').find((l) => l.includes('POINTS_APIS =')) || '').includes('stk_auction'),
+    '开盘 stk_auction_o / 收盘 stk_auction_c 属非积分特权接口，不走 backup_token');
   assert.ok(shell.includes('积分接口 ${pointsVia.via}'), '状态栏展示积分接口实际分流');
   assert.ok(shell.includes('body.upstream = r.upstream') && serve.includes('delete parsed.upstream'),
     '高速服务器地址经代理无状态转发并剔除，不发给上游');

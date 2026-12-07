@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- Tushare demo 权限分类补充开盘集合竞价 `stk_auction_o` 与收盘集合竞价 `stk_auction_c`：二者属非积分特权接口，登记到 `INDEPENDENT_APIS`，一律走正常 token（兜底）。
+
 - 修复 `price-pane.overlayText()` 在序列为空 / 视口未对齐的空帧读取 `undefined.preClose` 抛 `TypeError`；空序列改为不渲染页头明细。
 
 - 纠正 Tushare demo 权限分流口径：官方表一「积分接口」才走 `backup_token` + 积分高速服务器；表二「需单独开通权限」的独立权限接口（`stk_mins` 等）一律走正常 token，正常 token 兜底全部接口。
