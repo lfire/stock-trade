@@ -6,9 +6,10 @@
  * 把 Tushare 表转换成 ChartDataset 并注入 ws.data。取数分流只在本 demo 页与本地代理脚本里。
  *
  * 权限分类依据 Tushare 官方 doc_id=290：
- *   表一「积分接口」（达到积分门槛即可，如日线 / 基础数据）→ 正常 token；
- *   表二「独立权限接口」（需单独开通、与积分无关，如历史分钟）→ backup_token + 积分高速服务器。
- * 正常 token 是兜底：未配置 backup_token 时，独立权限接口也用正常 token，整体照常运行。
+ *   表一「积分接口」（达到积分门槛即可，如日线 / 基础数据）→ backup_token + 积分高速服务器；
+ *   表二「独立权限接口 / 需单独开通」（与积分无关，stk_mins 文档明确写「本接口数据需单独开通权限」）
+ *     → 正常 token（也是兜底 token）。
+ * 正常 token 兜底全部接口：未配置 backup_token 时，积分接口也用它，整体照常运行。
  */
 import { defineAll, parseWorkspaceConfig, WORKSPACE_EVENTS } from '../dist/index.js';
 import { buildDatasetFromTushare } from '../dist/pure.js';
@@ -17,8 +18,10 @@ const TOKEN_KEY = 'stock-trade:tushare-token';
 const BACKUP_TOKEN_KEY = 'stock-trade:tushare-backup-token';
 const FAST_API_KEY = 'stock-trade:tushare-fast-api';
 const API = '/api/tushare';
-/** 官方 doc_id=290 表二：独立权限接口（本 demo 目前只用到 stk_mins；后续扩展在此登记） */
-const PRIVILEGED_APIS = new Set(['stk_mins', 'stk_auction', 'stk_auction_c', 'realtime_quote']);
+/** 官方 doc_id=290 表一「积分接口」：配置 backup_token 后走积分高速服务器 */
+const POINTS_APIS = new Set(['daily', 'stock_basic', 'daily_basic', 'stk_limit', 'trade_cal', 'adj_factor', 'pro_bar']);
+/** 官方 doc_id=290 表二「独立权限接口」（需单独开通，与积分无关）：一律走正常 token（兜底） */
+const INDEPENDENT_APIS = new Set(['stk_mins', 'stk_auction', 'stk_auction_c', 'realtime_quote']);
 /** 接口失败后自动重试 3 次，间隔 3 / 6 / 10 秒（demo 自检可缩短） */
 const RETRY_DELAYS = [3000, 6000, 10000];
 const SYMBOLS = [
@@ -61,14 +64,15 @@ if (token) tokenInput.value = token;
 if (backupToken) backupInput.value = backupToken;
 if (fastApi) fastApiInput.value = fastApi;
 
-/** 按官方权限分类分流：独立权限接口优先 backup_token + 积分高速服务器，正常 token 兜底 */
+/** 按官方权限分类分流：积分接口优先 backup_token + 积分高速服务器；其余（含需单独开通权限的）一律正常 token 兜底 */
 function route(apiName) {
-  const privileged = PRIVILEGED_APIS.has(apiName);
-  const useBackup = privileged && !!backupToken;
+  const isPoints = POINTS_APIS.has(apiName);
+  const useBackup = isPoints && !!backupToken;
   return {
-    privileged,
+    isPoints,
+    independent: INDEPENDENT_APIS.has(apiName),
     token: useBackup ? backupToken : token,
-    via: useBackup ? 'backup_token' : '正常 token',
+    via: useBackup ? 'backup_token / 积分高速服务器' : '正常 token（兜底）',
     upstream: useBackup ? fastApi : '',
   };
 }
@@ -196,7 +200,7 @@ async function loadSymbol(raw) {
     const di = daily.fields.indexOf('trade_date');
     const tradeDate = iso(daily.items[daily.items.length - 1][di < 0 ? 2 : di]);
     const dayCompact = tradeDate.replace(/-/g, '');
-    // 最新分时：stk_mins 属官方表二独立权限接口，走 backup_token / 积分高速服务器（未配置则由正常 token 兜底）
+    // 最新分时：stk_mins 属官方表二独立权限接口（文档明确需单独开通），一律走正常 token（兜底）
     const minStart = new Date(new Date(tradeDate).getTime() - 30 * 86400000);
     let minuteErr = '';
     try {
@@ -215,10 +219,11 @@ async function loadSymbol(raw) {
     if (seq !== loading) return;   // 快速切换股票时丢弃过期响应
     const c = compose();
     if (!c) throw new Error('daily 未返回数据（可能非交易日或代码无行情）');
+    const pointsVia = route('daily');
     const tail = c.pts
-      ? ` · 分时 ${c.pts} 点（${c.shownDate}${c.shownDate !== c.tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${c.via.via}${c.via.upstream ? ' · 积分高速服务器' : ''}）`
+      ? ` · 分时 ${c.pts} 点（${c.shownDate}${c.shownDate !== c.tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${c.via.via}）`
       : ` · 分时不可用：${minuteErr || `接口未返回分钟数据（需开通 A股历史分钟 权限，${c.via.via}）`}`;
-    setStatus(`${tsCode} 就绪 · ${c.dataset.bars?.length ?? 0} 根日 K · 交易日 ${c.shownDate}${tail}`, !c.pts);
+    setStatus(`${tsCode} 就绪 · ${c.dataset.bars?.length ?? 0} 根日 K · 交易日 ${c.shownDate}${tail} · 积分接口 ${pointsVia.via}`, !c.pts);
   } catch (e) {
     if (seq !== loading) return;
     setStatus(`加载失败：${e.message}`, true);
@@ -247,8 +252,8 @@ el('ts-save').addEventListener('click', () => {
   writeStore(BACKUP_TOKEN_KEY, backupToken);
   writeStore(FAST_API_KEY, fastApi);
   setStatus(token
-    ? `Token 已缓存（正常${backupToken ? ' + backup_token' : '，独立权限接口由正常 token 兜底'}），正在加载…`
-    : 'Token 已清除');
+    ? `Token 已缓存（兜底 token${backupToken ? ' + 积分高速 backup_token' : '，积分接口也由它兜底'}），正在加载…`
+    : (backupToken ? '请先配置兜底 token：backup_token 仅用于积分接口，不能单独使用' : 'Token 已清除'), !token && !!backupToken);
   if (token) loadSymbol(codeInput.value || symbolSelect.value);
 });
 el('ts-clear').addEventListener('click', () => {

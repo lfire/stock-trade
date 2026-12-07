@@ -47,10 +47,10 @@
     </header>
 
     <div class="bar">
-      <label for="ts-token">Tushare Token</label>
-      <input id="ts-token" type="password" autocomplete="off" placeholder="正常 token（积分接口，且兜底全部接口）" />
-      <label for="ts-backup-token">backup_token</label>
-      <input id="ts-backup-token" type="password" autocomplete="off" placeholder="独立权限接口专用（可选）" />
+      <label for="ts-token">Token（兜底）</label>
+      <input id="ts-token" type="password" autocomplete="off" placeholder="兜底 token：独立权限接口与未配 backup 时" />
+      <label for="ts-backup-token">backup_token（积分高速）</label>
+      <input id="ts-backup-token" type="password" autocomplete="off" placeholder="积分接口专用（可选）" />
       <label for="ts-fast-api">积分高速服务器</label>
       <input id="ts-fast-api" placeholder="可选，留空走默认镜像站" />
       <button id="ts-save" type="button">保存并加载</button>
@@ -72,7 +72,7 @@
     <footer>
       HTTP 协议见 Tushare <a href="https://tushare.pro/document/1?doc_id=130" target="_blank" rel="noreferrer">doc_id=130</a>，
       接口与字段对齐见 <a href="./docs/08-Tushare接口对齐分析.md">docs/08</a>。
-      接口按官方 doc_id=290 分为积分接口（正常 token）与独立权限接口（backup_token，走积分高速服务器），未配置 backup_token 时由正常 token 兜底。两个 Token 仅保存在本机 localStorage，经同源 <code>/api/tushare</code> 无状态转发，不落服务端。
+      按官方 doc_id=290：积分接口在配置 backup_token 后走积分高速服务器；「需单独开通权限」的独立权限接口（如 stk_mins）一律走正常 token，该 token 同时兜底全部接口。两个 Token 仅保存在本机 localStorage，经同源 <code>/api/tushare</code> 无状态转发，不落服务端。
       本页仅用于验证数据接入与组件渲染，不含投资建议。
     </footer>
 

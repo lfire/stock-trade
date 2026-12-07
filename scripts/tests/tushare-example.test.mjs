@@ -21,12 +21,14 @@ test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函
   assert.ok(page.includes('id="ts-backup-token"') && page.includes('id="ts-fast-api"')
     && page.includes('backup_token') && page.includes('积分高速服务器'),
     '双 Token 与积分高速服务器配置入口齐备');
-  assert.ok(shell.includes('doc_id=290') && shell.includes('PRIVILEGED_APIS') && shell.includes("'stk_mins'")
+  assert.ok(shell.includes('doc_id=290') && shell.includes('POINTS_APIS') && shell.includes('INDEPENDENT_APIS')
     && shell.includes("'stock-trade:tushare-backup-token'") && shell.includes("'stock-trade:tushare-fast-api'"),
-    '按官方表一/表二分类：独立权限接口走 backup_token + 积分高速服务器');
-  assert.ok(shell.includes('const useBackup = privileged && !!backupToken')
-    && shell.includes('token: useBackup ? backupToken : token'),
-    'backup_token 缺失时由正常 token 兜底，只配一个 token 也能整体运行');
+    '按官方表一（积分接口）/ 表二（独立权限接口）分类');
+  assert.ok(shell.includes("const useBackup = isPoints && !!backupToken")
+    && shell.includes('token: useBackup ? backupToken : token')
+    && shell.includes("INDEPENDENT_APIS = new Set(['stk_mins'"),
+    '积分接口配 backup_token 才走积分高速服务器；stk_mins 等独立权限接口一律走正常 token');
+  assert.ok(shell.includes('积分接口 ${pointsVia.via}'), '状态栏展示积分接口实际分流');
   assert.ok(shell.includes('body.upstream = r.upstream') && serve.includes('delete parsed.upstream'),
     '高速服务器地址经代理无状态转发并剔除，不发给上游');
   assert.ok(page.includes('id="ts-token"') && page.includes('id="ts-save"') && page.includes('id="ts-clear"')
@@ -59,7 +61,7 @@ test('架构边界：组件本体不 fetch / 不读 localStorage / 不识别 Tus
   for (const p of paths) {
     const t = src(p);
     assert.ok(!t.includes('localStorage') && !t.includes('tus.sxdata.top') && !t.includes('tushareToken')
-      && !t.includes('PRIVILEGED_APIS') && !t.includes('backup_token'),
+      && !t.includes('POINTS_APIS') && !t.includes('backup_token'),
       `${p} 不得承担 Token / HTTP 接入职责`);
   }
 });
