@@ -32,7 +32,18 @@ function listen(port, attempt = 0) {
         let body = '';
         for await (const chunk of req) body += chunk;
         try {
-          const upstream = await fetch('http://tus.sxdata.top/tu_share/', {
+          // demo 页可选指定「积分高速服务器」地址：无状态读取 body.upstream 后剔除，
+          // 不缓存 / 不落盘 Token；未指定时走默认镜像站。
+          let target = 'http://tus.sxdata.top/tu_share/';
+          try {
+            const parsed = JSON.parse(body);
+            if (typeof parsed.upstream === 'string' && /^https?:\/\//.test(parsed.upstream)) {
+              target = parsed.upstream;
+              delete parsed.upstream;
+              body = JSON.stringify(parsed);
+            }
+          } catch { /* 非 JSON 请求体按默认目标转发 */ }
+          const upstream = await fetch(target, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body,

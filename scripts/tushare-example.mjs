@@ -1,15 +1,24 @@
 /**
- * Tushare 实时数据示例的页面壳逻辑（不属于组件本身）。
+ * Tushare 实时数据示例的页面壳逻辑（不属于组件本身，也不进入发包代码）。
  *
  * 职责边界：组件 <stock-workspace> 不 fetch、不读 localStorage、不解析 URL；
- * 这里负责 token 配置 / 缓存、HTTP 取数、把 Tushare 表转换成 ChartDataset 并注入 ws.data。
- * Tushare 纯函数适配层来自 dist/pure.js，HTTP 协议见 docs/08（doc_id=130）。
+ * 这里负责双 Token 配置 / 缓存、按官方权限分流的 HTTP 取数、把 Tushare 表转换成
+ * ChartDataset 并注入 ws.data。数据读取分流逻辑只在本 demo 页与本地代理脚本里。
+ *
+ * 权限分类依据 Tushare 官方 doc_id=290：
+ *   表一「积分接口」（达到积分门槛即可，如日线 / 基础数据）→ 正常 token；
+ *   表二「独立权限接口」（需单独开通、与积分无关，如历史分钟）→ backup_token + 积分高速服务器。
+ * 正常 token 是兜底：未配置 backup_token 时，独立权限接口也用正常 token，整体照常运行。
  */
 import { defineAll, parseWorkspaceConfig, WORKSPACE_EVENTS } from '../dist/index.js';
 import { buildDatasetFromTushare } from '../dist/pure.js';
 
 const TOKEN_KEY = 'stock-trade:tushare-token';
+const BACKUP_TOKEN_KEY = 'stock-trade:tushare-backup-token';
+const FAST_API_KEY = 'stock-trade:tushare-fast-api';
 const API = '/api/tushare';
+/** 官方 doc_id=290 表二：独立权限接口（本 demo 目前只用到 stk_mins；后续扩展在此登记） */
+const PRIVILEGED_APIS = new Set(['stk_mins', 'stk_auction', 'stk_auction_c', 'realtime_quote']);
 const SYMBOLS = [
   ['000001.SZ', '平安银行'],
   ['600519.SH', '贵州茅台'],
@@ -24,6 +33,8 @@ const ws = el('workspace');
 ws.config = parseWorkspaceConfig(new URLSearchParams(location.search));
 
 const tokenInput = el('ts-token');
+const backupInput = el('ts-backup-token');
+const fastApiInput = el('ts-fast-api');
 const symbolSelect = el('ts-symbol');
 const codeInput = el('ts-code');
 const statusEl = el('ts-status');
@@ -38,24 +49,45 @@ for (const [code, name] of SYMBOLS) {
   symbolSelect.append(o);
 }
 
-let token = '';
-try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch { /* 隐私模式下 localStorage 不可用 */ }
+const readStore = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const writeStore = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* 隐私模式忽略 */ } };
+let token = readStore(TOKEN_KEY);
+let backupToken = readStore(BACKUP_TOKEN_KEY);
+let fastApi = readStore(FAST_API_KEY);
 if (token) tokenInput.value = token;
+if (backupToken) backupInput.value = backupToken;
+if (fastApi) fastApiInput.value = fastApi;
+
+/** 按官方权限分类分流：独立权限接口优先 backup_token + 积分高速服务器，正常 token 兜底 */
+function route(apiName) {
+  const privileged = PRIVILEGED_APIS.has(apiName);
+  const useBackup = privileged && !!backupToken;
+  return {
+    privileged,
+    token: useBackup ? backupToken : token,
+    via: useBackup ? 'backup_token' : '正常 token',
+    upstream: useBackup ? fastApi : '',
+  };
+}
 
 /** Tushare HTTP：POST JSON {api_name, token, params, fields}，返回 {fields, items} */
 async function query(apiName, params, fields = '') {
-  const r = await fetch(API, {
+  const r = route(apiName);
+  if (!r.token) throw new Error('请先配置 Tushare Token（正常 token 可兜底所有接口）');
+  const body = { api_name: apiName, token: r.token, params, fields };
+  if (r.upstream) body.upstream = r.upstream;   // 积分高速服务器地址（可选，默认走代理内置镜像站）
+  const resp = await fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ api_name: apiName, token, params, fields }),
+    body: JSON.stringify(body),
   });
-  const j = await r.json().catch(() => ({ code: -1, msg: `HTTP ${r.status} 非 JSON 响应` }));
-  if (r.status === 404 || j.code === -1) {
-    throw new Error(`同源代理 ${API} 不可用（HTTP ${r.status}）：请用 npm run serve 启动服务，若服务在改动前已启动需重启（Node 进程不会热更新）`);
+  const j = await resp.json().catch(() => null);
+  if (resp.status === 404 || !j) {
+    throw new Error(`同源代理 ${API} 不可用（HTTP ${resp.status}）：请用 npm run serve 启动服务，若服务在改动前已启动需重启（Node 进程不会热更新）`);
   }
   if (j.code !== 0) {
     const hint = j.code === 2002 ? '（积分 / 权限不足）' : '';
-    throw new Error(`${apiName}：${j.msg || `code ${j.code}`}${hint}`);
+    throw new Error(`${apiName}：${j.msg || `code ${j.code}`}${hint} [${r.via}]`);
   }
   return { fields: j.data?.fields || [], items: j.data?.items || [] };
 }
@@ -79,7 +111,7 @@ let loading = 0;
 async function loadSymbol(raw) {
   const tsCode = normalizeCode(raw);
   if (!tsCode) { setStatus('股票代码格式不正确（6 位代码或 ts_code）', true); return; }
-  if (!token) { setStatus('请先配置 Tushare Token', true); return; }
+  if (!token) { setStatus('请先配置 Tushare Token（正常 token 兜底所有接口）', true); return; }
   const seq = ++loading;
   setStatus(`正在拉取 ${tsCode} 的 K 线与分时…`);
   const today = new Date();
@@ -93,10 +125,10 @@ async function loadSymbol(raw) {
     const di = daily.fields.indexOf('trade_date');
     const tradeDate = iso(rows[rows.length - 1][di < 0 ? 2 : di]);
     const dayCompact = tradeDate.replace(/-/g, '');
-    // 最新分时：stk_mins(1min) 需单独开通「A股历史分钟」权限（doc_id=370）。
-    // 查询范围放宽到近 30 天、结束时间按官方示例给 19:00:00，覆盖分钟数据入库延迟；
-    // 只拉一次，失败原因明确保留到状态栏，不再静默降级成「看起来有 1 个占位点」。
+    // 最新分时：stk_mins(1min) 属官方表二独立权限接口，走 backup_token / 积分高速服务器（未配置则由正常 token 兜底）。
+    // 查询范围放宽到近 30 天、结束时间按官方示例给 19:00:00，覆盖分钟数据入库延迟。
     const minStart = new Date(new Date(tradeDate).getTime() - 30 * 86400000);
+    const via = route('stk_mins');
     let mins = empty, minuteErr = '';
     try {
       mins = await query('stk_mins', {
@@ -124,8 +156,8 @@ async function loadSymbol(raw) {
     ws.data = dataset;
     const pts = (mins.items || []).filter((r) => String(r[ti < 0 ? 1 : ti] || '').startsWith(shownDate)).length;
     const tail = pts
-      ? ` · 分时 ${pts} 点（${shownDate}${shownDate !== tradeDate ? '，日 K 最新日无分钟数据' : ''}）`
-      : ` · 分时不可用：${minuteErr || '接口未返回分钟数据（需开通 A股历史分钟 权限）'}`;
+      ? ` · 分时 ${pts} 点（${shownDate}${shownDate !== tradeDate ? '，日 K 最新日无分钟数据' : ''} · ${via.via}${via.upstream ? ' · 积分高速服务器' : ''}）`
+      : ` · 分时不可用：${minuteErr || `接口未返回分钟数据（需开通 A股历史分钟 权限，${via.via}）`}`;
     setStatus(`${tsCode} 就绪 · ${dataset.bars?.length ?? 0} 根日 K · 交易日 ${shownDate}${tail}`, !pts);
   } catch (e) {
     if (seq !== loading) return;
@@ -135,17 +167,21 @@ async function loadSymbol(raw) {
 
 el('ts-save').addEventListener('click', () => {
   token = tokenInput.value.trim();
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch { setStatus('浏览器禁止 localStorage，token 仅本次会话有效', true); }
-  setStatus(token ? 'Token 已缓存到 localStorage，正在加载…' : 'Token 已清除');
+  backupToken = backupInput.value.trim();
+  fastApi = fastApiInput.value.trim();
+  writeStore(TOKEN_KEY, token);
+  writeStore(BACKUP_TOKEN_KEY, backupToken);
+  writeStore(FAST_API_KEY, fastApi);
+  setStatus(token
+    ? `Token 已缓存（正常${backupToken ? ' + backup_token' : '，独立权限接口由正常 token 兜底'}），正在加载…`
+    : 'Token 已清除');
   if (token) loadSymbol(codeInput.value || symbolSelect.value);
 });
 el('ts-clear').addEventListener('click', () => {
-  token = ''; tokenInput.value = '';
-  try { localStorage.removeItem(TOKEN_KEY); } catch { /* 忽略 */ }
-  setStatus('Token 已清除');
+  token = ''; backupToken = ''; fastApi = '';
+  tokenInput.value = ''; backupInput.value = ''; fastApiInput.value = '';
+  writeStore(TOKEN_KEY, ''); writeStore(BACKUP_TOKEN_KEY, ''); writeStore(FAST_API_KEY, '');
+  setStatus('Token 与积分高速服务器配置已清除');
 });
 symbolSelect.addEventListener('change', () => {
   codeInput.value = symbolSelect.value;
@@ -165,4 +201,4 @@ if (token) loadSymbol(codeInput.value);
 else setStatus('请配置 Tushare Token 后加载数据');
 
 // 供示例自检 / 契约测试读取，不暴露给组件
-window.__tushareExample = { query, loadSymbol, normalizeCode, TOKEN_KEY };
+window.__tushareExample = { query, loadSymbol, normalizeCode, route, TOKEN_KEY, BACKUP_TOKEN_KEY, FAST_API_KEY };
