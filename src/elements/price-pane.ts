@@ -283,6 +283,8 @@ export class PricePane extends PaneElement {
     const item = idx != null ? ctx!.pointAt(idx) as unknown as Bar & IntradayPoint & { label?: string } : null;
     const last = ctx!.getSeries()[ctx!.viewport.end - 1] as Bar & IntradayPoint & { label?: string };
     const shown = item || last;
+    // 序列为空 / 视口尚未对齐时（换数据集、切周期的空帧）不渲染页头文字，避免读 undefined.preClose
+    if (!shown) return [];
     // 竞价段（集合竞价 / 尾盘竞价）悬停时页头不联动：竞价数据已由竞价气泡展示，页头保持收盘状态
     const shownDate = shown?.tradeDate || m.tradeDate;   // 多日分时用光标所在交易日
     // 分钟级 K 线可跨多个交易日：时间带上交易日（如 2026-11-13 13:10）

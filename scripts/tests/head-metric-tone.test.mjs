@@ -49,5 +49,7 @@ test('页头明细着色：高开红 / 低开绿，高低价、量比、量额�
     '数值槽放宽到 76px 且保持右对齐，长成交量不再截断');
   assert.ok(tpl.includes('margin-left: auto;'),
     '同列标签字数不同时数值仍推到列右端，上下两行严格右对齐');
+  assert.ok(pane.includes('if (!shown) return [];'),
+    '序列为空 / 视口未对齐时不渲染页头明细，避免读取 undefined.preClose');
   assert.ok(src('README.md').includes('### 页头明细着色'));
 });

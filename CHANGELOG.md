@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- 修复 `price-pane.overlayText()` 在序列为空 / 视口未对齐的空帧读取 `undefined.preClose` 抛 `TypeError`；空序列改为不渲染页头明细。
+
 - 纠正 Tushare demo 权限分流口径：官方表一「积分接口」才走 `backup_token` + 积分高速服务器；表二「需单独开通权限」的独立权限接口（`stk_mins` 等）一律走正常 token，正常 token 兜底全部接口。
 
 - Tushare demo 增加接口失败自动重试（3/6/10 秒共 3 次）与全局「数据补全刷新」按钮：只重发失败接口并重新组装数据，全部成功时按钮置灰。
