@@ -12,7 +12,7 @@
 ## 采集失败 / 不足，已按合理规则确定性 mock
 
 十档盘口：公开盘口接口空响应，按收盘价上下各 10 档、0.01 步长确定性 mock；落盘每档仅 price / volume，顶层仅 timestamp / bids / asks，phaseCode / source / license / requiresAuthorization / orderCount 不再落盘（orderCount 运行时由 orders 聚合）。
-- 十档盘口接口 em_depth.json 采集结果：空响应；筹码分布不依赖公开接口，由真实日 K 在运行时派生（见下）。
+- 十档盘口接口 em_depth.json 采集结果：空响应（原始响应未留档）；筹码分布不依赖公开接口，由真实日 K 在运行时派生（见下）。
 - 落盘 mock 使用固定种子 `mulberry32(20261113)`，重复运行 `build-sample-data.mjs` 输出完全一致；`build-order-book.mjs` 用独立种子 `mulberry32(2026111302)`；运行时派生层远档挂单用 `mulberry32(2026111303)`。
 - 原始数据回退链：`.tmp-raw/hist_intraday.json`（规范名）→ `.tmp-raw/tx_minute.json`（旧名备份）→ `src/data/raw/` 归档副本。腾讯分时接口常返回空，归档副本保证 `npm run data` 在离线/无抓取结果时仍可完整重跑。
 
@@ -34,9 +34,17 @@
 
 派生入口为 `src/core/derive-dataset.ts`，以 L0 输入（`bars` / `intraday` / `manifest`，以及 `auction`（`l1-intraday-only` 示意）与 `depth` / `orders`（2 份 Level-2 示意数据））调用上述纯函数；明确需授权的是 `depth` / `orders` 这 2 个。因此 `manifest.files` 与 `manifest.provenance` 只登记 5 个落盘输入：`bars / intraday / auction / depth / orders`。
 
-## 原始数据留档
+## 原始数据留档与目录清单
 
-`src/data/raw/` 保存抓取到的原始响应，便于复核字段与单位；`scripts/fetch-public-data.mjs` 可重跑。
+`src/data/raw/` 保存抓取到的原始响应，便于复核字段与单位；`scripts/fetch-public-data.mjs` 可重跑。当前目录分三层，均被工程引用：
+
+| 位置 | 内容 | 用途 |
+|---|---|---|
+| `src/data/` 顶层 6 文件 | `manifest.json` + `bars_1d.json` / `intraday_20261113.json` / `auction_20261113.json` / `depth_20261113.json` / `orders_20261113.json` | 固定交易日 2026-11-13 的 L0 落盘输入，由 `loadDataset('./src/data')` 读取，保证测试与 `npm run check` 口径稳定 |
+| `src/data/latest/` | 独立 `manifest.json` + 4 个分片 + `trades_20261130.json`（可选注入）+ `SOURCES.md` | 2026-11-30 最新真实数据补充集，由 `scripts/build-latest-data.mjs` 重建；`trades_20261130.json` 可经 `historicalIntraday[date].trades` 注入 |
+| `src/data/raw/` | 15 份归档原始响应 | `build-sample-data.mjs` / `build-latest-data.mjs` 的输入与字段/单位复核依据 |
+
+已清理 4 份全工程零引用的归档（`latest_sina_day.json`、`em_order_attempt.json`、`latest_tx_detail.txt`、`latest_tx_qfq_day.json`），不影响 `npm run data` 的重建链路。本文件由 `scripts/build-sample-data.mjs` 生成，末尾「派生数据集与 Level-2 授权边界」「最新真实数据补充集」为手工维护段。
 
 ## 单位与口径
 
@@ -59,7 +67,7 @@
 
 ## 最新真实数据补充集（2026-11-30，不覆盖固定示例）
 
-固定交易日 2026-11-13 的示例数据有意保持不变（保证测试与 `npm run check` 口径稳定）；本次抓取收盘后的最新真实数据，另建 **`src/data/latest/`**，由 `node scripts/build-latest-data.mjs` 从 `src/data/raw/latest_*` 归档重建。
+固定交易日 2026-11-13 的示例数据有意保持不变（保证测试与 `npm run check` 口径稳定）；本次抓取收盘后的最新真实数据，另建 **`src/data/latest/`**，由 `node scripts/build-latest-data.mjs` 从 `src/data/raw/` 的归档原始响应（`latest_*` 与 `em_kline_qfq.json` 等）重建。
 
 | 补充内容 | 说明 |
 |---|---|
@@ -72,4 +80,4 @@
 
 **仍为示意 / 未提供的部分**：`auction`（9 秒竞价过程）与 `orders`（逐笔委托流）属 Level-2 授权数据，公开源不可得，本集不提供；`intradayMulti`（主图 1~5 日分时）恒由 `deriveDataset()` 派生，注入真实多日分时需按 `docs/06` §5.9 增加通道。使用最小模块装载示例与完整字段口径见 `src/data/latest/SOURCES.md`。
 
-> 原固定示例中「常规段分时成交额与日 K 相差约 2.28 万元」由 `deriveDataset()` 的 15:00 累计额锚定在运行时修正（此处不改落盘值，避免影响 225+ 测试快照）；补充集已在落盘阶段直接闭合。
+> 原固定示例中「常规段分时成交额与日 K 相差约 2.28 万元」由 `deriveDataset()` 的 15:00 累计额锚定在运行时修正（此处不改落盘值，避免影响 324+ 个行为与契约测试）；补充集已在落盘阶段直接闭合。

@@ -1,6 +1,6 @@
 # 最新真实数据补充集 · 2026-11-30
 
-> 本目录由 `node scripts/build-latest-data.mjs` 从 `src/data/raw/` 的归档原始响应生成，**不覆盖** `src/data/` 下固定交易日 2026-11-13 的示例数据（固定示例用于保证 225+ 测试与 `npm run check` 口径稳定）。
+> 本目录由 `node scripts/build-latest-data.mjs` 从 `src/data/raw/` 的归档原始响应生成，**不覆盖** `src/data/` 下固定交易日 2026-11-13 的示例数据（固定示例用于保证 324+ 个行为与契约测试与 `npm run check` 口径稳定）。
 
 ## 数据清单
 

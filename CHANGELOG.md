@@ -2,6 +2,8 @@
 
 ## 未发布（2026-12-07，v1.16.0 之后）
 
+- 清理 `src/data/raw/` 下 4 份全工程零引用的原始归档（`latest_sina_day.json`、`em_order_attempt.json`、`latest_tx_detail.txt`、`latest_tx_qfq_day.json`，已备份到 /tmp）；核对顶层 6 文件、`latest/` 补充集与 15 份 raw 归档均被引用。整理 `src/data/SOURCES.md` / `latest/SOURCES.md`：修正 225+→324+ 测试计数、重建来源表述与 em_depth 留档说明，新增目录清单表，并把该节同步进 `build-sample-data.mjs` / `build-latest-data.mjs` 生成模板避免 `npm run data` 覆盖回退。
+
 - 新增 `docs/09-外部数据采集清单与结构定义.md`：完整形态所需 6 份外部输入（manifest + bars/intraday/auction/depth/orders）、可直接用于采集脚本的 TS 结构定义、Tushare 接口映射与单位换算、采集顺序/校验、当前 demo 覆盖缺口；README 加索引并清理重复段。
 
 - Tushare demo 接入 `stk_auction_o` / `stk_auction_c` 竞价汇总（正常 token、失败重试与补全体系），页面诊断区展示每交易日一条 OHLC 汇总；公开接口无 9 秒过程数据，不伪造组件竞价序列。
