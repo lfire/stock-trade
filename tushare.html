@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stock Chart · Tushare 实时数据接入示例</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 13px/1.5 system-ui, -apple-system, "PingFang SC", sans-serif; background: #f7f8fa; color: #1f2329; }
+      header { padding: 12px 18px; border-bottom: 1px solid #eceef1; background: #fff; }
+      header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+      header .sub { color: #6b7280; font-size: 12px; margin-top: 2px; }
+      .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid #eceef1; background: #fff; }
+      .bar label { color: #6b7280; }
+      .bar input, .bar select, .bar button {
+        font: 12px/1.4 system-ui, sans-serif; padding: 4px 8px; border: 1px solid #d8dce3;
+        border-radius: 4px; background: #fff; color: inherit;
+      }
+      .bar input#ts-token { width: 220px; }
+      .bar input#ts-code { width: 130px; }
+      .bar button { cursor: pointer; background: #f2f4f7; }
+      .bar button:hover { background: #e8ebf0; }
+      .tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #eef1f5; color: #6b7280; }
+      .tag.ok { background: #e7f6ee; color: #1d9e75; }
+      .tag.bad { background: #fdeaea; color: #e24b4a; }
+      main { padding: 10px 18px; }
+      stock-workspace { display: block; min-height: 620px; }
+      footer { padding: 8px 18px 16px; color: #6b7280; font-size: 11px; }
+      a { color: #2b6cb0; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #17191d; color: #e6e8ec; }
+        header, .bar { background: #202329; border-color: #31353d; }
+        .bar input, .bar select, .bar button { background: #262a31; border-color: #3a3f48; color: #e6e8ec; }
+        .tag { background: #2b3038; color: #aeb4bf; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Stock Chart · Tushare 实时数据接入示例</h1>
+      <div class="sub">
+        另一个集成入口：页面壳负责 Token 配置 / HTTP 取数 / 数据转换，组件只接收结构化 ChartDataset。
+        与 <a href="./index.html">静态数据示例</a> 共用同一个 &lt;stock-workspace&gt;。
+      </div>
+    </header>
+
+    <div class="bar">
+      <label for="ts-token">Tushare Token</label>
+      <input id="ts-token" type="password" autocomplete="off" placeholder="登录 tushare.pro 获取 token" />
+      <button id="ts-save" type="button">保存并加载</button>
+      <button id="ts-clear" type="button">清除</button>
+      <span style="flex: 1"></span>
+      <span class="tag" id="ts-status">等待配置…</span>
+    </div>
+    <div class="bar">
+      <label for="ts-symbol">切换股票</label>
+      <select id="ts-symbol"></select>
+      <label for="ts-code">自定义代码</label>
+      <input id="ts-code" placeholder="如 600519 或 600519.SH" />
+      <button id="ts-load" type="button">加载</button>
+      <span class="tag">近 200 天日 K + 最新交易日 1min 分时</span>
+    </div>
+
+    <main><stock-workspace id="workspace"></stock-workspace></main>
+    <footer>
+      HTTP 协议见 Tushare <a href="https://tushare.pro/document/1?doc_id=130" target="_blank" rel="noreferrer">doc_id=130</a>，
+      接口与字段对齐见 <a href="./docs/08-Tushare接口对齐分析.md">docs/08</a>。
+      Token 仅保存在本机 localStorage，经同源 <code>/api/tushare</code> 无状态转发，不落服务端。
+      本页仅用于验证数据接入与组件渲染，不含投资建议。
+    </footer>
+
+    <script type="module" src="./scripts/tushare-example.mjs"></script>
+  </body>
+</html>

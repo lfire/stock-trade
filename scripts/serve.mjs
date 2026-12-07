@@ -26,6 +26,29 @@ function listen(port, attempt = 0) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      // Tushare HTTP API 同源代理：浏览器直连 api.tushare.pro 会被 CORS 拦，
+      // 这里只做无状态转发，token 由页面每次请求携带，服务端不缓存 / 不落盘。
+      if (url.pathname === '/api/tushare' && req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        try {
+          const upstream = await fetch('https://api.tushare.pro', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          });
+          const text = await upstream.text();
+          res.writeHead(upstream.status, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(text);
+        } catch (e) {
+          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ code: -1, msg: `Tushare 代理请求失败：${e.message}`, data: null }));
+        }
+        return;
+      }
       let rel = decodeURIComponent(url.pathname);
       if (rel === '/' || rel === '') rel = '/index.html';
       const file = path.resolve(root, `.${rel}`);

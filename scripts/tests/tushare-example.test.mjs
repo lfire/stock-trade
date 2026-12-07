@@ -1,0 +1,44 @@
+// Tushare 接入示例契约：页面壳负责 token / HTTP / 转换，组件保持纯输入。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const src = (f) => readFileSync(join(root, f), 'utf8');
+
+test('Tushare 示例入口：页面壳配置 Token / 切换股票，复用纯函数适配层', () => {
+  const page = src('tushare.html');
+  const shell = src('scripts/tushare-example.mjs');
+  const serve = src('scripts/serve.mjs');
+  assert.ok(page.includes('<stock-workspace id="workspace">') && page.includes('scripts/tushare-example.mjs'),
+    '新示例入口复用同一个 workspace 组件');
+  assert.ok(page.includes('id="ts-token"') && page.includes('id="ts-save"') && page.includes('id="ts-clear"')
+    && page.includes('id="ts-symbol"') && page.includes('id="ts-code"') && page.includes('id="ts-load"'),
+    'Token 配置（保存 / 清除）与股票切换控件齐备');
+  assert.ok(shell.includes("from '../dist/pure.js'") && shell.includes('buildDatasetFromTushare'),
+    'Tushare 表 → ChartDataset 复用 dist/pure.js 的纯函数适配层');
+  assert.ok(shell.includes('localStorage') && shell.includes("'stock-trade:tushare-token'")
+    && shell.includes("const API = '/api/tushare'") && shell.includes("api_name: apiName"),
+    'Token 缓存到 localStorage，按 doc_id=130 的 {api_name, token, params, fields} 协议取数');
+  for (const api of ["'daily'", "'stk_mins'", "'stock_basic'", "'daily_basic'", "'stk_limit'"]) {
+    assert.ok(shell.includes(api), `缺少基础数据接口 ${api}`);
+  }
+  assert.ok(shell.includes('freq: \'1min\'') && shell.includes('normalizeCode'),
+    '最新分时取 1min 分钟线；6 位代码可补交易所后缀');
+  assert.ok(serve.includes("url.pathname === '/api/tushare'") && serve.includes('https://api.tushare.pro')
+    && !serve.includes('writeFile') && !serve.includes('localStorage'),
+    '同源无状态代理转发，服务端不缓存 / 不落盘 Token');
+  assert.ok(src('README.md').includes('Tushare 实时数据示例'));
+});
+
+test('架构边界：组件本体不 fetch / 不读 localStorage / 不识别 Tushare', () => {
+  const paths = ['src/elements/stock-workspace.ts', 'src/workspace/controls.ts', 'src/workspace/head.ts',
+    'src/workspace/template.ts', 'src/core/chart-context.ts'];
+  for (const p of paths) {
+    const t = src(p);
+    assert.ok(!t.includes('localStorage') && !t.includes('api.tushare.pro') && !t.includes('tushareToken'),
+      `${p} 不得承担 Token / HTTP 接入职责`);
+  }
+});
