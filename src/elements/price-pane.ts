@@ -8,7 +8,7 @@ import { drawPaneCrosshair } from './pane-crosshair';
 import { PALETTE, AXIS_GUTTER_L, AXIS_GUTTER_R } from '../types';
 import type { HeadMetric, Bar, IntradayPoint, DepthLevel, MAConfig, OverlayTextItem, SubplotLayout, DepthBookSnapshot } from '../types';
 import type { ChartContext } from '../core/chart-context';
-import { fmtHeadQty, fmtHeadMoney, toneUpDown } from '../algorithms/format';
+import { fmtHeadQty, fmtHeadMoney, toneUpDown, fmtTurnover } from '../algorithms/format';
 import { returnToLatest } from '../algorithms/returns';
 import { TIME } from '../core/market-constants';
 import { limitPricesFor } from '../algorithms/price-limits';
@@ -345,16 +345,15 @@ export class PricePane extends PaneElement {
       // 至今：光标所在 K 线的昨收（前一根收盘）→ 最新一根收盘的涨跌幅，周期为含两端的 K 线根数；
       // 只在划过 K 线时给出，显示在页头当前价之后（未划过隐藏）
       since = idx != null ? returnToLatest(maBars, idx) : null;
-      // 槽宽按本序列可能的最长内容定（价格位数取全序列最高价），同一数据集内固定，划过不跳动
-      const priceW = Math.max(...maBars.map((x) => x.high)).toFixed(2).length;
+      // 数值槽宽由样式表统一固定（58px 右对齐），与分时 / 历史分时同款，划过不跳动
       metrics = [
-        { label: '开', value: b.open.toFixed(2), width: priceW, tone: toneUpDown(b.open - base) },
-        { label: '高', value: b.high.toFixed(2), width: priceW, tone: toneUpDown(b.high - base) },
-        { label: '低', value: b.low.toFixed(2), width: priceW, tone: toneUpDown(b.low - base) },
-        { label: '收', value: b.close.toFixed(2), width: priceW, tone: toneUpDown(b.close - base) },
-        { label: '量比', value: vr != null ? vr.toFixed(2) : '—', width: 5,
+        { label: '开', value: b.open.toFixed(2), tone: toneUpDown(b.open - base) },
+        { label: '高', value: b.high.toFixed(2), tone: toneUpDown(b.high - base) },
+        { label: '低', value: b.low.toFixed(2), tone: toneUpDown(b.low - base) },
+        { label: '收', value: b.close.toFixed(2), tone: toneUpDown(b.close - base) },
+        { label: '量比', value: vr != null ? vr.toFixed(2) : '-',
           tone: vr != null ? toneUpDown(vr - 1) : undefined },
-        { label: '换', value: `${turn.toFixed(minuteK && turn < 0.1 ? 3 : 2)}%`, width: 6.5 },
+        { label: '换', value: fmtTurnover(b.volume, m.floatShares, minuteK && Number.isFinite(turn) && turn < 0.1 ? 3 : 2) },
         { label: '量', value: fmtHeadQty(b.volume), tone: toneUpDown(side) },
         { label: '额', value: fmtHeadMoney(b.amount ?? 0), tone: toneUpDown(side) },
         ...limitMetrics,
@@ -392,7 +391,7 @@ export class PricePane extends PaneElement {
         { label: '开', value: openPrice.toFixed(2), tone: toneUpDown(openPrice - iBase) },
         { label: '量', value: fmtHeadQty(p.volume ?? 0), tone: toneUpDown(dir) },
         { label: '额', value: fmtHeadMoney(p.amount ?? 0), tone: toneUpDown(dir) },
-        { label: '换', value: `${turnoverRateOf(p.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+        { label: '换', value: fmtTurnover(p.cumulativeVolume ?? 0, m.floatShares) },
         { label: '收', value: closed ? closePrice.toFixed(2) : '-',
           tone: closed ? toneUpDown(closePrice - iBase) : undefined },
         ...limitMetrics,

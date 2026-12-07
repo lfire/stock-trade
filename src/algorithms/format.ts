@@ -7,6 +7,14 @@
 const WAN = 1e4;
 const YI = 1e8;
 
+import { turnoverRateOf } from './vwap';
+
+/** 换手率显示（明确 %）：流通股本缺失 / 为 0 或数值无效时统一 '-'，不产生 Infinity / NaN */
+export function fmtTurnover(volume: number, floatShares: number, dec = 2): string {
+  const v = floatShares > 0 && Number.isFinite(volume) ? turnoverRateOf(volume, floatShares) : NaN;
+  return Number.isFinite(v) ? `${v.toFixed(dec)}%` : '-';
+}
+
 interface Scaled { value: number; unit: string; }
 
 const UNIT_STEPS: ReadonlyArray<{ d: number; u: string }> = [

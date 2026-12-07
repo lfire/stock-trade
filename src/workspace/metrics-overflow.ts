@@ -52,7 +52,6 @@ export function mountMetricsOverflow(ctx: WorkspaceContext, signal: AbortSignal)
     box.style.display = '';
     box.style.flexWrap = '';
     for (const n of Array.from(p.children)) box.append(n);   // 先放回被收纳的项，避免清空浮层时丢失
-    for (const n of Array.from(p.children)) box.append(n);   // 先放回被收纳的项，避免清空浮层时丢失
     p.replaceChildren();
     p.hidden = true;
     m.hidden = true;

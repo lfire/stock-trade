@@ -5,8 +5,8 @@
 import type { WorkspaceContext } from './types';
 import type { HeadChange } from '../types';
 import { historicalMap } from './view-state';
-import { fmtHeadQty, fmtHeadMoney, toneOf, toneUpDown } from '../algorithms/format';
-import { turnoverRateOf, vwapOf } from '../algorithms/vwap';
+import { fmtHeadQty, fmtHeadMoney, toneOf, toneUpDown, fmtTurnover } from '../algorithms/format';
+import { vwapOf } from '../algorithms/vwap';
 import { limitPricesFor } from '../algorithms/price-limits';
 
 /**
@@ -69,7 +69,7 @@ export function historicalDayHead(ctx: WorkspaceContext, date: string): HeadChan
       { label: '开', value: open.toFixed(2), tone: toneUpDown(open - pre) },
       { label: '量', value: fmtHeadQty(volume), tone: toneUpDown(chg) },
       { label: '额', value: fmtHeadMoney(amount), tone: toneUpDown(chg) },
-      { label: '换', value: turn == null ? '—' : `${turn.toFixed(2)}%` },
+      { label: '换', value: turn == null ? '-' : `${turn.toFixed(2)}%` },
       { label: '收', value: close.toFixed(2), tone: toneUpDown(close - pre) },
       { label: '涨停', value: lim.up.toFixed(2), tone: 'up' },
       { label: '跌停', value: lim.down.toFixed(2), tone: 'down' },
@@ -106,7 +106,7 @@ export function intradayCloseHead(ctx: WorkspaceContext, label: string): HeadCha
       { label: '均', value: (last.avgPrice ?? close).toFixed(2), tone: 'avg' },
       { label: '量', value: fmtHeadQty(last.volume ?? 0) },
       { label: '额', value: fmtHeadMoney(last.amount ?? 0) },
-      { label: '换', value: `${turnoverRateOf(last.cumulativeVolume ?? 0, m.floatShares).toFixed(2)}%` },
+      { label: '换', value: fmtTurnover(last.cumulativeVolume ?? 0, m.floatShares) },
       { label: '涨停', value: lim.up.toFixed(2), tone: 'up' },
       { label: '跌停', value: lim.down.toFixed(2), tone: 'down' },
     ],
